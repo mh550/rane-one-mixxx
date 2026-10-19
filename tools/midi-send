@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# The only sanctioned way to send MIDI from this project. Refuses the Rane One unless Michael has armed it
+# (he runs `touch ~/.rane-armed` while he is at the controller and removes it when he leaves).
+#   tools/midi-send raw  <rawmidi device, e.g. hw:3,0,0> <hex bytes…>    (amidi -S)
+#   tools/midi-send play <seq client:port, e.g. 14:0>    <file.mid>       (aplaymidi)
+# Exit: 0 sent · 2 usage · 3 refused (Rane One, not armed) · 4 refused (unknown destination)
+set -euo pipefail
+ARM=${RANE_ARM_FILE:-$HOME/.rane-armed}
+usage() { sed -n 4,5p "$0" >&2; exit 2; }
+(( $# >= 3 )) || usage
+mode=$1 dest=$2; shift 2
+case $mode in
+  raw)  name=$(amidi -l | awk -v d="$dest" '$2 == d { $1 = ""; $2 = ""; sub(/^ +/, ""); print; exit }') ;;
+  play) [[ $dest =~ ^([0-9]+):[0-9]+$ ]] || usage
+        name=$(aconnect -o | sed -n "s/^client ${BASH_REMATCH[1]}: '\\(.*\\)'.*/\\1/p" | head -1) ;;
+  *)    usage ;;
+esac
+[[ -n $name ]] || { echo "refused: $dest is not a known MIDI destination" >&2; exit 4; }
+if [[ ${name,,} == *rane* && ! -f $ARM ]]; then
+  echo "refused: $dest is '$name' and $ARM is absent (Michael must be at the controller)" >&2; exit 3
+fi
+case $mode in
+  raw)  exec amidi -p "$dest" -S "$*" ;;
+  play) exec aplaymidi -p "$dest" "$@" ;;
+esac

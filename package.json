@@ -1,0 +1,12 @@
+{
+  "name": "rane-one-mixxx",
+  "private": true,
+  "type": "module",
+  "description": "Mixxx controller mapping for the Rane One (MK1) with motorized platters",
+  "scripts": {
+    "test": "node --test \"tests/**/*.test.mjs\""
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

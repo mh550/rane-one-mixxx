@@ -1,0 +1,596 @@
+section,djay_keyPath,channel,data,msgType,extra
+Shift,,15,50,1,
+Front Panel Controls,turntable1,14,75,3,
+Front Panel Controls,turntable1,14,76,3,
+Front Panel Controls,turntable1,14,77,3,
+Front Panel Controls,turntable1,14,78,3,
+Front Panel Controls,turntable1,14,90,3,
+Front Panel Controls,turntable1,14,91,3,
+Front Panel Controls,turntable1,14,93,3,
+Front Panel Controls,turntable1,14,92,3,
+Front Panel Controls,turntable1,14,42,3,
+Front Panel Controls,turntable1,14,35,3,
+Front Panel Controls,turntable1,15,72,3,controlType=button
+Front Panel Controls,turntable1,15,29,3,
+Front Panel Controls,turntable1,15,30,3,controlType=button
+Front Panel Controls,turntable1,15,73,3,
+Front Panel Controls,turntable1,15,74,3,controlType=button
+Front Panel Controls,turntable1,14,45,3,
+Front Panel Controls,turntable1,14,48,3,controlType=button
+Unknowns,customProcessor,15,90,3,
+Unknowns,customProcessor,15,91,3,
+Unknowns,customProcessor,14,96,3,
+Unknowns,customProcessor,0,22,3,
+Unknowns,customProcessor,0,23,3,
+Unknowns,customProcessor,0,24,3,
+Unknowns,customProcessor,0,25,3,
+Unknowns,customProcessor,14,36,3,
+Unknowns,customProcessor,1,22,3,
+Unknowns,customProcessor,1,23,3,
+Unknowns,customProcessor,1,24,3,
+Unknowns,customProcessor,1,25,3,
+Unknowns,customProcessor,1,9,3,
+Unknowns,customProcessor,14,47,3,
+Unknowns,customProcessor,0,69,3,
+Unknowns,customProcessor,1,69,3,
+Unknowns,customProcessor,0,70,3,
+Unknowns,customProcessor,1,70,3,
+Unknowns,customProcessor,14,1,0,
+Unknowns,customProcessor,14,2,0,
+Unknowns,customProcessor,14,4,0,
+Unknowns,customProcessor,14,3,0,
+Unknowns,customProcessor,14,0,0,
+Unknowns,customProcessor,14,5,0,
+Mixer,mixer.crossfade,15,8,3,
+Mixer,mixer.externalLineVolume1,0,28,3,
+Mixer,mixer.externalLineVolume2,1,28,3,
+Mixer,turntable1.jumpToLastJumpedToCuePointAndPlay,0,49,1,
+Mixer,turntable2.jumpToLastJumpedToCuePointAndPlay,1,49,1,
+Mixer,turntable1.unmixerThreeTrackChannel3VolumeEQ,0,23,3,condition=enableUnmixerEQ1 == YES
+Mixer,turntable1.unmixerThreeTrackChannel2VolumeEQ,0,24,3,condition=enableUnmixerEQ1 == YES
+Mixer,turntable1.unmixerThreeTrackChannel1VolumeEQ,0,25,3,condition=enableUnmixerEQ1 == YES
+Mixer,turntable1.filter,0,26,3,
+Mixer,turntable1.lowEQKill,0,82,1,
+Mixer,turntable1,0,27,1,
+Mixer,turntable1.toggleUnmixerEQMode,0,84,1,output={}
+Mixer,turntable2.unmixerThreeTrackChannel3VolumeEQ,1,23,3,condition=enableUnmixerEQ2 == YES
+Mixer,turntable2.unmixerThreeTrackChannel2VolumeEQ,1,24,3,condition=enableUnmixerEQ2 == YES
+Mixer,turntable2.unmixerThreeTrackChannel1VolumeEQ,1,25,3,condition=enableUnmixerEQ2 == YES
+Mixer,turntable2.filter,1,26,3,
+Mixer,turntable1,1,82,1,
+Mixer,turntable1,1,27,1,
+Mixer,turntable2.toggleUnmixerEQMode,1,84,1,output={}
+FX Unit,customProcessor.raneOneMk2SoftwareFxEnabled,15,41,1,
+FX Unit,,15,5,1,
+FX Unit,turntable1.fxBpmTap,15,4,1,condition=fxTapTurntable == 1
+FX Unit,turntable2.fxBpmTap,15,4,1,condition=fxTapTurntable == 2
+FX Unit,customProcessor.raneOneMk2FxTapTurntable1,14,83,1,
+FX Unit,customProcessor.raneOneMk2FxTapTurntable2,14,87,1,
+FX Unit,,14,81,1,
+FX Unit,,14,88,1,
+FX Unit,,14,86,1,
+FX Unit,,14,85,1,
+FX Unit,,14,84,1,
+FX Unit,,14,82,1,
+FX Unit,customProcessor.raneOneMk2FxBeatParameter,15,7,3,
+FX Unit,turntable1.fx1ParameterValue,15,3,3,controlType=rotary
+FX Unit,turntable1.fx2ParameterValue,15,3,3,controlType=rotary
+FX Unit,turntable1.fx3ParameterValue,15,3,3,controlType=rotary
+FX Unit,turntable2.fx1ParameterValue,15,3,3,controlType=rotary
+FX Unit,turntable2.fx2ParameterValue,15,3,3,controlType=rotary
+FX Unit,turntable2.fx3ParameterValue,15,3,3,controlType=rotary
+FX Unit,turntable1.fx1WetDryValue,15,4,3,
+FX Unit,turntable1.fx2WetDryValue,15,4,3,
+FX Unit,turntable1.fx3WetDryValue,15,4,3,
+FX Unit,turntable2.fx1WetDryValue,15,4,3,
+FX Unit,turntable2.fx2WetDryValue,15,4,3,
+FX Unit,turntable2.fx3WetDryValue,15,4,3,
+FX Unit,customProcessor.raneOneMk2FxEnabled1,8,16,1,
+FX Unit,customProcessor.raneOneMk2FxEnabled2,9,16,1,
+FX Unit,customProcessor.raneOneMk2FxSelection1,8,0,1,output={}
+FX Unit,customProcessor.raneOneMk2FxSelection2,8,1,1,output={}
+FX Unit,customProcessor.raneOneMk2FxSelection3,8,2,1,output={}
+FX Unit,customProcessor.raneOneMk2FxSelection4,9,3,1,output={}
+FX Unit,customProcessor.raneOneMk2FxSelection5,9,4,1,output={}
+FX Unit,customProcessor.raneOneMk2FxSelection6,9,5,1,output={}
+Deck 1,turntable1.libraryRotary,0,0,3,controlType=rotary;flipped=True
+Deck 1,turntable1.loadTrack,0,6,1,
+Deck 1,musicLibrary.libraryBack,0,7,1,output={}
+Deck 1,musicLibrary.markUnmarkSelectedSongs,0,18,1,output={}
+Deck 1,turntable1.cuePositionOrJumpConsideringPlayState1,0,1,1,output={}
+Deck 1,turntable1.gotoZero,0,5,1,output={}
+Deck 1,turntable1.bpmSync,0,2,1,output={}
+Deck 1,turntable1.bpmSync,0,3,1,buttonMode=off;output={}
+Deck 1,turntable1.autoLoopOnOff,4,63,1,output={}
+Deck 1,turntable1.reloop,4,65,1,output={}
+Deck 1,turntable1.autoLoopDurationHalf,4,52,1,output={}
+Deck 1,turntable1.loopIn,4,54,1,output={}
+Deck 1,turntable1.autoLoopDurationDouble,4,53,1,output={}
+Deck 1,turntable1.loopOutOrDouble,4,55,1,output={}
+Deck 1,turntable1.pitchBendMinus,0,12,1,output={}
+Deck 1,turntable1.pitchBendPlus,0,11,1,output={}
+Deck 1,turntable1.speed,0,9,3,
+Deck 1,turntable1.deckSlipToggle,4,9,1,output={}
+Deck 1,musicLibrary.markSelectedSongs,0,43,1,output={}
+Deck 1,turntable1.key,0,13,1,output={}
+Deck 1,turntable1.unmixerCrossfadeSwitchRightAcapella,0,70,1,output={'midiMaxValue': 127.0}
+Deck 1,turntable1.instantFx5,0,70,1,
+Deck 1,customProcessor.raneOneMk2Turntable1StemFxAcapella,0,71,1,output={}
+Deck 1,turntable1.unmixerCrossfadeSwitchLeftInstrumental,0,72,1,output={}
+Deck 1,customProcessor.raneOneMk2Turntable1StemFxInstrumental,0,73,1,output={}
+Deck 1,turntable1.reverse,0,16,1,buttonMode=hold;output={}
+Deck 1,turntable1.muteUntilCue,0,83,1,output={}
+Deck 1,turntable1,4,36,1,
+Deck 1 Pads,customProcessor.raneOneMk2Turntable1PadModeHotCue,4,0,1,output={}
+Deck 1 Pads,turntable1,4,40,1,condition=padMode1 == 1
+Deck 1 Pads,turntable1,4,41,1,condition=padMode1 == 1
+Deck 1 Pads,turntable1.cueOrJumpIfAlreadySet1,4,20,1,condition=padMode1 == 1;output={}
+Deck 1 Pads,turntable1.cueOrJumpIfAlreadySet2,4,21,1,condition=padMode1 == 1;output={}
+Deck 1 Pads,turntable1.cueOrJumpIfAlreadySet3,4,22,1,condition=padMode1 == 1;output={}
+Deck 1 Pads,turntable1.cueOrJumpIfAlreadySet4,4,23,1,condition=padMode1 == 1;output={}
+Deck 1 Pads,turntable1.cueOrJumpIfAlreadySet5,4,24,1,condition=padMode1 == 1;output={}
+Deck 1 Pads,turntable1.cueOrJumpIfAlreadySet6,4,25,1,condition=padMode1 == 1;output={}
+Deck 1 Pads,turntable1.cueOrJumpIfAlreadySet7,4,26,1,condition=padMode1 == 1;output={}
+Deck 1 Pads,turntable1.cueOrJumpIfAlreadySet8,4,27,1,condition=padMode1 == 1;output={}
+Deck 1 Pads,turntable1.clearCuePoint1,4,28,1,condition=padMode1 == 1;output={}
+Deck 1 Pads,turntable1.clearCuePoint2,4,29,1,condition=padMode1 == 1;output={}
+Deck 1 Pads,turntable1.clearCuePoint3,4,30,1,condition=padMode1 == 1;output={}
+Deck 1 Pads,turntable1.clearCuePoint4,4,31,1,condition=padMode1 == 1;output={}
+Deck 1 Pads,turntable1.clearCuePoint5,4,32,1,condition=padMode1 == 1;output={}
+Deck 1 Pads,turntable1.clearCuePoint6,4,33,1,condition=padMode1 == 1;output={}
+Deck 1 Pads,turntable1.clearCuePoint7,4,34,1,condition=padMode1 == 1;output={}
+Deck 1 Pads,turntable1.clearCuePoint8,4,35,1,condition=padMode1 == 1;output={}
+Deck 1 Pads,turntable1.pitchPlayRangeDown,4,40,1,condition=padMode1 == 3
+Deck 1 Pads,turntable1.pitchPlayRangeUp,4,41,1,condition=padMode1 == 3
+Deck 1 Pads,turntable1.pitchPlayAction1,4,20,1,condition=padMode1 == 3;output={}
+Deck 1 Pads,turntable1.pitchPlayAction2,4,21,1,condition=padMode1 == 3;output={}
+Deck 1 Pads,turntable1.pitchPlayAction3,4,22,1,condition=padMode1 == 3;output={}
+Deck 1 Pads,turntable1.pitchPlayAction4,4,23,1,condition=padMode1 == 3;output={}
+Deck 1 Pads,turntable1.pitchPlayAction5,4,24,1,condition=padMode1 == 3;output={}
+Deck 1 Pads,turntable1.pitchPlayAction6,4,25,1,condition=padMode1 == 3;output={}
+Deck 1 Pads,turntable1.pitchPlayAction7,4,26,1,condition=padMode1 == 3;output={}
+Deck 1 Pads,turntable1.pitchPlayAction8,4,27,1,condition=padMode1 == 3;output={}
+Deck 1 Pads,turntable1.pitchPlayCuePoint1,4,28,1,condition=padMode1 == 3;output={}
+Deck 1 Pads,turntable1.pitchPlayCuePoint2,4,29,1,condition=padMode1 == 3;output={}
+Deck 1 Pads,turntable1.pitchPlayCuePoint3,4,30,1,condition=padMode1 == 3;output={}
+Deck 1 Pads,turntable1.pitchPlayCuePoint4,4,31,1,condition=padMode1 == 3;output={}
+Deck 1 Pads,turntable1.pitchPlayCuePoint5,4,32,1,condition=padMode1 == 3;output={}
+Deck 1 Pads,turntable1.pitchPlayCuePoint6,4,33,1,condition=padMode1 == 3;output={}
+Deck 1 Pads,turntable1.pitchPlayCuePoint7,4,34,1,condition=padMode1 == 3;output={}
+Deck 1 Pads,turntable1.pitchPlayCuePoint8,4,35,1,condition=padMode1 == 3;output={}
+Deck 1 Pads,customProcessor.raneOneMk2Turntable1PadModeSavedLoop,4,13,1,output={}
+Deck 1 Pads,turntable1,4,40,1,condition=padMode1 == 9
+Deck 1 Pads,turntable1,4,41,1,condition=padMode1 == 9
+Deck 1 Pads,turntable1.saveLoopIfLoopingOrActivate1,4,20,1,"condition=padMode1 == 9;output={'midiMaxValue': 3.0, 'midiMinValue': 67.0}"
+Deck 1 Pads,turntable1.saveLoopIfLoopingOrActivate2,4,21,1,"condition=padMode1 == 9;output={'midiMaxValue': 3.0, 'midiMinValue': 67.0}"
+Deck 1 Pads,turntable1.saveLoopIfLoopingOrActivate3,4,22,1,"condition=padMode1 == 9;output={'midiMaxValue': 3.0, 'midiMinValue': 67.0}"
+Deck 1 Pads,turntable1.saveLoopIfLoopingOrActivate4,4,23,1,"condition=padMode1 == 9;output={'midiMaxValue': 3.0, 'midiMinValue': 67.0}"
+Deck 1 Pads,turntable1.saveLoopIfLoopingOrActivate5,4,24,1,"condition=padMode1 == 9;output={'midiMaxValue': 3.0, 'midiMinValue': 67.0}"
+Deck 1 Pads,turntable1.saveLoopIfLoopingOrActivate6,4,25,1,"condition=padMode1 == 9;output={'midiMaxValue': 3.0, 'midiMinValue': 67.0}"
+Deck 1 Pads,turntable1.saveLoopIfLoopingOrActivate7,4,26,1,"condition=padMode1 == 9;output={'midiMaxValue': 3.0, 'midiMinValue': 67.0}"
+Deck 1 Pads,turntable1.saveLoopIfLoopingOrActivate8,4,27,1,"condition=padMode1 == 9;output={'midiMaxValue': 3.0, 'midiMinValue': 67.0}"
+Deck 1 Pads,turntable1.clearSavedLoop1,4,28,1,"condition=padMode1 == 9;output={'midiMaxValue': 3.0, 'midiMinValue': 67.0}"
+Deck 1 Pads,turntable1.clearSavedLoop2,4,29,1,"condition=padMode1 == 9;output={'midiMaxValue': 3.0, 'midiMinValue': 67.0}"
+Deck 1 Pads,turntable1.clearSavedLoop3,4,30,1,"condition=padMode1 == 9;output={'midiMaxValue': 3.0, 'midiMinValue': 67.0}"
+Deck 1 Pads,turntable1.clearSavedLoop4,4,31,1,"condition=padMode1 == 9;output={'midiMaxValue': 3.0, 'midiMinValue': 67.0}"
+Deck 1 Pads,turntable1.clearSavedLoop5,4,32,1,"condition=padMode1 == 9;output={'midiMaxValue': 3.0, 'midiMinValue': 67.0}"
+Deck 1 Pads,turntable1.clearSavedLoop6,4,33,1,"condition=padMode1 == 9;output={'midiMaxValue': 3.0, 'midiMinValue': 67.0}"
+Deck 1 Pads,turntable1.clearSavedLoop7,4,34,1,"condition=padMode1 == 9;output={'midiMaxValue': 3.0, 'midiMinValue': 67.0}"
+Deck 1 Pads,turntable1.clearSavedLoop8,4,35,1,"condition=padMode1 == 9;output={'midiMaxValue': 3.0, 'midiMinValue': 67.0}"
+Deck 1 Pads,turntable1,4,40,1,condition=padMode1 == 7
+Deck 1 Pads,turntable1,4,41,1,condition=padMode1 == 7
+Deck 1 Pads,turntable1.autoLoop025BeatInterval,4,20,1,"condition=padMode1 == 7;output={'midiMaxValue': 63.0, 'midiMinValue': 67.0}"
+Deck 1 Pads,turntable1.autoLoop05BeatInterval,4,21,1,"condition=padMode1 == 7;output={'midiMaxValue': 63.0, 'midiMinValue': 67.0}"
+Deck 1 Pads,turntable1.autoLoop1BeatInterval,4,22,1,"condition=padMode1 == 7;output={'midiMaxValue': 63.0, 'midiMinValue': 67.0}"
+Deck 1 Pads,turntable1.autoLoop2BeatInterval,4,23,1,"condition=padMode1 == 7;output={'midiMaxValue': 63.0, 'midiMinValue': 67.0}"
+Deck 1 Pads,turntable1.autoLoop4BeatInterval,4,24,1,"condition=padMode1 == 7;output={'midiMaxValue': 63.0, 'midiMinValue': 67.0}"
+Deck 1 Pads,turntable1.autoLoop8BeatInterval,4,25,1,"condition=padMode1 == 7;output={'midiMaxValue': 63.0, 'midiMinValue': 67.0}"
+Deck 1 Pads,turntable1.autoLoop16BeatInterval,4,26,1,"condition=padMode1 == 7;output={'midiMaxValue': 63.0, 'midiMinValue': 67.0}"
+Deck 1 Pads,turntable1.autoLoop32BeatInterval,4,27,1,"condition=padMode1 == 7;output={'midiMaxValue': 63.0, 'midiMinValue': 67.0}"
+Deck 1 Pads,turntable1,4,28,1,condition=padMode1 == 7;output={'midiMaxValue': 63.0}
+Deck 1 Pads,turntable1,4,29,1,condition=padMode1 == 7;output={'midiMaxValue': 63.0}
+Deck 1 Pads,turntable1,4,30,1,condition=padMode1 == 7;output={'midiMaxValue': 63.0}
+Deck 1 Pads,turntable1,4,31,1,condition=padMode1 == 7;output={'midiMaxValue': 63.0}
+Deck 1 Pads,turntable1,4,32,1,condition=padMode1 == 7;output={'midiMaxValue': 63.0}
+Deck 1 Pads,turntable1,4,33,1,condition=padMode1 == 7;output={'midiMaxValue': 63.0}
+Deck 1 Pads,turntable1,4,34,1,condition=padMode1 == 7;output={'midiMaxValue': 63.0}
+Deck 1 Pads,turntable1,4,35,1,condition=padMode1 == 7;output={'midiMaxValue': 63.0}
+Deck 1 Pads,customProcessor.raneOneMk2Turntable1PadModeRoll,4,7,1,output={}
+Deck 1 Pads,turntable1,4,40,1,condition=padMode1 == 8
+Deck 1 Pads,turntable1,4,41,1,condition=padMode1 == 8
+Deck 1 Pads,turntable1.bounceLoop00625BeatInterval,4,20,1,"condition=padMode1==8;output={'midiMaxValue': 11.0, 'midiMinValue': 75.0}"
+Deck 1 Pads,turntable1.bounceLoop0125BeatInterval,4,21,1,"condition=padMode1==8;output={'midiMaxValue': 11.0, 'midiMinValue': 75.0}"
+Deck 1 Pads,turntable1.bounceLoop025BeatInterval,4,22,1,"condition=padMode1==8;output={'midiMaxValue': 11.0, 'midiMinValue': 75.0}"
+Deck 1 Pads,turntable1.bounceLoop05BeatInterval,4,23,1,"condition=padMode1==8;output={'midiMaxValue': 11.0, 'midiMinValue': 75.0}"
+Deck 1 Pads,turntable1.bounceLoop1BeatInterval,4,24,1,"condition=padMode1==8;output={'midiMaxValue': 11.0, 'midiMinValue': 75.0}"
+Deck 1 Pads,turntable1.bounceLoop2BeatInterval,4,25,1,"condition=padMode1==8;output={'midiMaxValue': 11.0, 'midiMinValue': 75.0}"
+Deck 1 Pads,turntable1.bounceLoop4BeatInterval,4,26,1,"condition=padMode1==8;output={'midiMaxValue': 11.0, 'midiMinValue': 75.0}"
+Deck 1 Pads,turntable1.bounceLoop8BeatInterval,4,27,1,"condition=padMode1==8;output={'midiMaxValue': 11.0, 'midiMinValue': 75.0}"
+Deck 1 Pads,turntable1,4,28,1,condition=padMode1==8;output={'midiMaxValue': 63.0}
+Deck 1 Pads,turntable1,4,29,1,condition=padMode1==8;output={'midiMaxValue': 63.0}
+Deck 1 Pads,turntable1,4,30,1,condition=padMode1==8;output={'midiMaxValue': 63.0}
+Deck 1 Pads,turntable1,4,31,1,condition=padMode1==8;output={'midiMaxValue': 63.0}
+Deck 1 Pads,turntable1,4,32,1,condition=padMode1==8;output={'midiMaxValue': 63.0}
+Deck 1 Pads,turntable1,4,33,1,condition=padMode1==8;output={'midiMaxValue': 63.0}
+Deck 1 Pads,turntable1,4,34,1,condition=padMode1==8;output={'midiMaxValue': 63.0}
+Deck 1 Pads,turntable1,4,35,1,condition=padMode1==8;output={'midiMaxValue': 63.0}
+Deck 1 Pads,turntable1,4,40,1,condition=padMode1==11
+Deck 1 Pads,turntable1,4,41,1,condition=padMode1==11
+Deck 1 Pads,turntable1.instantFx1,4,20,1,"condition=padMode1==11;output={'midiMaxValue': 13.0, 'midiMinValue': 77.0}"
+Deck 1 Pads,turntable1.instantFx2,4,21,1,"condition=padMode1==11;output={'midiMaxValue': 13.0, 'midiMinValue': 77.0}"
+Deck 1 Pads,turntable1.instantFx3,4,22,1,"condition=padMode1==11;output={'midiMaxValue': 13.0, 'midiMinValue': 77.0}"
+Deck 1 Pads,turntable1.instantFx4,4,23,1,"condition=padMode1==11;output={'midiMaxValue': 13.0, 'midiMinValue': 77.0}"
+Deck 1 Pads,turntable1.instantFx5,4,24,1,"condition=padMode1==11;output={'midiMaxValue': 13.0, 'midiMinValue': 77.0}"
+Deck 1 Pads,turntable1.instantFx6,4,25,1,"condition=padMode1==11;output={'midiMaxValue': 13.0, 'midiMinValue': 77.0}"
+Deck 1 Pads,turntable1.instantFx7,4,26,1,"condition=padMode1==11;output={'midiMaxValue': 13.0, 'midiMinValue': 77.0}"
+Deck 1 Pads,turntable1.instantFx8,4,27,1,"condition=padMode1==11;output={'midiMaxValue': 13.0, 'midiMinValue': 77.0}"
+Deck 1 Pads,turntable1,4,28,1,condition=padMode1==11
+Deck 1 Pads,turntable1,4,29,1,condition=padMode1==11
+Deck 1 Pads,turntable1,4,30,1,condition=padMode1==11
+Deck 1 Pads,turntable1,4,31,1,condition=padMode1==11
+Deck 1 Pads,turntable1,4,32,1,condition=padMode1==11
+Deck 1 Pads,turntable1,4,33,1,condition=padMode1==11
+Deck 1 Pads,turntable1,4,34,1,condition=padMode1==11
+Deck 1 Pads,turntable1,4,35,1,condition=padMode1==11
+Deck 1 Pads,customProcessor.raneOneMk2Turntable1PadModeSampler,4,11,1,output={}
+Deck 1 Pads,turntable1,4,40,1,condition=padMode1 == 13
+Deck 1 Pads,turntable1,4,41,1,condition=padMode1 == 13
+Deck 1 Pads,sampler.turntable1.player1.playingConsideringHoldSetting,4,20,1,"condition=padMode1 == 13;output={'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 1 Pads,sampler.turntable1.player2.playingConsideringHoldSetting,4,21,1,"condition=padMode1 == 13;output={'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 1 Pads,sampler.turntable1.player3.playingConsideringHoldSetting,4,22,1,"condition=padMode1 == 13;output={'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 1 Pads,sampler.turntable1.player4.playingConsideringHoldSetting,4,23,1,"condition=padMode1 == 13;output={'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 1 Pads,sampler.turntable1.player5.playingConsideringHoldSetting,4,24,1,"condition=padMode1 == 13;output={'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 1 Pads,sampler.turntable1.player6.playingConsideringHoldSetting,4,25,1,"condition=padMode1 == 13;output={'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 1 Pads,sampler.turntable1.player7.playingConsideringHoldSetting,4,26,1,"condition=padMode1 == 13;output={'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 1 Pads,sampler.turntable1.player8.playingConsideringHoldSetting,4,27,1,"condition=padMode1 == 13;output={'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 1 Pads,sampler.turntable1.player1.paused,4,28,1,"condition=padMode1 == 13;output={'flipped': True, 'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 1 Pads,sampler.turntable1.player2.paused,4,29,1,"condition=padMode1 == 13;output={'flipped': True, 'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 1 Pads,sampler.turntable1.player3.paused,4,30,1,"condition=padMode1 == 13;output={'flipped': True, 'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 1 Pads,sampler.turntable1.player4.paused,4,31,1,"condition=padMode1 == 13;output={'flipped': True, 'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 1 Pads,sampler.turntable1.player5.paused,4,32,1,"condition=padMode1 == 13;output={'flipped': True, 'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 1 Pads,sampler.turntable1.player6.paused,4,33,1,"condition=padMode1 == 13;output={'flipped': True, 'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 1 Pads,sampler.turntable1.player7.paused,4,34,1,"condition=padMode1 == 13;output={'flipped': True, 'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 1 Pads,sampler.turntable1.player8.paused,4,35,1,"condition=padMode1 == 13;output={'flipped': True, 'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 1 Pads,turntable1,4,40,1,condition=padMode1 == 14
+Deck 1 Pads,turntable1,4,41,1,condition=padMode1 == 14
+Deck 1 Pads,sampler.turntable2.player1.playingConsideringHoldSetting,4,20,1,"condition=padMode1 == 14;output={'midiMaxValue': 7.0, 'midiMinValue': 71.0}"
+Deck 1 Pads,sampler.turntable2.player2.playingConsideringHoldSetting,4,21,1,"condition=padMode1 == 14;output={'midiMaxValue': 19.0, 'midiMinValue': 83.0}"
+Deck 1 Pads,sampler.turntable2.player3.playingConsideringHoldSetting,4,22,1,"condition=padMode1 == 14;output={'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 1 Pads,sampler.turntable2.player4.playingConsideringHoldSetting,4,23,1,"condition=padMode1 == 14;output={'midiMaxValue': 49.0, 'midiMinValue': 113.0}"
+Deck 1 Pads,sampler.turntable2.player5.playingConsideringHoldSetting,4,24,1,"condition=padMode1 == 14;output={'midiMaxValue': 7.0, 'midiMinValue': 71.0}"
+Deck 1 Pads,sampler.turntable2.player6.playingConsideringHoldSetting,4,25,1,"condition=padMode1 == 14;output={'midiMaxValue': 19.0, 'midiMinValue': 83.0}"
+Deck 1 Pads,sampler.turntable2.player7.playingConsideringHoldSetting,4,26,1,"condition=padMode1 == 14;output={'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 1 Pads,sampler.turntable2.player8.playingConsideringHoldSetting,4,27,1,"condition=padMode1 == 14;output={'midiMaxValue': 49.0, 'midiMinValue': 113.0}"
+Deck 1 Pads,looper,4,28,1,condition=padMode1 == 14;output={}
+Deck 1 Pads,looper,4,29,1,condition=padMode1 == 14;output={}
+Deck 1 Pads,looper,4,30,1,condition=padMode1 == 14;output={}
+Deck 1 Pads,looper,4,31,1,condition=padMode1 == 14;output={}
+Deck 1 Pads,looper,4,32,1,condition=padMode1 == 14;output={}
+Deck 1 Pads,looper,4,33,1,condition=padMode1 == 14;output={}
+Deck 1 Pads,looper,4,34,1,condition=padMode1 == 14;output={}
+Deck 1 Pads,looper,4,35,1,condition=padMode1 == 14;output={}
+Deck 1 Pads,customProcessor.raneOneMk2Turntable1PadModeStems,4,12,1,output={}
+Deck 1 Pads,turntable1,4,40,1,condition=padMode1 == 12
+Deck 1 Pads,turntable1,4,41,1,condition=padMode1 == 12
+Deck 1 Pads,turntable1.unmixerGenericChannel4Active,4,20,1,"condition=padMode1 == 12;output={'midiMaxValue': 60.0, 'midiMinValue': 124.0}"
+Deck 1 Pads,turntable1.unmixerGenericChannel3Active,4,21,1,"condition=padMode1 == 12;output={'midiMaxValue': 60.0, 'midiMinValue': 124.0}"
+Deck 1 Pads,turntable1.unmixerGenericChannel2Active,4,22,1,"condition=padMode1 == 12;output={'midiMaxValue': 60.0, 'midiMinValue': 124.0}"
+Deck 1 Pads,turntable1.unmixerGenericChannel1Active,4,23,1,"condition=padMode1 == 12;output={'midiMaxValue': 60.0, 'midiMinValue': 124.0}"
+Deck 1 Pads,turntable1.instantFx1,4,24,1,"condition=padMode1 == 12;output={'midiMaxValue': 63.0, 'midiMinValue': 127.0}"
+Deck 1 Pads,turntable1.instantFx2,4,25,1,"condition=padMode1 == 12;output={'midiMaxValue': 63.0, 'midiMinValue': 127.0}"
+Deck 1 Pads,turntable1.instantFx3,4,26,1,"condition=padMode1 == 12;output={'midiMaxValue': 63.0, 'midiMinValue': 127.0}"
+Deck 1 Pads,turntable1.instantFx4,4,27,1,"condition=padMode1 == 12;output={'midiMaxValue': 63.0, 'midiMinValue': 127.0}"
+Deck 1 Pads,turntable1,4,28,1,condition=padMode1 == 12
+Deck 1 Pads,turntable1,4,29,1,condition=padMode1 == 12
+Deck 1 Pads,turntable1,4,30,1,condition=padMode1 == 12
+Deck 1 Pads,turntable1,4,31,1,condition=padMode1 == 12
+Deck 1 Pads,turntable1,4,32,1,condition=padMode1 == 12
+Deck 1 Pads,turntable1,4,33,1,condition=padMode1 == 12
+Deck 1 Pads,turntable1,4,34,1,condition=padMode1 == 12
+Deck 1 Pads,turntable1,4,35,1,condition=padMode1 == 12
+Deck 1 Pads,turntable1,4,40,1,condition=padMode1 == 10
+Deck 1 Pads,turntable1,4,41,1,condition=padMode1 == 10
+Deck 1 Pads,turntable1.skipBackward1Beat,4,20,1,"condition=padMode1 == 10;output={'midiMaxValue': 48.0, 'midiMinValue': 112.0}"
+Deck 1 Pads,turntable1.skipForward1Beat,4,21,1,"condition=padMode1 == 10;output={'midiMaxValue': 48.0, 'midiMinValue': 112.0}"
+Deck 1 Pads,turntable1.skipBackward2Beats,4,22,1,"condition=padMode1 == 10;output={'midiMaxValue': 52.0, 'midiMinValue': 116.0}"
+Deck 1 Pads,turntable1.skipForward2Beats,4,23,1,"condition=padMode1 == 10;output={'midiMaxValue': 52.0, 'midiMinValue': 116.0}"
+Deck 1 Pads,turntable1.skipBackward4Beats,4,24,1,"condition=padMode1 == 10;output={'midiMaxValue': 52.0, 'midiMinValue': 116.0}"
+Deck 1 Pads,turntable1.skipForward4Beats,4,25,1,"condition=padMode1 == 10;output={'midiMaxValue': 52.0, 'midiMinValue': 116.0}"
+Deck 1 Pads,turntable1.skipBackward8Beats,4,26,1,"condition=padMode1 == 10;output={'midiMaxValue': 48.0, 'midiMinValue': 112.0}"
+Deck 1 Pads,turntable1.skipForward8Beats,4,27,1,"condition=padMode1 == 10;output={'midiMaxValue': 48.0, 'midiMinValue': 112.0}"
+Deck 1 Pads,turntable1,4,28,1,condition=padMode1 == 10
+Deck 1 Pads,turntable1,4,29,1,condition=padMode1 == 10
+Deck 1 Pads,turntable1,4,30,1,condition=padMode1 == 10
+Deck 1 Pads,turntable1,4,31,1,condition=padMode1 == 10
+Deck 1 Pads,turntable1,4,32,1,condition=padMode1 == 10
+Deck 1 Pads,turntable1,4,33,1,condition=padMode1 == 10
+Deck 1 Pads,turntable1,4,34,1,condition=padMode1 == 10
+Deck 1 Pads,turntable1,4,35,1,condition=padMode1 == 10
+Deck 1 Small Pads,customProcessor.raneOneMk2Turntable1SmallPadModeButton,4,108,1,
+Deck 1 Small Pads,customProcessor.raneOneMk2Turntable1SmallPadModeHotCue,4,100,1,"condition=smallPadMode1ModeButton == 1;output={'midiMaxValue': 48.0, 'midiMinValue': 112.0}"
+Deck 1 Small Pads,customProcessor.raneOneMk2Turntable1SmallPadModeSBanks,4,101,1,"condition=smallPadMode1ModeButton == 1;output={'midiMaxValue': 52.0, 'midiMinValue': 116.0}"
+Deck 1 Small Pads,customProcessor.raneOneMk2Turntable1SmallPadModeSampler,4,102,1,"condition=smallPadMode1ModeButton == 1;output={'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 1 Small Pads,customProcessor.raneOneMk2Turntable1SmallPadModeStems,4,103,1,"condition=smallPadMode1ModeButton == 1;output={'midiMaxValue': 60.0, 'midiMinValue': 124.0}"
+Deck 1 Small Pads,turntable1.cueOrJumpIfAlreadySet1,4,100,1,condition=smallPadMode1 == 1 && smallPadMode1ModeButton == 0;output={}
+Deck 1 Small Pads,turntable1.cueOrJumpIfAlreadySet2,4,101,1,condition=smallPadMode1 == 1 && smallPadMode1ModeButton == 0;output={}
+Deck 1 Small Pads,turntable1.cueOrJumpIfAlreadySet3,4,102,1,condition=smallPadMode1 == 1 && smallPadMode1ModeButton == 0;output={}
+Deck 1 Small Pads,turntable1.cueOrJumpIfAlreadySet4,4,103,1,condition=smallPadMode1 == 1 && smallPadMode1ModeButton == 0;output={}
+Deck 1 Small Pads,turntable1.clearCuePoint1,4,104,1,condition=smallPadMode1 == 1 && smallPadMode1ModeButton == 0;output={}
+Deck 1 Small Pads,turntable1.clearCuePoint2,4,105,1,condition=smallPadMode1 == 1 && smallPadMode1ModeButton == 0;output={}
+Deck 1 Small Pads,turntable1.clearCuePoint3,4,106,1,condition=smallPadMode1 == 1 && smallPadMode1ModeButton == 0;output={}
+Deck 1 Small Pads,turntable1.clearCuePoint4,4,107,1,condition=smallPadMode1 == 1 && smallPadMode1ModeButton == 0;output={}
+Deck 1 Small Pads,turntable1.skipForward16Beats,4,100,1,"condition=smallPadMode1 == 10 && smallPadMode1ModeButton == 0;output={'midiMaxValue': 48.0, 'midiMinValue': 112.0}"
+Deck 1 Small Pads,turntable1.skipForward32Beats,4,101,1,"condition=smallPadMode1 == 10 && smallPadMode1ModeButton == 0;output={'midiMaxValue': 52.0, 'midiMinValue': 116.0}"
+Deck 1 Small Pads,turntable1.skipForward64Beats,4,102,1,"condition=smallPadMode1 == 10 && smallPadMode1ModeButton == 0;output={'midiMaxValue': 52.0, 'midiMinValue': 116.0}"
+Deck 1 Small Pads,turntable1.skipBackward32Beats,4,103,1,"condition=smallPadMode1 == 10 && smallPadMode1ModeButton == 0;output={'midiMaxValue': 48.0, 'midiMinValue': 112.0}"
+Deck 1 Small Pads,turntable1,4,104,1,condition=smallPadMode1 == 10 && smallPadMode1ModeButton == 0;output={}
+Deck 1 Small Pads,turntable1,4,105,1,condition=smallPadMode1 == 10 && smallPadMode1ModeButton == 0;output={}
+Deck 1 Small Pads,turntable1,4,106,1,condition=smallPadMode1 == 10 && smallPadMode1ModeButton == 0;output={}
+Deck 1 Small Pads,turntable1,4,107,1,condition=smallPadMode1 == 10 && smallPadMode1ModeButton == 0;output={}
+Deck 1 Small Pads,sampler.turntable1.player1.playingConsideringHoldSetting,4,100,1,"condition=smallPadMode1 == 13 && smallPadMode1ModeButton == 0;output={'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 1 Small Pads,sampler.turntable1.player2.playingConsideringHoldSetting,4,101,1,"condition=smallPadMode1 == 13 && smallPadMode1ModeButton == 0;output={'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 1 Small Pads,sampler.turntable1.player3.playingConsideringHoldSetting,4,102,1,"condition=smallPadMode1 == 13 && smallPadMode1ModeButton == 0;output={'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 1 Small Pads,sampler.turntable1.player4.playingConsideringHoldSetting,4,103,1,"condition=smallPadMode1 == 13 && smallPadMode1ModeButton == 0;output={'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 1 Small Pads,sampler.turntable1.player1.paused,4,104,1,"condition=smallPadMode1 == 13 && smallPadMode1ModeButton == 0;output={'flipped': True, 'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 1 Small Pads,sampler.turntable1.player2.paused,4,105,1,"condition=smallPadMode1 == 13 && smallPadMode1ModeButton == 0;output={'flipped': True, 'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 1 Small Pads,sampler.turntable1.player3.paused,4,106,1,"condition=smallPadMode1 == 13 && smallPadMode1ModeButton == 0;output={'flipped': True, 'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 1 Small Pads,sampler.turntable1.player4.paused,4,107,1,"condition=smallPadMode1 == 13 && smallPadMode1ModeButton == 0;output={'flipped': True, 'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 1 Small Pads,turntable1.unmixerGenericChannel1Active,4,100,1,"condition=smallPadMode1 == 12 && smallPadMode1ModeButton == 0;output={'midiMaxValue': 60.0, 'midiMinValue': 124.0}"
+Deck 1 Small Pads,turntable1.unmixerGenericChannel2Active,4,101,1,"condition=smallPadMode1 == 12 && smallPadMode1ModeButton == 0;output={'midiMaxValue': 60.0, 'midiMinValue': 124.0}"
+Deck 1 Small Pads,turntable1.unmixerGenericChannel3Active,4,102,1,"condition=smallPadMode1 == 12 && smallPadMode1ModeButton == 0;output={'midiMaxValue': 60.0, 'midiMinValue': 124.0}"
+Deck 1 Small Pads,turntable1.unmixerGenericChannel4Active,4,103,1,"condition=smallPadMode1 == 12 && smallPadMode1ModeButton == 0;output={'midiMaxValue': 60.0, 'midiMinValue': 124.0}"
+Deck 1 Small Pads,turntable1,4,104,1,condition=smallPadMode1 == 12 && smallPadMode1ModeButton == 0;output={}
+Deck 1 Small Pads,turntable1,4,105,1,condition=smallPadMode1 == 12 && smallPadMode1ModeButton == 0;output={}
+Deck 1 Small Pads,turntable1,4,106,1,condition=smallPadMode1 == 12 && smallPadMode1ModeButton == 0;output={}
+Deck 1 Small Pads,turntable1,4,107,1,condition=smallPadMode1 == 12 && smallPadMode1ModeButton == 0;output={}
+Deck 2,turntable2.libraryRotary,1,0,3,controlType=rotary;flipped=True
+Deck 2,turntable2.loadTrack,1,6,1,
+Deck 2,musicLibrary.libraryBack,1,7,1,output={'midiChannel': 1}
+Deck 2,musicLibrary.markUnmarkSelectedSongs,1,18,1,output={'midiChannel': 1}
+Deck 2,turntable2.cuePositionOrJumpConsideringPlayState1,1,1,1,output={'midiChannel': 1}
+Deck 2,turntable2.gotoZero,1,5,1,output={'midiChannel': 1}
+Deck 2,turntable2.bpmSync,1,2,1,output={'midiChannel': 1}
+Deck 2,turntable2.bpmSync,1,3,1,buttonMode=off;output={'midiChannel': 1}
+Deck 2,turntable2.autoLoopOnOff,5,63,1,output={'midiChannel': 5}
+Deck 2,turntable2.reloop,5,65,1,output={'midiChannel': 5}
+Deck 2,turntable2.autoLoopDurationHalf,5,52,1,output={'midiChannel': 5}
+Deck 2,turntable2.loopIn,5,54,1,output={'midiChannel': 5}
+Deck 2,turntable2.autoLoopDurationDouble,5,53,1,output={'midiChannel': 5}
+Deck 2,turntable2.loopOutOrDouble,5,55,1,output={'midiChannel': 5}
+Deck 2,turntable2.pitchBendMinus,1,12,1,output={'midiChannel': 1}
+Deck 2,turntable2.pitchBendPlus,1,11,1,output={'midiChannel': 1}
+Deck 2,turntable2.speed,1,9,3,
+Deck 2,turntable2.deckSlipToggle,5,9,1,output={'midiChannel': 5}
+Deck 2,musicLibrary.markSelectedSongs,1,43,1,output={'midiChannel': 1}
+Deck 2,turntable2.key,1,13,1,output={'midiChannel': 1}
+Deck 2,turntable2.unmixerCrossfadeSwitchRightAcapella,1,70,1,"output={'midiChannel': 1, 'midiMaxValue': 127.0}"
+Deck 2,turntable2.instantFx5,1,70,1,
+Deck 2,customProcessor.raneOneMk2Turntable2StemFxAcapella,1,71,1,output={'midiChannel': 1}
+Deck 2,turntable2.unmixerCrossfadeSwitchLeftInstrumental,1,72,1,output={'midiChannel': 1}
+Deck 2,customProcessor.raneOneMk2Turntable2StemFxInstrumental,1,73,1,output={'midiChannel': 1}
+Deck 2,turntable2.reverse,1,16,1,buttonMode=hold;output={'midiChannel': 1}
+Deck 2,turntable2.muteUntilCue,1,83,1,output={'midiChannel': 1}
+Deck 2,turntable2,5,36,1,
+Deck 2 Pads,customProcessor.raneOneMk2Turntable2PadModeHotCue,5,0,1,output={'midiChannel': 5}
+Deck 2 Pads,turntable2,5,40,1,condition=padMode2 == 1
+Deck 2 Pads,turntable2,5,41,1,condition=padMode2 == 1
+Deck 2 Pads,turntable2.cueOrJumpIfAlreadySet1,5,20,1,condition=padMode2 == 1;output={'midiChannel': 5}
+Deck 2 Pads,turntable2.cueOrJumpIfAlreadySet2,5,21,1,condition=padMode2 == 1;output={'midiChannel': 5}
+Deck 2 Pads,turntable2.cueOrJumpIfAlreadySet3,5,22,1,condition=padMode2 == 1;output={'midiChannel': 5}
+Deck 2 Pads,turntable2.cueOrJumpIfAlreadySet4,5,23,1,condition=padMode2 == 1;output={'midiChannel': 5}
+Deck 2 Pads,turntable2.cueOrJumpIfAlreadySet5,5,24,1,condition=padMode2 == 1;output={'midiChannel': 5}
+Deck 2 Pads,turntable2.cueOrJumpIfAlreadySet6,5,25,1,condition=padMode2 == 1;output={'midiChannel': 5}
+Deck 2 Pads,turntable2.cueOrJumpIfAlreadySet7,5,26,1,condition=padMode2 == 1;output={'midiChannel': 5}
+Deck 2 Pads,turntable2.cueOrJumpIfAlreadySet8,5,27,1,condition=padMode2 == 1;output={'midiChannel': 5}
+Deck 2 Pads,turntable2.clearCuePoint1,5,28,1,condition=padMode2 == 1;output={'midiChannel': 5}
+Deck 2 Pads,turntable2.clearCuePoint2,5,29,1,condition=padMode2 == 1;output={'midiChannel': 5}
+Deck 2 Pads,turntable2.clearCuePoint3,5,30,1,condition=padMode2 == 1;output={'midiChannel': 5}
+Deck 2 Pads,turntable2.clearCuePoint4,5,31,1,condition=padMode2 == 1;output={'midiChannel': 5}
+Deck 2 Pads,turntable2.clearCuePoint5,5,32,1,condition=padMode2 == 1;output={'midiChannel': 5}
+Deck 2 Pads,turntable2.clearCuePoint6,5,33,1,condition=padMode2 == 1;output={'midiChannel': 5}
+Deck 2 Pads,turntable2.clearCuePoint7,5,34,1,condition=padMode2 == 1;output={'midiChannel': 5}
+Deck 2 Pads,turntable2.clearCuePoint8,5,35,1,condition=padMode2 == 1;output={'midiChannel': 5}
+Deck 2 Pads,turntable2.pitchPlayRangeDown,5,40,1,condition=padMode2 == 3
+Deck 2 Pads,turntable2.pitchPlayRangeUp,5,41,1,condition=padMode2 == 3
+Deck 2 Pads,turntable2.pitchPlayAction1,5,20,1,condition=padMode2 == 3;output={'midiChannel': 5}
+Deck 2 Pads,turntable2.pitchPlayAction2,5,21,1,condition=padMode2 == 3;output={'midiChannel': 5}
+Deck 2 Pads,turntable2.pitchPlayAction3,5,22,1,condition=padMode2 == 3;output={'midiChannel': 5}
+Deck 2 Pads,turntable2.pitchPlayAction4,5,23,1,condition=padMode2 == 3;output={'midiChannel': 5}
+Deck 2 Pads,turntable2.pitchPlayAction5,5,24,1,condition=padMode2 == 3;output={'midiChannel': 5}
+Deck 2 Pads,turntable2.pitchPlayAction6,5,25,1,condition=padMode2 == 3;output={'midiChannel': 5}
+Deck 2 Pads,turntable2.pitchPlayAction7,5,26,1,condition=padMode2 == 3;output={'midiChannel': 5}
+Deck 2 Pads,turntable2.pitchPlayAction8,5,27,1,condition=padMode2 == 3;output={'midiChannel': 5}
+Deck 2 Pads,turntable2.pitchPlayCuePoint1,5,28,1,condition=padMode2 == 3;output={'midiChannel': 5}
+Deck 2 Pads,turntable2.pitchPlayCuePoint2,5,29,1,condition=padMode2 == 3;output={'midiChannel': 5}
+Deck 2 Pads,turntable2.pitchPlayCuePoint3,5,30,1,condition=padMode2 == 3;output={'midiChannel': 5}
+Deck 2 Pads,turntable2.pitchPlayCuePoint4,5,31,1,condition=padMode2 == 3;output={'midiChannel': 5}
+Deck 2 Pads,turntable2.pitchPlayCuePoint5,5,32,1,condition=padMode2 == 3;output={'midiChannel': 5}
+Deck 2 Pads,turntable2.pitchPlayCuePoint6,5,33,1,condition=padMode2 == 3;output={'midiChannel': 5}
+Deck 2 Pads,turntable2.pitchPlayCuePoint7,5,34,1,condition=padMode2 == 3;output={'midiChannel': 5}
+Deck 2 Pads,turntable2.pitchPlayCuePoint8,5,35,1,condition=padMode2 == 3;output={'midiChannel': 5}
+Deck 2 Pads,customProcessor.raneOneMk2Turntable2PadModeSavedLoop,5,13,1,output={'midiChannel': 5}
+Deck 2 Pads,turntable2,5,40,1,condition=padMode2 == 9
+Deck 2 Pads,turntable2,5,41,1,condition=padMode2 == 9
+Deck 2 Pads,turntable2.saveLoopIfLoopingOrActivate1,5,20,1,"condition=padMode2 == 9;output={'midiChannel': 5, 'midiMaxValue': 3.0, 'midiMinValue': 67.0}"
+Deck 2 Pads,turntable2.saveLoopIfLoopingOrActivate2,5,21,1,"condition=padMode2 == 9;output={'midiChannel': 5, 'midiMaxValue': 3.0, 'midiMinValue': 67.0}"
+Deck 2 Pads,turntable2.saveLoopIfLoopingOrActivate3,5,22,1,"condition=padMode2 == 9;output={'midiChannel': 5, 'midiMaxValue': 3.0, 'midiMinValue': 67.0}"
+Deck 2 Pads,turntable2.saveLoopIfLoopingOrActivate4,5,23,1,"condition=padMode2 == 9;output={'midiChannel': 5, 'midiMaxValue': 3.0, 'midiMinValue': 67.0}"
+Deck 2 Pads,turntable2.saveLoopIfLoopingOrActivate5,5,24,1,"condition=padMode2 == 9;output={'midiChannel': 5, 'midiMaxValue': 3.0, 'midiMinValue': 67.0}"
+Deck 2 Pads,turntable2.saveLoopIfLoopingOrActivate6,5,25,1,"condition=padMode2 == 9;output={'midiChannel': 5, 'midiMaxValue': 3.0, 'midiMinValue': 67.0}"
+Deck 2 Pads,turntable2.saveLoopIfLoopingOrActivate7,5,26,1,"condition=padMode2 == 9;output={'midiChannel': 5, 'midiMaxValue': 3.0, 'midiMinValue': 67.0}"
+Deck 2 Pads,turntable2.saveLoopIfLoopingOrActivate8,5,27,1,"condition=padMode2 == 9;output={'midiChannel': 5, 'midiMaxValue': 3.0, 'midiMinValue': 67.0}"
+Deck 2 Pads,turntable2.clearSavedLoop1,5,28,1,"condition=padMode2 == 9;output={'midiChannel': 5, 'midiMaxValue': 3.0, 'midiMinValue': 67.0}"
+Deck 2 Pads,turntable2.clearSavedLoop2,5,29,1,"condition=padMode2 == 9;output={'midiChannel': 5, 'midiMaxValue': 3.0, 'midiMinValue': 67.0}"
+Deck 2 Pads,turntable2.clearSavedLoop3,5,30,1,"condition=padMode2 == 9;output={'midiChannel': 5, 'midiMaxValue': 3.0, 'midiMinValue': 67.0}"
+Deck 2 Pads,turntable2.clearSavedLoop4,5,31,1,"condition=padMode2 == 9;output={'midiChannel': 5, 'midiMaxValue': 3.0, 'midiMinValue': 67.0}"
+Deck 2 Pads,turntable2.clearSavedLoop5,5,32,1,"condition=padMode2 == 9;output={'midiChannel': 5, 'midiMaxValue': 3.0, 'midiMinValue': 67.0}"
+Deck 2 Pads,turntable2.clearSavedLoop6,5,33,1,"condition=padMode2 == 9;output={'midiChannel': 5, 'midiMaxValue': 3.0, 'midiMinValue': 67.0}"
+Deck 2 Pads,turntable2.clearSavedLoop7,5,34,1,"condition=padMode2 == 9;output={'midiChannel': 5, 'midiMaxValue': 3.0, 'midiMinValue': 67.0}"
+Deck 2 Pads,turntable2.clearSavedLoop8,5,35,1,"condition=padMode2 == 9;output={'midiChannel': 5, 'midiMaxValue': 3.0, 'midiMinValue': 67.0}"
+Deck 2 Pads,turntable2,5,40,1,condition=padMode2 == 7
+Deck 2 Pads,turntable2,5,41,1,condition=padMode2 == 7
+Deck 2 Pads,turntable2.autoLoop025BeatInterval,5,20,1,"condition=padMode2 == 7;output={'midiChannel': 5, 'midiMaxValue': 63.0, 'midiMinValue': 67.0}"
+Deck 2 Pads,turntable2.autoLoop05BeatInterval,5,21,1,"condition=padMode2 == 7;output={'midiChannel': 5, 'midiMaxValue': 63.0, 'midiMinValue': 67.0}"
+Deck 2 Pads,turntable2.autoLoop1BeatInterval,5,22,1,"condition=padMode2 == 7;output={'midiChannel': 5, 'midiMaxValue': 63.0, 'midiMinValue': 67.0}"
+Deck 2 Pads,turntable2.autoLoop2BeatInterval,5,23,1,"condition=padMode2 == 7;output={'midiChannel': 5, 'midiMaxValue': 63.0, 'midiMinValue': 67.0}"
+Deck 2 Pads,turntable2.autoLoop4BeatInterval,5,24,1,"condition=padMode2 == 7;output={'midiChannel': 5, 'midiMaxValue': 63.0, 'midiMinValue': 67.0}"
+Deck 2 Pads,turntable2.autoLoop8BeatInterval,5,25,1,"condition=padMode2 == 7;output={'midiChannel': 5, 'midiMaxValue': 63.0, 'midiMinValue': 67.0}"
+Deck 2 Pads,turntable2.autoLoop16BeatInterval,5,26,1,"condition=padMode2 == 7;output={'midiChannel': 5, 'midiMaxValue': 63.0, 'midiMinValue': 67.0}"
+Deck 2 Pads,turntable2.autoLoop32BeatInterval,5,27,1,"condition=padMode2 == 7;output={'midiChannel': 5, 'midiMaxValue': 63.0, 'midiMinValue': 67.0}"
+Deck 2 Pads,turntable2,5,28,1,"condition=padMode2 == 7;output={'midiChannel': 5, 'midiMaxValue': 63.0}"
+Deck 2 Pads,turntable2,5,29,1,"condition=padMode2 == 7;output={'midiChannel': 5, 'midiMaxValue': 63.0}"
+Deck 2 Pads,turntable2,5,30,1,"condition=padMode2 == 7;output={'midiChannel': 5, 'midiMaxValue': 63.0}"
+Deck 2 Pads,turntable2,5,31,1,"condition=padMode2 == 7;output={'midiChannel': 5, 'midiMaxValue': 63.0}"
+Deck 2 Pads,turntable2,5,32,1,"condition=padMode2 == 7;output={'midiChannel': 5, 'midiMaxValue': 63.0}"
+Deck 2 Pads,turntable2,5,33,1,"condition=padMode2 == 7;output={'midiChannel': 5, 'midiMaxValue': 63.0}"
+Deck 2 Pads,turntable2,5,34,1,"condition=padMode2 == 7;output={'midiChannel': 5, 'midiMaxValue': 63.0}"
+Deck 2 Pads,turntable2,5,35,1,"condition=padMode2 == 7;output={'midiChannel': 5, 'midiMaxValue': 63.0}"
+Deck 2 Pads,customProcessor.raneOneMk2Turntable2PadModeRoll,5,7,1,output={'midiChannel': 5}
+Deck 2 Pads,turntable2,5,40,1,condition=padMode2 == 8
+Deck 2 Pads,turntable2,5,41,1,condition=padMode2 == 8
+Deck 2 Pads,turntable2.bounceLoop00625BeatInterval,5,20,1,"condition=padMode2==8;output={'midiChannel': 5, 'midiMaxValue': 11.0, 'midiMinValue': 75.0}"
+Deck 2 Pads,turntable2.bounceLoop0125BeatInterval,5,21,1,"condition=padMode2==8;output={'midiChannel': 5, 'midiMaxValue': 11.0, 'midiMinValue': 75.0}"
+Deck 2 Pads,turntable2.bounceLoop025BeatInterval,5,22,1,"condition=padMode2==8;output={'midiChannel': 5, 'midiMaxValue': 11.0, 'midiMinValue': 75.0}"
+Deck 2 Pads,turntable2.bounceLoop05BeatInterval,5,23,1,"condition=padMode2==8;output={'midiChannel': 5, 'midiMaxValue': 11.0, 'midiMinValue': 75.0}"
+Deck 2 Pads,turntable2.bounceLoop1BeatInterval,5,24,1,"condition=padMode2==8;output={'midiChannel': 5, 'midiMaxValue': 11.0, 'midiMinValue': 75.0}"
+Deck 2 Pads,turntable2.bounceLoop2BeatInterval,5,25,1,"condition=padMode2==8;output={'midiChannel': 5, 'midiMaxValue': 11.0, 'midiMinValue': 75.0}"
+Deck 2 Pads,turntable2.bounceLoop4BeatInterval,5,26,1,"condition=padMode2==8;output={'midiChannel': 5, 'midiMaxValue': 11.0, 'midiMinValue': 75.0}"
+Deck 2 Pads,turntable2.bounceLoop8BeatInterval,5,27,1,"condition=padMode2==8;output={'midiChannel': 5, 'midiMaxValue': 11.0, 'midiMinValue': 75.0}"
+Deck 2 Pads,turntable2,5,28,1,"condition=padMode2==8;output={'midiChannel': 5, 'midiMaxValue': 63.0}"
+Deck 2 Pads,turntable2,5,29,1,"condition=padMode2==8;output={'midiChannel': 5, 'midiMaxValue': 63.0}"
+Deck 2 Pads,turntable2,5,30,1,"condition=padMode2==8;output={'midiChannel': 5, 'midiMaxValue': 63.0}"
+Deck 2 Pads,turntable2,5,31,1,"condition=padMode2==8;output={'midiChannel': 5, 'midiMaxValue': 63.0}"
+Deck 2 Pads,turntable2,5,32,1,"condition=padMode2==8;output={'midiChannel': 5, 'midiMaxValue': 63.0}"
+Deck 2 Pads,turntable2,5,33,1,"condition=padMode2==8;output={'midiChannel': 5, 'midiMaxValue': 63.0}"
+Deck 2 Pads,turntable2,5,34,1,"condition=padMode2==8;output={'midiChannel': 5, 'midiMaxValue': 63.0}"
+Deck 2 Pads,turntable2,5,35,1,"condition=padMode2==8;output={'midiChannel': 5, 'midiMaxValue': 63.0}"
+Deck 2 Pads,turntable2,5,40,1,condition=padMode2==11
+Deck 2 Pads,turntable2,5,41,1,condition=padMode2==11
+Deck 2 Pads,turntable2.instantFx1,5,20,1,"condition=padMode2==11;output={'midiChannel': 5, 'midiMaxValue': 13.0, 'midiMinValue': 77.0}"
+Deck 2 Pads,turntable2.instantFx2,5,21,1,"condition=padMode2==11;output={'midiChannel': 5, 'midiMaxValue': 13.0, 'midiMinValue': 77.0}"
+Deck 2 Pads,turntable2.instantFx3,5,22,1,"condition=padMode2==11;output={'midiChannel': 5, 'midiMaxValue': 13.0, 'midiMinValue': 77.0}"
+Deck 2 Pads,turntable2.instantFx4,5,23,1,"condition=padMode2==11;output={'midiChannel': 5, 'midiMaxValue': 13.0, 'midiMinValue': 77.0}"
+Deck 2 Pads,turntable2.instantFx5,5,24,1,"condition=padMode2==11;output={'midiChannel': 5, 'midiMaxValue': 13.0, 'midiMinValue': 77.0}"
+Deck 2 Pads,turntable2.instantFx6,5,25,1,"condition=padMode2==11;output={'midiChannel': 5, 'midiMaxValue': 13.0, 'midiMinValue': 77.0}"
+Deck 2 Pads,turntable2.instantFx7,5,26,1,"condition=padMode2==11;output={'midiChannel': 5, 'midiMaxValue': 13.0, 'midiMinValue': 77.0}"
+Deck 2 Pads,turntable2.instantFx8,5,27,1,"condition=padMode2==11;output={'midiChannel': 5, 'midiMaxValue': 13.0, 'midiMinValue': 77.0}"
+Deck 2 Pads,turntable2,5,28,1,condition=padMode2==11
+Deck 2 Pads,turntable2,5,29,1,condition=padMode2==11
+Deck 2 Pads,turntable2,5,30,1,condition=padMode2==11
+Deck 2 Pads,turntable2,5,31,1,condition=padMode2==11
+Deck 2 Pads,turntable2,5,32,1,condition=padMode2==11
+Deck 2 Pads,turntable2,5,33,1,condition=padMode2==11
+Deck 2 Pads,turntable2,5,34,1,condition=padMode2==11
+Deck 2 Pads,turntable2,5,35,1,condition=padMode2==11
+Deck 2 Pads,customProcessor.raneOneMk2Turntable2PadModeSampler,5,11,1,output={'midiChannel': 5}
+Deck 2 Pads,turntable2,5,40,1,condition=padMode2 == 13
+Deck 2 Pads,turntable2,5,41,1,condition=padMode2 == 13
+Deck 2 Pads,sampler.turntable1.player1.playingConsideringHoldSetting,5,20,1,"condition=padMode2 == 13;output={'midiChannel': 5, 'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 2 Pads,sampler.turntable1.player2.playingConsideringHoldSetting,5,21,1,"condition=padMode2 == 13;output={'midiChannel': 5, 'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 2 Pads,sampler.turntable1.player3.playingConsideringHoldSetting,5,22,1,"condition=padMode2 == 13;output={'midiChannel': 5, 'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 2 Pads,sampler.turntable1.player4.playingConsideringHoldSetting,5,23,1,"condition=padMode2 == 13;output={'midiChannel': 5, 'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 2 Pads,sampler.turntable1.player5.playingConsideringHoldSetting,5,24,1,"condition=padMode2 == 13;output={'midiChannel': 5, 'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 2 Pads,sampler.turntable1.player6.playingConsideringHoldSetting,5,25,1,"condition=padMode2 == 13;output={'midiChannel': 5, 'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 2 Pads,sampler.turntable1.player7.playingConsideringHoldSetting,5,26,1,"condition=padMode2 == 13;output={'midiChannel': 5, 'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 2 Pads,sampler.turntable1.player8.playingConsideringHoldSetting,5,27,1,"condition=padMode2 == 13;output={'midiChannel': 5, 'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 2 Pads,sampler.turntable1.player1.paused,5,28,1,"condition=padMode2 == 13;output={'flipped': True, 'midiChannel': 5, 'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 2 Pads,sampler.turntable1.player2.paused,5,29,1,"condition=padMode2 == 13;output={'flipped': True, 'midiChannel': 5, 'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 2 Pads,sampler.turntable1.player3.paused,5,30,1,"condition=padMode2 == 13;output={'flipped': True, 'midiChannel': 5, 'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 2 Pads,sampler.turntable1.player4.paused,5,31,1,"condition=padMode2 == 13;output={'flipped': True, 'midiChannel': 5, 'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 2 Pads,sampler.turntable1.player5.paused,5,32,1,"condition=padMode2 == 13;output={'flipped': True, 'midiChannel': 5, 'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 2 Pads,sampler.turntable1.player6.paused,5,33,1,"condition=padMode2 == 13;output={'flipped': True, 'midiChannel': 5, 'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 2 Pads,sampler.turntable1.player7.paused,5,34,1,"condition=padMode2 == 13;output={'flipped': True, 'midiChannel': 5, 'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 2 Pads,sampler.turntable1.player8.paused,5,35,1,"condition=padMode2 == 13;output={'flipped': True, 'midiChannel': 5, 'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 2 Pads,turntable2,5,40,1,condition=padMode2 == 14
+Deck 2 Pads,turntable2,5,41,1,condition=padMode2 == 14
+Deck 2 Pads,sampler.turntable2.player1.playingConsideringHoldSetting,5,20,1,"condition=padMode2 == 14;output={'midiChannel': 5, 'midiMaxValue': 48.0, 'midiMinValue': 112.0}"
+Deck 2 Pads,sampler.turntable2.player2.playingConsideringHoldSetting,5,21,1,"condition=padMode2 == 14;output={'midiChannel': 5, 'midiMaxValue': 52.0, 'midiMinValue': 116.0}"
+Deck 2 Pads,sampler.turntable2.player3.playingConsideringHoldSetting,5,22,1,"condition=padMode2 == 14;output={'midiChannel': 5, 'midiMaxValue': 60.0, 'midiMinValue': 124.0}"
+Deck 2 Pads,sampler.turntable2.player4.playingConsideringHoldSetting,5,23,1,"condition=padMode2 == 14;output={'midiChannel': 5, 'midiMaxValue': 12.0, 'midiMinValue': 76.0}"
+Deck 2 Pads,sampler.turntable2.player5.playingConsideringHoldSetting,5,24,1,"condition=padMode2 == 14;output={'midiChannel': 5, 'midiMaxValue': 48.0, 'midiMinValue': 112.0}"
+Deck 2 Pads,sampler.turntable2.player6.playingConsideringHoldSetting,5,25,1,"condition=padMode2 == 14;output={'midiChannel': 5, 'midiMaxValue': 52.0, 'midiMinValue': 116.0}"
+Deck 2 Pads,sampler.turntable2.player7.playingConsideringHoldSetting,5,26,1,"condition=padMode2 == 14;output={'midiChannel': 5, 'midiMaxValue': 60.0, 'midiMinValue': 124.0}"
+Deck 2 Pads,sampler.turntable2.player8.playingConsideringHoldSetting,5,27,1,"condition=padMode2 == 14;output={'midiChannel': 5, 'midiMaxValue': 12.0, 'midiMinValue': 76.0}"
+Deck 2 Pads,sampler.turntable2.player1.paused,5,28,1,condition=padMode2 == 14;output={'midiChannel': 5}
+Deck 2 Pads,sampler.turntable2.player2.paused,5,29,1,condition=padMode2 == 14;output={'midiChannel': 5}
+Deck 2 Pads,sampler.turntable2.player3.paused,5,30,1,condition=padMode2 == 14;output={'midiChannel': 5}
+Deck 2 Pads,sampler.turntable2.player4.paused,5,31,1,condition=padMode2 == 14;output={'midiChannel': 5}
+Deck 2 Pads,sampler.turntable2.player5.paused,5,32,1,condition=padMode2 == 14;output={'midiChannel': 5}
+Deck 2 Pads,sampler.turntable2.player6.paused,5,33,1,condition=padMode2 == 14;output={'midiChannel': 5}
+Deck 2 Pads,sampler.turntable2.player7.paused,5,34,1,condition=padMode2 == 14;output={'midiChannel': 5}
+Deck 2 Pads,sampler.turntable2.player8.paused,5,35,1,condition=padMode2 == 14;output={'midiChannel': 5}
+Deck 2 Pads,customProcessor.raneOneMk2Turntable2PadModeStems,5,12,1,output={'midiChannel': 5}
+Deck 2 Pads,turntable2,5,40,1,condition=padMode2 == 12
+Deck 2 Pads,turntable2,5,41,1,condition=padMode2 == 12
+Deck 2 Pads,turntable2.unmixerGenericChannel4Active,5,20,1,"condition=padMode2 == 12;output={'midiChannel': 5, 'midiMaxValue': 60.0, 'midiMinValue': 124.0}"
+Deck 2 Pads,turntable2.unmixerGenericChannel3Active,5,21,1,"condition=padMode2 == 12;output={'midiChannel': 5, 'midiMaxValue': 60.0, 'midiMinValue': 124.0}"
+Deck 2 Pads,turntable2.unmixerGenericChannel2Active,5,22,1,"condition=padMode2 == 12;output={'midiChannel': 5, 'midiMaxValue': 60.0, 'midiMinValue': 124.0}"
+Deck 2 Pads,turntable2.unmixerGenericChannel1Active,5,23,1,"condition=padMode2 == 12;output={'midiChannel': 5, 'midiMaxValue': 60.0, 'midiMinValue': 124.0}"
+Deck 2 Pads,turntable2.unmixerGenericChannel4SoloExclusive,5,24,1,"condition=padMode2 == 12;output={'midiChannel': 5, 'midiMaxValue': 63.0, 'midiMinValue': 127.0}"
+Deck 2 Pads,turntable2.unmixerGenericChannel3SoloExclusive,5,25,1,"condition=padMode2 == 12;output={'midiChannel': 5, 'midiMaxValue': 63.0, 'midiMinValue': 127.0}"
+Deck 2 Pads,turntable2.unmixerGenericChannel2SoloExclusive,5,26,1,"condition=padMode2 == 12;output={'midiChannel': 5, 'midiMaxValue': 63.0, 'midiMinValue': 127.0}"
+Deck 2 Pads,turntable2.unmixerGenericChannel1SoloExclusive,5,27,1,"condition=padMode2 == 12;output={'midiChannel': 5, 'midiMaxValue': 63.0, 'midiMinValue': 127.0}"
+Deck 2 Pads,turntable2,5,28,1,condition=padMode2 == 12
+Deck 2 Pads,turntable2,5,29,1,condition=padMode2 == 12
+Deck 2 Pads,turntable2,5,30,1,condition=padMode2 == 12
+Deck 2 Pads,turntable2,5,31,1,condition=padMode2 == 12
+Deck 2 Pads,turntable2,5,32,1,condition=padMode2 == 12
+Deck 2 Pads,turntable2,5,33,1,condition=padMode2 == 12
+Deck 2 Pads,turntable2,5,34,1,condition=padMode2 == 12
+Deck 2 Pads,turntable2,5,35,1,condition=padMode2 == 12
+Deck 2 Pads,turntable2,5,40,1,condition=padMode2 == 10
+Deck 2 Pads,turntable2,5,41,1,condition=padMode2 == 10
+Deck 2 Pads,turntable2.skipBackward1Beat,5,20,1,"condition=padMode2 == 10;output={'midiChannel': 5, 'midiMaxValue': 48.0, 'midiMinValue': 112.0}"
+Deck 2 Pads,turntable2.skipForward1Beat,5,21,1,"condition=padMode2 == 10;output={'midiChannel': 5, 'midiMaxValue': 48.0, 'midiMinValue': 112.0}"
+Deck 2 Pads,turntable2.skipBackward2Beats,5,22,1,"condition=padMode2 == 10;output={'midiChannel': 5, 'midiMaxValue': 52.0, 'midiMinValue': 116.0}"
+Deck 2 Pads,turntable2.skipForward2Beats,5,23,1,"condition=padMode2 == 10;output={'midiChannel': 5, 'midiMaxValue': 52.0, 'midiMinValue': 116.0}"
+Deck 2 Pads,turntable2.skipBackward4Beats,5,24,1,"condition=padMode2 == 10;output={'midiChannel': 5, 'midiMaxValue': 52.0, 'midiMinValue': 116.0}"
+Deck 2 Pads,turntable2.skipForward4Beats,5,25,1,"condition=padMode2 == 10;output={'midiChannel': 5, 'midiMaxValue': 52.0, 'midiMinValue': 116.0}"
+Deck 2 Pads,turntable2.skipBackward8Beats,5,26,1,"condition=padMode2 == 10;output={'midiChannel': 5, 'midiMaxValue': 48.0, 'midiMinValue': 112.0}"
+Deck 2 Pads,turntable2.skipForward8Beats,5,27,1,"condition=padMode2 == 10;output={'midiChannel': 5, 'midiMaxValue': 48.0, 'midiMinValue': 112.0}"
+Deck 2 Pads,turntable2,5,28,1,condition=padMode2 == 10
+Deck 2 Pads,turntable2,5,29,1,condition=padMode2 == 10
+Deck 2 Pads,turntable2,5,30,1,condition=padMode2 == 10
+Deck 2 Pads,turntable2,5,31,1,condition=padMode2 == 10
+Deck 2 Pads,turntable2,5,32,1,condition=padMode2 == 10
+Deck 2 Pads,turntable2,5,33,1,condition=padMode2 == 10
+Deck 2 Pads,turntable2,5,34,1,condition=padMode2 == 10
+Deck 2 Pads,turntable2,5,35,1,condition=padMode2 == 10
+Deck 2 Small Pads,customProcessor.raneOneMk2Turntable2SmallPadModeButton,5,108,1,
+Deck 2 Small Pads,customProcessor.raneOneMk2Turntable2SmallPadModeHotCue,5,100,1,"condition=smallPadMode2ModeButton == 1;output={'midiChannel': 5, 'midiMaxValue': 48.0, 'midiMinValue': 112.0}"
+Deck 2 Small Pads,customProcessor.raneOneMk2Turntable2SmallPadModeSBanks,5,101,1,"condition=smallPadMode2ModeButton == 1;output={'midiChannel': 5, 'midiMaxValue': 52.0, 'midiMinValue': 116.0}"
+Deck 2 Small Pads,customProcessor.raneOneMk2Turntable2SmallPadModeSampler,5,102,1,"condition=smallPadMode2ModeButton == 1;output={'midiChannel': 5, 'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 2 Small Pads,customProcessor.raneOneMk2Turntable2SmallPadModeStems,5,103,1,"condition=smallPadMode2ModeButton == 1;output={'midiChannel': 5, 'midiMaxValue': 60.0, 'midiMinValue': 124.0}"
+Deck 2 Small Pads,turntable2.cueOrJumpIfAlreadySet1,5,100,1,condition=smallPadMode2 == 1 && smallPadMode2ModeButton == 0;output={'midiChannel': 5}
+Deck 2 Small Pads,turntable2.cueOrJumpIfAlreadySet2,5,101,1,condition=smallPadMode2 == 1 && smallPadMode2ModeButton == 0;output={'midiChannel': 5}
+Deck 2 Small Pads,turntable2.cueOrJumpIfAlreadySet3,5,102,1,condition=smallPadMode2 == 1 && smallPadMode2ModeButton == 0;output={'midiChannel': 5}
+Deck 2 Small Pads,turntable2.cueOrJumpIfAlreadySet4,5,103,1,condition=smallPadMode2 == 1 && smallPadMode2ModeButton == 0;output={'midiChannel': 5}
+Deck 2 Small Pads,turntable2.clearCuePoint1,5,104,1,condition=smallPadMode2 == 1 && smallPadMode2ModeButton == 0;output={'midiChannel': 5}
+Deck 2 Small Pads,turntable2.clearCuePoint2,5,105,1,condition=smallPadMode2 == 1 && smallPadMode2ModeButton == 0;output={'midiChannel': 5}
+Deck 2 Small Pads,turntable2.clearCuePoint3,5,106,1,condition=smallPadMode2 == 1 && smallPadMode2ModeButton == 0;output={'midiChannel': 5}
+Deck 2 Small Pads,turntable2.clearCuePoint4,5,107,1,condition=smallPadMode2 == 1 && smallPadMode2ModeButton == 0;output={'midiChannel': 5}
+Deck 2 Small Pads,turntable2.skipForward16Beats,5,100,1,"condition=smallPadMode2 == 10 && smallPadMode2ModeButton == 0;output={'midiChannel': 5, 'midiMaxValue': 48.0, 'midiMinValue': 112.0}"
+Deck 2 Small Pads,turntable2.skipBackward32Beats,5,101,1,"condition=smallPadMode2 == 10 && smallPadMode2ModeButton == 0;output={'midiChannel': 5, 'midiMaxValue': 52.0, 'midiMinValue': 116.0}"
+Deck 2 Small Pads,turntable2.skipForward64Beats,5,102,1,"condition=smallPadMode2 == 10 && smallPadMode2ModeButton == 0;output={'midiChannel': 5, 'midiMaxValue': 52.0, 'midiMinValue': 116.0}"
+Deck 2 Small Pads,turntable2.skipBackward16Beats,5,103,1,"condition=smallPadMode2 == 10 && smallPadMode2ModeButton == 0;output={'midiChannel': 5, 'midiMaxValue': 48.0, 'midiMinValue': 112.0}"
+Deck 2 Small Pads,turntable2,5,104,1,condition=smallPadMode2 == 10 && smallPadMode2ModeButton == 0;output={'midiChannel': 5}
+Deck 2 Small Pads,turntable2,5,105,1,condition=smallPadMode2 == 10 && smallPadMode2ModeButton == 0;output={'midiChannel': 5}
+Deck 2 Small Pads,turntable2,5,106,1,condition=smallPadMode2 == 10 && smallPadMode2ModeButton == 0;output={'midiChannel': 5}
+Deck 2 Small Pads,turntable2,5,107,1,condition=smallPadMode2 == 10 && smallPadMode2ModeButton == 0;output={'midiChannel': 5}
+Deck 2 Small Pads,sampler.turntable2.player1.playingConsideringHoldSetting,5,100,1,"condition=smallPadMode2 == 13 && smallPadMode2ModeButton == 0;output={'midiChannel': 5, 'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 2 Small Pads,sampler.turntable2.player2.playingConsideringHoldSetting,5,101,1,"condition=smallPadMode2 == 13 && smallPadMode2ModeButton == 0;output={'midiChannel': 5, 'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 2 Small Pads,sampler.turntable2.player3.playingConsideringHoldSetting,5,102,1,"condition=smallPadMode2 == 13 && smallPadMode2ModeButton == 0;output={'midiChannel': 5, 'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 2 Small Pads,sampler.turntable2.player4.playingConsideringHoldSetting,5,103,1,"condition=smallPadMode2 == 13 && smallPadMode2ModeButton == 0;output={'midiChannel': 5, 'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 2 Small Pads,sampler.turntable2.player1.paused,5,104,1,"condition=smallPadMode2 == 13 && smallPadMode2ModeButton == 0;output={'flipped': True, 'midiChannel': 5, 'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 2 Small Pads,sampler.turntable2.player2.paused,5,105,1,"condition=smallPadMode2 == 13 && smallPadMode2ModeButton == 0;output={'flipped': True, 'midiChannel': 5, 'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 2 Small Pads,sampler.turntable2.player3.paused,5,106,1,"condition=smallPadMode2 == 13 && smallPadMode2ModeButton == 0;output={'flipped': True, 'midiChannel': 5, 'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 2 Small Pads,sampler.turntable2.player4.paused,5,107,1,"condition=smallPadMode2 == 13 && smallPadMode2ModeButton == 0;output={'flipped': True, 'midiChannel': 5, 'midiMaxValue': 51.0, 'midiMinValue': 115.0}"
+Deck 2 Small Pads,turntable2.unmixerGenericChannel1Active,5,100,1,"condition=smallPadMode2 == 12 && smallPadMode2ModeButton == 0;output={'midiChannel': 5, 'midiMaxValue': 60.0, 'midiMinValue': 124.0}"
+Deck 2 Small Pads,turntable2.unmixerGenericChannel2Active,5,101,1,"condition=smallPadMode2 == 12 && smallPadMode2ModeButton == 0;output={'midiChannel': 5, 'midiMaxValue': 60.0, 'midiMinValue': 124.0}"
+Deck 2 Small Pads,turntable2.unmixerGenericChannel3Active,5,102,1,"condition=smallPadMode2 == 12 && smallPadMode2ModeButton == 0;output={'midiChannel': 5, 'midiMaxValue': 60.0, 'midiMinValue': 124.0}"
+Deck 2 Small Pads,turntable2.unmixerGenericChannel4Active,5,103,1,"condition=smallPadMode2 == 12 && smallPadMode2ModeButton == 0;output={'midiChannel': 5, 'midiMaxValue': 60.0, 'midiMinValue': 124.0}"
+Deck 2 Small Pads,turntable2,5,104,1,condition=smallPadMode2 == 12 && smallPadMode2ModeButton == 0;output={'midiChannel': 5}
+Deck 2 Small Pads,turntable2,5,105,1,condition=smallPadMode2 == 12 && smallPadMode2ModeButton == 0;output={'midiChannel': 5}
+Deck 2 Small Pads,turntable2,5,106,1,condition=smallPadMode2 == 12 && smallPadMode2ModeButton == 0;output={'midiChannel': 5}
+Deck 2 Small Pads,turntable2,5,107,1,condition=smallPadMode2 == 12 && smallPadMode2ModeButton == 0;output={'midiChannel': 5}
+Deck 2 Small Pads,turntable2,1,41,3,
