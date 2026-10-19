@@ -7,6 +7,7 @@
 # Env: NULL_SINK_SETTLE (whole seconds `up` watches the default sink, default 2), MIXXX_DEV_LAUNCHER.
 # Exit: 0 ok · 1 failed, refused or absent · 2 usage · 3 refused (the real Mixxx profile)
 set -euo pipefail
+export LC_ALL=C # pactl's labels (`Default Sink:`) are translated otherwise
 here=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=lib/profile.sh
 source "$here/lib/profile.sh"
@@ -15,7 +16,8 @@ usage() { sed -n "3s/^#   /usage: /p" "$0" >&2; exit 2; }
 (( $# == 1 )) || usage
 case $1 in up|down|status) ;; *) usage ;; esac
 settle=${NULL_SINK_SETTLE:-2}
-[[ $settle =~ ^[0-9]+$ ]] || { echo "NULL_SINK_SETTLE must be whole seconds, not '$settle'" >&2; usage; }
+[[ $settle =~ ^(0|[1-9][0-9]{0,3})$ ]] || {
+  echo "NULL_SINK_SETTLE must be whole seconds (0-9999), not '$settle'" >&2; usage; }
 profile_guard
 module_file=$PROFILE/null-sink.module
 [[ ! -L $module_file ]] || { echo "refused: $module_file is a symlink" >&2; exit 3; }
@@ -41,12 +43,11 @@ is_our_module() {
   awk -F'\t' -v id="$1" -v n=" sink_name=$SINK " '
     $1 == id && $2 == "module-null-sink" && index(" " $3 " ", n) { f = 1 } END { exit !f }' <<< "$mods"
 }
-# The dev Mixxx counts as stopped only when its launcher answers exactly that; any other answer, or a launcher
-# named in MIXXX_DEV_LAUNCHER that is missing, counts as possibly running. Without tools/mixxx-dev (before
-# M1-04) only the stream check guards `down`.
+# The dev Mixxx counts as stopped only when its launcher answers exactly that; any other answer, or a missing
+# launcher, counts as possibly running.
 mixxx_stopped() {
   local launcher=${MIXXX_DEV_LAUNCHER:-$here/mixxx-dev} out rc=0
-  if [[ ! -x $launcher ]]; then [[ -z ${MIXXX_DEV_LAUNCHER:-} && ! -e $launcher ]]; return; fi
+  [[ -x $launcher ]] || return 1
   out=$("$launcher" status 2> /dev/null) || rc=$?
   (( rc == 1 )) && [[ $out == stopped ]]
 }
@@ -71,6 +72,8 @@ case $1 in
     [[ -w $PROFILE && ( ! -e $module_file || -f $module_file ) ]] || {
       echo "cannot record the module id in $module_file" >&2; exit 1; }
     before=$(default_sink)
+    [[ -n $before ]] || {
+      echo "refused: pactl info shows no default sink, so a change to it could not be seen" >&2; exit 1; }
     id=$(pactl load-module module-null-sink sink_name=$SINK rate=48000 channels=2 \
       sink_properties=device.description=$SINK)
     [[ $id =~ ^[0-9]+$ ]] || { echo "pactl load-module printed '$id', not a module id" >&2; exit 1; }

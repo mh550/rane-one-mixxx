@@ -3,7 +3,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, chmodSync, symlinkSync } from "node:fs";
+import {
+  mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, chmodSync, symlinkSync, copyFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,7 +15,9 @@ const RANE = "alsa_output.usb-Rane_Rane_ONE_A-00.analog-surround-40";
 const MODULE_ID = "536870913";
 
 // State lives in files under $STUB: `loaded` (our module id), `default` (default sink), `inputs` (short
-// sink-inputs listing), `foreign` (a mixxx-dev sink someone else loaded), `hijack` (load changes the default).
+// sink-inputs listing), `foreign` (a mixxx-dev sink someone else loaded), `hijack` (load changes the default),
+// `hijack-at` (the Nth `info` changes it), `no-default` (`info` has no Default Sink line), `localized` (`info` is
+// German unless LC_ALL=C).
 const PACTL = `#!/usr/bin/env bash
 echo "pactl $*" >> "$STUB/pactl.log"
 s=$STUB
@@ -33,7 +37,12 @@ case "$*" in
     if [[ -f $s/foreign ]]; then printf '536870999\\tmodule-null-sink\\tsink_name=mixxx-dev\\n'; fi
     if [[ -f $s/other ]]; then printf '%s\\tmodule-null-sink\\tsink_name=something-else\\n' "$(cat "$s/other")"; fi ;;
   "list short sink-inputs") [[ -f $s/inputs ]] && cat "$s/inputs"; true ;;
-  info) echo "Server Name: PulseAudio (on PipeWire 1.5.85)"; echo "Default Sink: $(cat "$s/default")" ;;
+  info) n=$(( $(cat "$s/info-calls" 2> /dev/null || echo 0) + 1 )); echo $n > "$s/info-calls"
+    [[ -f $s/hijack-at ]] && (( n >= $(cat "$s/hijack-at") )) && echo mixxx-dev > "$s/default"
+    echo "Server Name: PulseAudio (on PipeWire 1.5.85)"
+    if [[ -f $s/no-default ]]; then true
+    elif [[ -f $s/localized && \${LC_ALL:-} != C ]]; then echo "Standard-Ziel: $(cat "$s/default")"
+    else echo "Default Sink: $(cat "$s/default")"; fi ;;
   load-module*)
     [[ -f $s/loaded ]] && { echo "already loaded" >&2; exit 1; }
     echo ${MODULE_ID} > "$s/loaded"; echo ${MODULE_ID}
@@ -223,7 +232,7 @@ test("down refuses (exit 1) and keeps a module file that holds no id", () => {
   assert.deepEqual(unloads(t.log()), []);
 });
 
-for (const v of ["0.5", "-1", "a[$(touch pwned)]"]) {
+for (const v of ["0.5", "-1", "a[$(touch pwned)]", "08", "09", "10000", "99999999999999999999"]) {
   test(`up rejects NULL_SINK_SETTLE=${v} (exit 2) before loading anything`, () => {
     const t = setup({ state: { hijack: "" } });
     const r = t.run("up", { NULL_SINK_SETTLE: v });
@@ -312,4 +321,43 @@ test("refuses (exit 3) a profile inside the real Mixxx profile", () => {
   });
   assert.equal(r.status, 3);
   assert.equal(t.log(), "");
+});
+
+// Review findings (M1-06).
+test("up watches the default sink for the whole settle time, not only right after the load", () => {
+  const t = setup({ state: { "hijack-at": "4" } });
+  const r = t.run("up", { NULL_SINK_SETTLE: "1" });
+  assert.equal(r.status, 1, r.stdout);
+  assert.deepEqual(unloads(t.log()), [`pactl unload-module ${MODULE_ID}`]);
+  assert.equal(existsSync(t.moduleFile), false);
+});
+
+test("up refuses before loading when pactl info shows no default sink", () => {
+  const t = setup({ state: { "no-default": "" } });
+  const r = t.run("up");
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /default sink/);
+  assert.equal(loads(t.log()), 0);
+});
+
+test("up reads pactl in the C locale, so a localized label cannot hide a default-sink change", () => {
+  const t = setup({ state: { localized: "", hijack: "" } });
+  const r = t.run("up", { LC_ALL: "de_DE.UTF-8", LANG: "de_DE.UTF-8" });
+  assert.equal(r.status, 1, r.stdout);
+  assert.deepEqual(unloads(t.log()), [`pactl unload-module ${MODULE_ID}`]);
+});
+
+test("down refuses when the default launcher tools/mixxx-dev is missing", () => {
+  const t = setup();
+  assert.equal(t.run("up").status, 0);
+  const tools = join(t.dir, "tools");
+  mkdirSync(join(tools, "lib"), { recursive: true });
+  copyFileSync(SCRIPT, join(tools, "null-sink"));
+  chmodSync(join(tools, "null-sink"), 0o755);
+  copyFileSync(join(dirname(SCRIPT), "lib", "profile.sh"), join(tools, "lib", "profile.sh"));
+  const env = { ...BASE_ENV, PATH: `${join(t.dir, "bin")}:${process.env.PATH}`, HOME: t.home, STUB: t.stub,
+    MIXXX_DEV_PROFILE: t.profile, NULL_SINK_SETTLE: "0" };
+  const r = spawnSync(join(tools, "null-sink"), ["down"], { encoding: "utf8", env });
+  assert.equal(r.status, 1, r.stdout);
+  assert.deepEqual(unloads(t.log()), []);
 });
