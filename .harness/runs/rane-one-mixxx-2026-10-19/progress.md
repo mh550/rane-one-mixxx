@@ -14,6 +14,13 @@ Every session reads it at startup.
 
 ---
 
+### 2026-10-19 16:45 · M1-02 · passes
+
+- **Changed:** new `tools/lib/midi-parse.mjs` (`createParser()` → `feed/reset/stats`, `describe(msg)`) and `tests/midi-parse.test.mjs` (16 tests, written first, committed together with the module). The plan's MIDI parser section notes the as-built `stats.dropped` meaning (bytes, not events). Tests 8 → 24; `check.sh` green.
+- **Verified:** `node --test tests/midi-parse.test.mjs` 16/16. The quick capture `captures/2026-10-19-quick/platter.mid`, decoded by an inline SMF walk, parses to 58,650 messages: **29,323 CC, 29,323 pitch bend, 2 note-on, 2 note-off**, 0 dropped. The first two match `platter.txt` (CC 6=92, then pitch bend −363 = `pb ch1 7829`). The same result holds with random 1–7-byte feed splits and interleaved 0xF8. Mutation check: making real-time bytes clear running status fails a test. An Opus reviewer found no blocking bugs. Its fixes are in: `feed`/`describe` never throw, even on hostile iterables or malformed messages; a non-byte element in the middle of a message abandons that message instead of joining its neighbours; on and off are counted separately.
+- **Next sessions must know:** the capture alternates CC/PB, so running status never helps on that stream. The SMF went through the ALSA sequencer, so the Rane's real wire bytes (running status, note-on velocity 0) are **UNVERIFIED**; a rawmidi capture (M2) would show them. The test's SMF walk is only good for this file (fixed header length, no chunk-type check). Don't reuse it as a general SMF reader; M2's converter needs a real one. There is no `flush()`: a SysEx still open at end of stream is discarded uncounted.
+- **Questions for Michael:** none new (D9 from M1-01 still open).
+
 ### 2026-10-19 · M1-01 · passes
 
 - **Changed:** new `docs/plans/2026-10-19-M1-dev-loop.md` (sections Null sink, Dev profile seed, Launcher, Mapping skeleton, MIDI parser, Evidence); `docs/decisions.md` gains **D9 *default***. Tests 8 → 8 (plan only); `check.sh` green.

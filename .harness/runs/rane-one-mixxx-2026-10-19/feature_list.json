@@ -28,7 +28,7 @@
         "Feeding the parser the 58650-event byte stream decoded from captures/2026-10-19-quick/platter.mid (via a 20-line inline SMF walk in the test) yields exactly 29323 CC, 29323 pitch bend and 4 note messages.",
         "npm test is green."
       ],
-      "passes": false
+      "passes": true
     },
     {
       "id": "M1-03", "milestone": "M1", "kind": "build", "model": "opus",
