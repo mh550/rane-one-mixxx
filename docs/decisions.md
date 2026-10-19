@@ -24,3 +24,20 @@ Newest last. `*default*` = taken as the simplest reversible default, waiting for
 - **D8 · `rea` and Serato reverse engineering are a later phase**, starting with a USB capture of Serato driving
   the One on Michael's Windows laptop; decompiling Serato only as a last resort, and only protocol facts (never
   code) go into this repo. (2026-10-19)
+- **D9 *default* · Dev-loop safety: null sink, routing, instance tracking, night-time port.** Mixxx's audio goes
+  to a PipeWire null sink named `mixxx-dev` (48 kHz, 2 ch, `pactl load-module module-null-sink`), created and
+  removed by `tools/null-sink`, which unloads only the module id it loaded and never changes the default sink.
+  `tools/null-sink down` refuses while a stream is on the sink (PipeWire would move it to the default sink, the
+  Rane One). Routing: `flatpak run --env=PULSE_SINK=mixxx-dev` (PortAudio ALSA `pulse` device, in a
+  `soundconfig.xml` the launcher rewrites before every start), the stream named `mixxx-dev` via
+  `PULSE_PROP_OVERRIDE`, checked after every launch with `pactl list sink-inputs`; on a mismatch the launcher
+  stops its Mixxx at once. A dev Mixxx is tracked by
+  the Flatpak instance id that `flatpak run --instance-id-fd` writes to `dev-profile/mixxx-dev.instance`, and
+  stopped with `flatpak kill <that id>`, never `flatpak kill org.mixxx.Mixxx` (this is how "stop it by its pid"
+  is met: the id maps to the wrapper pid in `flatpak ps`). The launch adds
+  `--log-flush-level debug` to the CLAUDE.md command, because the stop is a hard kill (Mixxx 2.5 has no
+  SIGTERM handler) and the log must not lose its tail. At night the dev profile binds the mapping only to
+  `Midi Through Port-0`; the real Rane ONE port stays unbound until Michael says otherwise, and the mapping
+  has no `<output>` and no `midi.send*`. Why: the system default sink is the Rane One, so unrouted audio would
+  play from the controller; an id from `--instance-id-fd` cannot be confused with a Mixxx Michael started.
+  Plan: `docs/plans/2026-10-19-M1-dev-loop.md`. (2026-10-19)

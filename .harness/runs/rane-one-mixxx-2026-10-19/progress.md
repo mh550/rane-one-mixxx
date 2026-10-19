@@ -14,6 +14,23 @@ Every session reads it at startup.
 
 ---
 
+### 2026-10-19 · M1-01 · passes
+
+- **Changed:** new `docs/plans/2026-10-19-M1-dev-loop.md` (sections Null sink, Dev profile seed, Launcher, Mapping skeleton, MIDI parser, Evidence); `docs/decisions.md` gains **D9 *default***. Tests 8 → 8 (plan only); `check.sh` green.
+- **Verified:** I checked every Mixxx claim against the 2.5 source (controllermanager, coreservices, soundmanagerconfig, portmidienumerator, script engine, schema.xml, upgrade.cpp). An Opus reviewer re-checked them and found 12 issues; I fixed all 12 in the plan. The worst one: `null-sink down` with Mixxx still running would move its stream to the default sink, which is the Rane One.
+- **Next sessions must know:**
+  - The library chooser depends on the DB `directories` table, not `mixxx.cfg`. The seed writes `mixxxdb.sqlite` with `node:sqlite`.
+  - Mixxx 2.5 has no SIGTERM handler, so `stop` is a hard kill. Use `--log-flush-level debug`; `shutdown()` evidence comes from a script hot reload.
+  - `flatpak run --instance-id-fd=3` gives the instance id directly.
+  - On COSMIC, the menu-bar hint dialog blocks startup; the seed sets `show_menubar_hint 0`.
+  - If `soundconfig.xml` fails, Mixxx falls back to JACK or a `hw:` device (possibly the Rane One), so the launcher rewrites it before every start.
+- **Proposed changes:**
+  - M1-01 step 3: the library dir does not live in `mixxx.cfg` (see the plan).
+  - M1-05 step 5: "`tools/mixxx-dev stop` then logs `RaneOne: shutdown`" cannot hold, because stop is a hard kill. Prove it by re-running `tools/install-mapping` while Mixxx runs.
+  - M1-05 step 4: there is no `ControllerScriptEngine` log category (scripts log under `controller.<device>`). Use the plan's "loads cleanly" rule.
+  - M1-05: add gate hardening to `tools/midi-send`. It should refuse when the destination is subscribed onward to a Rane client.
+- **Question for Michael:** D9: OK that the dev Mixxx never binds the real Rane ONE port until you say so, and that its audio goes only to the `mixxx-dev` null sink?
+
 ## 2026-10-19 · Initializer (Fable)
 
 **Scope:** night 1 = M1–M4 (brief from Michael, 15:57). No hardware output. 28 features: M1 dev loop 6,
