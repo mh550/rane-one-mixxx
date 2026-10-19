@@ -9,3 +9,4 @@
 - 2026-10-19 18:00 · verify M1: M1-05 failed the re-check, back in the queue (one more attempt)
 - 2026-10-19 18:02 · M1-04 · claude-opus-5-5 · passes=false · 1 min · 4/28 passing
 - 2026-10-19 18:02 · M1-04 parked (waiting on Michael): Michael to choose: amend M1-04 step 3 to check the version line in stdout (recommended), or drop `--controller-debug`.
+- 2026-10-19 18:17 · M3-01 · claude-opus-5-5 · passes=true · 14 min · 5/28 passing
