@@ -21,7 +21,11 @@ export const SOUNDCONFIG = `<!DOCTYPE SoundManagerConfig>
 // Sets our keys in mixxx.cfg text, leaving every other line as Mixxx wrote it. `mapping` is the absolute path of
 // the installed Rane-One.midi.xml, or null: then Midi Through is neither enabled nor bound. Any Controller or
 // ControllerPreset key naming a Rane device is removed (D9: the real controller is never bound at night).
+// Exactly x.y.z: the version goes into mixxx.cfg verbatim, where a newline would start new keys.
+const VERSION = /^\d+\.\d+\.\d+$/;
+
 export function applyCfg(text, { version, mapping }) {
+  if (!VERSION.test(version ?? "")) throw new Error(`not a Mixxx version: ${JSON.stringify(version)}`);
   const want = {
     Config: { Version: version, show_menubar_hint: "0" },
     Controller: mapping ? { [THROUGH]: "1" } : {},
@@ -101,7 +105,7 @@ export function seed(profile, version) {
 
 if (import.meta.main) {
   const [profile, version, ...rest] = process.argv.slice(2);
-  if (!profile?.startsWith("/") || !/^\d+\.\d+\.\d+/.test(version ?? "") || rest.length) {
+  if (!profile?.startsWith("/") || !VERSION.test(version ?? "") || rest.length) {
     console.error("usage: node tools/lib/dev-seed.mjs <absolute profile> <mixxx version>");
     process.exit(2);
   }

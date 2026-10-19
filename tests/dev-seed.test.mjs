@@ -104,3 +104,16 @@ test("seed rewrites soundconfig.xml every time but leaves an existing database a
   assert.equal(readFileSync(join(profile, "soundconfig.xml"), "utf8"), SOUNDCONFIG);
   assert.equal(readFileSync(join(profile, "mixxxdb.sqlite"), "utf8"), "Mixxx's own database");
 });
+
+// Review finding (M1-06): the version goes into mixxx.cfg verbatim, so only a bare x.y.z may pass.
+test("applyCfg and the CLI refuse a version that is not exactly x.y.z", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const cli = new URL("../tools/lib/dev-seed.mjs", import.meta.url).pathname;
+  for (const version of ["2.5.6\n[Controller]\nRane_ONE_MIDI_1 1", "2.5.6 beta", "2.5", ""]) {
+    assert.throws(() => applyCfg("", { version, mapping: null }), /version/, JSON.stringify(version));
+    const dir = mkdtempSync(join(tmpdir(), "dev-seed-"));
+    const r = spawnSync(process.execPath, [cli, dir, version], { encoding: "utf8" });
+    assert.equal(r.status, 2, JSON.stringify(version));
+    assert.deepEqual(readdirSync(dir), []);
+  }
+});

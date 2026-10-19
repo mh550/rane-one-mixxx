@@ -44,6 +44,7 @@ case $1 in
     [[ $2 == org.mixxx.Mixxx ]] && exit 99
     [[ -f $s/stuck ]] || rm -f "$s/inst/$2" ;;
   run)
+    printf '%s\\n' "$@" > "$s/run-argv"
     prof=; fd=
     for ((i = 2; i <= $#; i++)); do
       a=\${!i}
@@ -175,13 +176,16 @@ test("start seeds a missing dev profile, launches with the CLAUDE.md flags on th
   assert.equal(r.status, 0, r.stderr);
   for (const f of ["mixxx.cfg", "soundconfig.xml", "mixxxdb.sqlite"]) assert.ok(existsSync(join(t.profile, f)), f);
   for (const d of ["controllers", "music"]) assert.ok(existsSync(join(t.profile, d)), d);
-  const [run] = runs(t.calls());
-  assert.ok(run, "flatpak run was called");
-  const argv = run.split(" ");
+  assert.equal(runs(t.calls()).length, 1, "flatpak run was called once");
+  const argv = readFileSync(join(t.stub, "run-argv"), "utf8").replace(/\n$/, "").split("\n");
   const app = argv.indexOf("org.mixxx.Mixxx");
   const before = argv.slice(0, app), after = argv.slice(app + 1);
   assert.ok(before.includes("--env=PULSE_SINK=mixxx-dev"));
-  assert.ok(before.includes("--env=PULSE_PROP_OVERRIDE=application.name=mixxx-dev"));
+  // The stream names itself mixxx-dev, and WirePlumber must neither move it to another sink when mixxx-dev
+  // goes away (dont-reconnect) nor link it to the default sink if mixxx-dev is missing at start (dont-fallback):
+  // the default sink is the Rane One.
+  assert.ok(before.includes(
+    "--env=PULSE_PROP_OVERRIDE=application.name=mixxx-dev node.dont-reconnect=true node.dont-fallback=true"));
   assert.ok(before.includes("--instance-id-fd=3"));
   assert.ok(!before.includes("--die-with-parent"));
   assert.deepEqual(after,

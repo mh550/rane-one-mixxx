@@ -168,7 +168,7 @@ case $(route) in
   *) echo "refused: a $SINK stream already plays (pactl list sink-inputs); an untracked dev Mixxx?" >&2; exit 1 ;;
 esac
 version=$(flatpak info "$APP" | awk '$1 == "Version:" { print $2; exit }')
-[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]] || { echo "flatpak info $APP gave no version ('$version')" >&2; exit 1; }
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "flatpak info $APP gave no version ('$version')" >&2; exit 1; }
 node "$here/lib/dev-seed.mjs" "$PROFILE" "$version"
 old_inode=$(stat -c %i -- "$log_file" 2> /dev/null || true)
 before=$(flatpak ps --columns=instance,application) || { echo "flatpak ps failed" >&2; exit 1; }
@@ -182,7 +182,8 @@ on_exit() {
     echo "start did not finish; stopping instance $id" >&2
     stop_id "$id" >&2 || true
   else
-    [[ -z $launcher ]] || kill "$launcher" 2> /dev/null || true
+    # Only a launcher still alive: once it has exited and been reaped, its pid may belong to another process.
+    [[ -z $launcher ]] || ! kill -0 "$launcher" 2> /dev/null || kill "$launcher" 2> /dev/null || true
     local new
     new=$(flatpak ps --columns=instance,application | awk -v app=$APP 'NR == FNR { seen[$1]; next }
       $2 == app && !($1 in seen) { print $1 }' <(printf '%s\n' "$before") - | paste -sd' ') || new="(flatpak ps failed)"
@@ -201,8 +202,11 @@ fail() {
 rm -f -- "$inst_file"
 tmp_inst=$(mktemp -- "$PROFILE/.mixxx-dev.instance.XXXXXX")
 # Detached (setsid, no --die-with-parent) so Mixxx outlives this shell; fd 3 receives the instance id, fd 9 (the
-# lock) is closed so Mixxx does not hold it.
-setsid flatpak run --env=PULSE_SINK=$SINK --env=PULSE_PROP_OVERRIDE=application.name=$SINK --instance-id-fd=3 \
+# lock) is closed so Mixxx does not hold it. The stream names itself $SINK; WirePlumber neither moves it when the
+# sink goes away (dont-reconnect) nor links it to the default sink, the Rane One, when $SINK is missing at start
+# (dont-fallback: it destroys the stream instead).
+props="application.name=$SINK node.dont-reconnect=true node.dont-fallback=true"
+setsid flatpak run --env=PULSE_SINK=$SINK "--env=PULSE_PROP_OVERRIDE=$props" --instance-id-fd=3 \
   "$APP" --settings-path "$PROFILE" --controller-debug --controller-abort-on-warning --developer \
   --log-flush-level debug \
   3> "$tmp_inst" > "$PROFILE/mixxx-dev.stdout" 2>&1 < /dev/null 9>&- &
@@ -214,8 +218,9 @@ route_end=$(( t0 + ROUTE_TIMEOUT * 1000000 ))
 while :; do
   got=$(< "$tmp_inst") || got=
   if [[ $got =~ ^[0-9]+$ ]]; then
+    id=$got
     mv -f -T -- "$tmp_inst" "$inst_file"
-    tmp_inst= id=$got
+    tmp_inst=
     break
   fi
   (( $(now) < log_end )) && kill -0 "$launcher" 2> /dev/null || exit 1
