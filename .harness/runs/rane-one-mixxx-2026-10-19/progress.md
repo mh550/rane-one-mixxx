@@ -14,6 +14,16 @@ Every session reads it at startup.
 
 ---
 
+### 2026-10-19 17:22 · M1-04 · passes
+
+- **Changed:** new `tools/mixxx-dev` (start/stop/status/log), `tools/lib/dev-seed.mjs` (mixxx.cfg keys, launcher-owned soundconfig.xml, `mixxxdb.sqlite` library row via `node:sqlite`), `tests/mixxx-dev.test.mjs` (58), `tests/dev-seed.test.mjs` (9); **D10 *default*** in decisions; Evidence + as-built in the M1 plan. Tests 68 → 144; `check.sh` green.
+- **Verified live** (`WAYLAND_DISPLAY=wayland-1`): sandbox probe at 16:46:56 OK, then four launches. Final run 17:21:20: `running: 3315317343` in 7 s. The stream (`application.name = "mixxx-dev"`, so `PULSE_PROP_OVERRIDE` works) was on the `mixxx-dev` sink, and nothing of ours was on the Rane or PCI sinks. The Rane PCM was `closed`, and soundconfig came back as ALSA/`pulse`. No library chooser; the seeded row survived Mixxx's schema upgrade 0→39. `null-sink down` refused while Mixxx ran. `stop` → gone from `flatpak ps` (Michael's protonvpn instance untouched) → `stopped`. Sink down; the default sink never changed. **No Mixxx is running and the sink is down.**
+- **Step 3 caveat:** under `--controller-debug`, Mixxx 2.5.6 never writes its version to `mixxx.log`: it is a `qDebug` in the default category, which `controllerDebugCategoryFilter` drops. So the launcher reads the exact line `Configuration file is at the current version "2.5.6"` from the launch's stdout and requires a new `mixxx.log` (D10). Everything else in step 3 held literally. The first two launches failed and were stopped as designed: one on a not-yet-linked stream (`Sink: 4294967295`, now "not yet"), one on the missing version line.
+- **Review:** an Opus reviewer found 4 Important (failed starts that left Mixxx running: a set -e exit, a `flatpak ps` failure, octal timeouts like `08`, no trap) and 4 Minor issues. All are fixed test-first with an EXIT trap, `flock` on `mixxx-dev.lock` (not inherited by Mixxx), "maybe running" on a `flatpak ps` error, refusing a pre-existing `mixxx-dev` stream and `LC_ALL=C`. Mutation-checked. Stream-to-pid tying was not done: the sandbox reports pid `2`.
+- **Next sessions must know:** the PortMidi device list is not in `mixxx.log` at this level, so M1-05 must confirm the `Midi_Through_Port-0` key another way. The seed binds Midi Through only once `controllers/Rane-One.midi.xml` exists. `status` prints `busy` (exit 0) while a start or stop holds the lock. Mixxx logs Warnings even with no mapping (JACK rename, `samplers.xml`, SCHED_FIFO, underflow), all outside `controller.*`.
+- **Proposed changes:** M1-04 step 3: "mixxx.log containing the Mixxx version line" → "a new mixxx.log, and `mixxx-dev.stdout` containing `Configuration file is at the current version "<version>"`" (D10).
+- **Question for Michael:** D10: OK to prove the running Mixxx version from its stdout rather than `mixxx.log`? (The alternative is dropping `--controller-debug`, which M1-05 needs.)
+
 ### 2026-10-19 16:47 · M1-03 · passes
 
 - **Changed:** new `tools/null-sink` (up/down/status), `tools/install-mapping`, `tools/lib/profile.sh` (`profile_guard`, `guard_path`: exit 3 for the real profile, inside it or an ancestor, as written and resolved), `tests/null-sink.test.mjs` (30), `tests/install-mapping.test.mjs` (14); Evidence + as-built notes in the M1 plan. Tests 24 → 68; `check.sh` green.

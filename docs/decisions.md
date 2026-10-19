@@ -41,3 +41,16 @@ Newest last. `*default*` = taken as the simplest reversible default, waiting for
   has no `<output>` and no `midi.send*`. Why: the system default sink is the Rane One, so unrouted audio would
   play from the controller; an id from `--instance-id-fd` cannot be confused with a Mixxx Michael started.
   Plan: `docs/plans/2026-10-19-M1-dev-loop.md`. (2026-10-19)
+- **D10 *default* · The dev launcher's "Mixxx started" check reads the version from Mixxx's stdout, not
+  `mixxx.log`.** Mixxx 2.5.6 logs its version only through `qDebug()` in the default category
+  (`src/util/versionstore.cpp`, `logBuildDetails`). Under `--controller-debug`, which the CLAUDE.md launch
+  command requires, `controllerDebugCategoryFilter` (`src/util/logging.cpp`) turns Debug off for every category
+  except `controller.*` and `js`, so no version line ever reaches `mixxx.log`. Seen live 2026-10-19 (M1-04): two
+  launches, one with `--log-level debug` added, and both logs held only Info and Warning lines. `tools/mixxx-dev
+  start` therefore treats Mixxx as started when two things hold: a new `mixxx.log` (new inode, non-empty), and the
+  exact line `Configuration file is at the current version "<flatpak info version>"` on this launch's stdout
+  (`dev-profile/mixxx-dev.stdout`, truncated at every launch). `src/preferences/upgrade.cpp` prints that line
+  with the running binary's `VersionStore::version()` once `mixxx.cfg`'s `Version` matches it, which the seed
+  makes sure of. Why: it is the only place the running version shows, without dropping `--controller-debug`.
+  The same session also found that a new PipeWire stream briefly reports `Sink: 4294967295` (not linked yet).
+  The routing check counts such a stream as neither routed nor misrouted. (2026-10-19)

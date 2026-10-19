@@ -51,7 +51,7 @@
         "`tools/mixxx-dev log` prints the last 50 lines of the dev profile's mixxx.log.",
         "npm test is green."
       ],
-      "passes": false
+      "passes": true
     },
     {
       "id": "M1-05", "milestone": "M1", "kind": "build", "model": "opus",
