@@ -128,9 +128,9 @@ test("no script sends MIDI (no midi.send* call)", () => {
 
 // Loads both scripts into one context, in Mixxx's order. Mixxx's own objects throw on any use, so a handler that
 // reaches them unguarded would throw here.
-function load(log, warn = log) {
+function load(log, warn = log, globals = {}) {
   const hostile = new Proxy({}, { get() { throw new Error("Mixxx object used"); } });
-  const ctx = vm.createContext({ console: { log, warn }, engine: hostile, midi: hostile, script: hostile });
+  const ctx = vm.createContext({ console: { log, warn }, engine: hostile, midi: hostile, script: hostile, ...globals });
   for (const f of ["rane-one-platter.js", "Rane-One-scripts.js"]) vm.runInContext(readFileSync(join(MAPPING, f), "utf8"), ctx);
   return ctx;
 }
@@ -144,9 +144,8 @@ test("RaneOne.init and RaneOne.shutdown each log exactly one line", () => {
   assert.deepEqual(lines, ["RaneOne: init Midi Through Port-0", "RaneOne: shutdown"]);
 });
 
-test("no RaneOne handler can throw, even when logging and Mixxx's objects throw", () => {
-  const { RaneOne } = load(() => { throw new Error("console broken"); });
-  // Every function reachable from RaneOne, nested objects and arrays included (later decks, components).
+// Every function reachable from RaneOne, nested objects and arrays included (later decks, components).
+function handlersOf(RaneOne) {
   const handlers = [];
   const walk = (obj, path, seen) => {
     if (obj === null || typeof obj !== "object" || seen.has(obj)) return;
@@ -158,11 +157,32 @@ test("no RaneOne handler can throw, even when logging and Mixxx's objects throw"
     }
   };
   walk(RaneOne, "RaneOne", new Set());
+  return handlers;
+}
+
+test("no RaneOne handler can throw, even when logging and Mixxx's objects throw", () => {
+  const { RaneOne } = load(() => { throw new Error("console broken"); });
+  const handlers = handlersOf(RaneOne);
   assert.ok(["RaneOne.init", "RaneOne.shutdown"].every((n) => handlers.some(([p]) => p === n)));
   for (const [path, obj, k] of handlers) {
     assert.doesNotThrow(() => obj[k](0, 0x90, 0x3c, 0x7f, "[Channel1]"), path);
     assert.doesNotThrow(() => obj[k](), path);
   }
+});
+
+// Review finding (M1-06): the lexical check misses `midi["sendShortMsg"]` or an alias, and the hostile proxy's
+// error is swallowed by the guard. Here engine and script work, and any read of a `midi` property is recorded.
+test("no RaneOne handler touches the midi object (no output at night, D9)", () => {
+  const reads = [];
+  const fn = () => 0;
+  const permissive = new Proxy(fn, { get: () => permissive, apply: () => 0 });
+  const midi = new Proxy({}, { get(_, k) { reads.push(String(k)); return fn; } });
+  const { RaneOne } = load(() => {}, () => {}, { engine: permissive, script: permissive, midi });
+  for (const [, obj, k] of handlersOf(RaneOne)) {
+    obj[k](0, 0x90, 0x3c, 0x7f, "[Channel1]");
+    obj[k]();
+  }
+  assert.deepEqual(reads, []);
 });
 
 // At Warning level (console.warn), so the dev loop's "loads cleanly" check and a gig's default log both show it.
