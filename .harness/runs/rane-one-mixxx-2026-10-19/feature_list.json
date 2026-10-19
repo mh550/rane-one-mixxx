@@ -76,7 +76,7 @@
         "README.md documents tools/null-sink, tools/mixxx-dev, tools/install-mapping and the dev loop in at most 15 lines; docs/spec.md §5 M1 is marked done with the date.",
         "npm test is green."
       ],
-      "passes": false
+      "passes": true
     },
 
     {

@@ -14,6 +14,14 @@ Every session reads it at startup.
 
 ---
 
+### 2026-10-19 17:52 · M1-06 · passes
+
+- **Changed:** `reviews/M1.diff` + `reviews/M1-findings.md` (20 findings: 5 Important, 12 Minor, 3 Simplification; 13 fixed, 7 deferred with reasons). Fixes in `tools/midi-send` (`raw` now route-checks the card's seq client and takes only hex bytes; arms **only** on `$HOME/.rane-armed`, `RANE_ARM_FILE` removed), `tools/null-sink` (`LC_ALL=C`, refuses `up` with no visible default sink, `NULL_SINK_SETTLE` 0–9999, missing launcher = maybe running), `tools/mixxx-dev` (stream props `node.dont-reconnect`/`node.dont-fallback`, id before `mv`, launcher killed only while alive), `dev-seed.mjs` (version exactly x.y.z). Every tool now prints `usage: tools/<name> …`/exit 2 (new `tests/tools-usage.test.mjs`). README dev-loop section (15 lines); spec §5 M1 marked done. Tests 166 → 202; `check.sh` green.
+- **Verified:** each fix had its test run red first (counts in the findings file); the mapping `midi` test was mutation-checked. Live at 17:50: the dev Mixxx stream (instance 1023889390) was on `mixxx-dev` and its pw node 102 had `node.dont-reconnect`/`node.dont-fallback` true. Afterwards nothing was running, the sink was absent and the Default Sink was unchanged (I re-checked all of it). The sink was **not** removed under a running Mixxx to watch the new behaviour, which would risk a stream on the Rane.
+- **Next sessions must know:** to arm in tests, set `HOME` to a temp dir that holds `.rane-armed`. A new tool in `tools/` fails the suite until `tests/tools-usage.test.mjs` has bad-argument cases for it. Deferred to M2: one shared `aconnect -l` walk (findings #8, #19), since `tools/replay` will be a third user. Also deferred: the lock race between `null-sink down` and `start` (#6, now fails closed).
+- **Questions for Michael:** (1) OK that `tools/midi-send` no longer honours `RANE_ARM_FILE`? Only `~/.rane-armed` arms it now. (2) Do you want to watch, once, what happens when `mixxx-dev` is unloaded under a running dev Mixxx? Expected: the stream is left unlinked, never moved to the Rane. Steps: `tools/null-sink up && tools/install-mapping && tools/mixxx-dev start`, then `pactl unload-module <id from dev-profile/null-sink.module>` with the Rane's volume down, then `pactl list sink-inputs`. Undo: `tools/mixxx-dev stop`. D9 and D10 are still open.
+- **Proposed changes:** none.
+
 ### 2026-10-19 17:36 · M1-05 · passes
 
 - **Changed:** new `mapping/Rane-One.midi.xml`, `mapping/rane-one-platter.js` (empty pure `RaneOnePlatter`), `mapping/Rane-One-scripts.js` (`RaneOne.guard`, `init`, `shutdown`); `tests/mapping-xml.test.mjs` (10, with a zero-dep XML well-formedness parser), `tests/fixtures/three-notes.mid` + `tests/fixtures-three-notes.test.mjs` (1); **gate hardening** in `tools/midi-send` (+11 tests). Evidence is in the M1 plan. Tests 144 → 166; `check.sh` green.
