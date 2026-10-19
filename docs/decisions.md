@@ -51,6 +51,7 @@ Newest last. `*default*` = taken as the simplest reversible default, waiting for
   exact line `Configuration file is at the current version "<flatpak info version>"` on this launch's stdout
   (`dev-profile/mixxx-dev.stdout`, truncated at every launch). `src/preferences/upgrade.cpp` prints that line
   with the running binary's `VersionStore::version()` once `mixxx.cfg`'s `Version` matches it, which the seed
-  makes sure of. Why: it is the only place the running version shows, without dropping `--controller-debug`.
+  makes sure of. That line never reaches `mixxx.log` either: the `CoreServices` constructor runs
+  `initializeSettings()` (the upgrade) before `initializeLogging()` (re-checked on the `2.5.6` tag, M1-04 retry). Why: it is the only place the running version shows, without dropping `--controller-debug`.
   The same session also found that a new PipeWire stream briefly reports `Sink: 4294967295` (not linked yet).
   The routing check counts such a stream as neither routed nor misrouted. (2026-10-19)

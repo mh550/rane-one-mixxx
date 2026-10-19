@@ -14,6 +14,14 @@ Every session reads it at startup.
 
 ---
 
+### 2026-10-19 18:08 · M1-04 · not yet (parked on a step change)
+
+- **Changed:** no code. Added a question to `INBOX.md` and one sentence to D10 in `docs/decisions.md` (the Mixxx init order). Tests 202 → 202; `check.sh` is green.
+- **Why not passing:** step 3 can't hold as written. I re-checked against the `mixxxdj/mixxx` `2.5.6` tag. The "Mixxx 2.5.6 … is starting" line is a default-category `qDebug` (`versionstore.cpp`), and `controllerDebugCategoryFilter` (`logging.cpp`) forces that off under `--controller-debug`, which step 1 requires. The "Configuration file is at the current version" line runs before `Logging::initialize`, so it only ever reaches stdout. `grep -c '2\.5\.6\|is starting'` over all 8 dev-profile logs: 0 each. I did not write a line into Mixxx's log myself, because that would be faking it.
+- **Next session:** every other M1-04 step already holds (verify-M1 table). Once Michael answers, re-verify only step 3 live. Under (a), check the new `mixxx.log` and the line in `dev-profile/mixxx-dev.stdout`. Under (b), first change the launcher's flags, the tests and CLAUDE.md.
+- **Question for Michael (INBOX):** amend M1-04 step 3 to "a new `mixxx.log` within 60 s and `mixxx-dev.stdout` contains `Configuration file is at the current version "2.5.6"`" (recommended), or drop `--controller-debug`?
+- **Proposed changes:** M1-04 step 3 as in (a). M1-05 step 5's proposed change from the 17:36 entry still stands (`stop` is a hard kill, so `shutdown` is proven by a hot reload).
+
 ### 2026-10-19 18:05 · verify M1
 
 Features passing: M1-01, M1-02, M1-03, M1-06. Set to false: **M1-04** (step 3: no Mixxx version line in mixxx.log; it is in mixxx-dev.stdout) and **M1-05** (step 5: `stop` is a hard kill, no `RaneOne: shutdown` in the log). Live run done with WAYLAND_DISPLAY set; Mixxx stopped, sink removed, Default Sink unchanged (Rane ONE), `~/.rane-armed` absent.
