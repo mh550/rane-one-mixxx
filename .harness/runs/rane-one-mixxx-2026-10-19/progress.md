@@ -14,6 +14,46 @@ Every session reads it at startup.
 
 ---
 
+### 2026-10-19 18:05 · verify M1
+
+Features passing: M1-01, M1-02, M1-03, M1-06. Set to false: **M1-04** (step 3: no Mixxx version line in mixxx.log; it is in mixxx-dev.stdout) and **M1-05** (step 5: `stop` is a hard kill, no `RaneOne: shutdown` in the log). Live run done with WAYLAND_DISPLAY set; Mixxx stopped, sink removed, Default Sink unchanged (Rane ONE), `~/.rane-armed` absent.
+
+| Feature | Step | What you ran or read | What you saw | Holds |
+|---|---|---|---|---|
+| M1-01 | 1 | grep '^## ' on docs/plans/2026-10-19-M1-dev-loop.md | Sections Null sink, Dev profile seed, Launcher, Mapping skeleton, MIDI parser, Evidence all present | yes |
+| M1-01 | 2 | read Null sink section (l.26-70) | sink `mixxx-dev`, 48 kHz, module-null-sink via pactl, no default-sink change, `PULSE_SINK=mixxx-dev` via `flatpak run --env=`, `pactl list sink-inputs` check | yes |
+| M1-01 | 3 | read Dev profile seed section | lists mixxx.cfg (library dir via mixxxdb `directories` row under dev profile), soundconfig.xml 48 kHz, flatpak run command with the CLAUDE.md flags | yes |
+| M1-01 | 4 | read Launcher section l.190-200 | instance id in mixxx-dev.instance, `flatpak kill <instance id>`, never `flatpak kill org.mixxx.Mixxx` | yes |
+| M1-01 | 5 | read Mapping skeleton l.229-265 | bound only to `Midi Through Port-0`; no <output>, no midi.send* calls | yes |
+| M1-01 | 6 | read MIDI parser section l.271-305 | createParser().feed -> messages, running status, SysEx, real-time bytes, describe(msg) specified | yes |
+| M1-01 | 7 | read docs/decisions.md D9 | `D9 *default*` names sink, routing, instance tracking, night port rule | yes |
+| M1-01 | 8 | check.sh and `node --test tests/*.test.mjs` area runs | check: green (202 tests) | yes |
+| M1-02 | 1 | `git log --stat -- tests/midi-parse.test.mjs tools/lib/midi-parse.mjs` | both files added in the same commit fc3c032 (precedes-or-equals satisfied) | yes |
+| M1-02 | 2 | `node --test tests/midi-parse.test.mjs`; read test names | 16/16 pass; cover 3-/2-byte, running status across feeds, split SysEx, 0xF8 in running status, 14-bit pb, mid-message splits | yes |
+| M1-02 | 3 | read describe cases in test l.138+ | `{0xb0,[6,92]}` -> `cc ch1 6=92`; pb rendered `pb ch1 <n>`; exports createParser/describe | yes |
+| M1-02 | 4 | read test l.208-218; `grep -c` on captures/2026-10-19-quick/platter.txt | asserts 58650 msgs = 29323 cc, 29323 pb, 2 on+2 off; my grep: 29323 CC, 29323 Pitch bend, 4 Note | yes |
+| M1-02 | 5 | check.sh | green, 202 tests | yes |
+| M1-03 | 1 | `node --test tests/null-sink.test.mjs`; read test names/stub | 38/38 pass; up/up-twice/down-by-id/status tests present; stub pactl exits 99 on set-default-*, 'no invocation changes default' test | yes |
+| M1-03 | 2 | live: `tools/null-sink up`; `pactl list short sinks`; `pactl info|grep Default`; `down` | mixxx-dev listed (48000Hz); Default Sink = Rane analog-surround-40 before, after up, after down; sink gone after down (count 0) | yes |
+| M1-03 | 3 | `node --test tests/install-mapping.test.mjs` | 14/14 pass: copy into controllers/, overwrite stale, refuse exit 3 for real-profile paths | yes |
+| M1-03 | 4 | check.sh | green | yes |
+| M1-04 | 1 | `node --test tests/mixxx-dev.test.mjs` | 67/67 pass (stubbed flatpak/pactl; start/stop/instance/exit 3 cases) | yes |
+| M1-04 | 2 | `flatpak run --command=sh org.mixxx.Mixxx -c 'touch .../dev-profile/.probe'`; ls on host; grep plan Evidence | rc=0, file visible on host (17:58), deleted; plan Evidence l.343-347 records it | yes |
+| M1-04 | 3 | live (WAYLAND_DISPLAY=wayland-1): `null-sink up`, `mixxx-dev start`; grep mixxx.log for version; `pactl list sink-inputs`; `stop`; `flatpak ps` | start ok, stream 'mixxx-dev' on sink 1814=mixxx-dev, none on Rane/PCI, stop removed instance. BUT mixxx.log has NO Mixxx version line (grep 2.5.6 = 0); it is only on mixxx-dev.stdout ('Configuration file is at the current version 2.5.6'). Step says mixxx.log | NO |
+| M1-04 | 4 | `tools/mixxx-dev log | wc -l` | 50 lines | yes |
+| M1-04 | 5 | check.sh | green | yes |
+| M1-05 | 1 | read mapping/Rane-One.midi.xml; `node --check` both scripts | controller id 'Rane ONE', scripts rane-one-platter.js then Rane-One-scripts.js (prefix RaneOne), no <output>, node --check OK | yes |
+| M1-05 | 2 | read Rane-One-scripts.js, grep platter, tests/mapping-xml.test.mjs l.114-190 | one console.log each in init/shutdown; platter has no engine/midi/print refs; guard + never-throw tests present | yes |
+| M1-05 | 3 | `node --test tests/mapping-xml.test.mjs` | 11/11 pass (parse, script list vs files, no output) | yes |
+| M1-05 | 4 | live: install-mapping, mixxx-dev start; grep mixxx.cfg and log | cfg binds Midi_Through_Port-0 to dev-profile/controllers/Rane-One.midi.xml; log has `RaneOne: init Midi Through Port-0`; no ControllerScriptEngine warning (other non-controller warnings present: underflow, JACK, SCHED_FIFO) | yes |
+| M1-05 | 5 | live: `tools/midi-send play 14:0 tests/fixtures/three-notes.mid`; then `tools/mixxx-dev stop`; grep shutdown | 3 note-on 0x90 lines (+3 0x80) logged; but after stop the log has 0 `RaneOne: shutdown` lines (flatpak kill is a hard kill; plan l.447 admits it). Step says stop logs shutdown | NO |
+| M1-05 | 6 | check.sh | green | yes |
+| M1-06 | 1 | ls reviews/; compare M1.diff with fresh `git diff main...HEAD -- tools tests mapping docs package.json` | M1.diff exists (3268 lines); fresh diff differs by 518 lines because fixes landed after; step only needs the file to exist and be read | yes |
+| M1-06 | 2 | read reviews/M1-findings.md | 20 findings with severity; each of 5 Important lists tests-failed-first and fix commit (680b5f2, 2eb7c11, 5002172, e27284d) | yes |
+| M1-06 | 3 | `tools/<each> --bogus` exit codes; grep amidi/aplaymidi/.mixxx in tools | null-sink, mixxx-dev, install-mapping, midi-send all exit 2; no amidi/aplaymidi outside midi-send (only .mixxx guard/refusal references); tests/tools-usage 20/20 | yes |
+| M1-06 | 4 | read README.md (26 lines) and docs/spec.md l.52 | Dev loop section l.12-26 = 15 lines covering the 3 tools and loop; spec M1 'Done 2026-10-19' | yes |
+| M1-06 | 5 | check.sh | green | yes |
+
 ### 2026-10-19 17:52 · M1-06 · passes
 
 - **Changed:** `reviews/M1.diff` + `reviews/M1-findings.md` (20 findings: 5 Important, 12 Minor, 3 Simplification; 13 fixed, 7 deferred with reasons). Fixes in `tools/midi-send` (`raw` now route-checks the card's seq client and takes only hex bytes; arms **only** on `$HOME/.rane-armed`, `RANE_ARM_FILE` removed), `tools/null-sink` (`LC_ALL=C`, refuses `up` with no visible default sink, `NULL_SINK_SETTLE` 0–9999, missing launcher = maybe running), `tools/mixxx-dev` (stream props `node.dont-reconnect`/`node.dont-fallback`, id before `mv`, launcher killed only while alive), `dev-seed.mjs` (version exactly x.y.z). Every tool now prints `usage: tools/<name> …`/exit 2 (new `tests/tools-usage.test.mjs`). README dev-loop section (15 lines); spec §5 M1 marked done. Tests 166 → 202; `check.sh` green.
