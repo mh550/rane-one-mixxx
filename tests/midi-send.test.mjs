@@ -179,3 +179,46 @@ test("play: a quote inside a client name does not hide the Rane in it", () => {
   assert.equal(r.status, 3);
   assert.match(r.stderr, /Bob's Rane/);
 });
+
+// Review findings (M1-06): raw mode had no route check, and passed any bytes to amidi.
+// A snd-virmidi device is backed by a kernel seq client that forwards what is written to its subscribers.
+const VIRMIDI_LIST = (connecting) => `${ACONNECT_LIST}
+client 20: 'Virtual Raw MIDI 3-0' [type=kernel,card=3]
+    0 'VirMIDI 3-0     '
+${connecting ? `\tConnecting To: ${connecting}` : ""}`;
+
+test("raw: refuses a virtual device whose seq client is subscribed to the Rane One when not armed", () => {
+  for (const to of ["24:0", "128:0"]) {
+    const r = run(["raw", "hw:3,0,0", "90", "01", "7F"], { list: VIRMIDI_LIST(to) + "\n" + MIXXX.replace(
+      "\tConnected From: 14:0", "    1 'Mixxx out       '\n\tConnecting To: 24:0") });
+    assert.equal(r.status, 3, to);
+    assert.doesNotMatch(r.stdout, /SENT/);
+  }
+});
+
+test("raw: sends to a virtual device subscribed only to a non-Rane client", () => {
+  const r = run(["raw", "hw:3,0,0", "90", "01", "7F"], { list: VIRMIDI_LIST("14:0") });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /SENT amidi -p hw:3,0,0 -S 90 01 7F/);
+});
+
+test("raw: refuses when the subscriptions cannot be listed and not armed", () => {
+  const r = run(["raw", "hw:3,0,0", "90", "01", "7F"], { list: null });
+  assert.equal(r.status, 3);
+  assert.doesNotMatch(r.stdout, /SENT/);
+});
+
+test("raw: a route to the Rane One is allowed when armed", () => {
+  const r = run(["raw", "hw:3,0,0", "90", "01", "7F"], { armed: true, list: VIRMIDI_LIST("24:0") });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /SENT amidi/);
+});
+
+test("raw: bytes that are not hex pairs are a usage error", () => {
+  for (const bytes of [["ZZ"], ["90", "1"], ["90", "-p"], ["9001 7F"]]) {
+    const r = run(["raw", "hw:3,0,0", ...bytes], { armed: true });
+    assert.equal(r.status, 2, bytes.join(" "));
+    assert.doesNotMatch(r.stdout, /SENT/);
+  }
+  assert.equal(run(["raw", "hw:3,0,0", "90017F"]).status, 0);
+});
