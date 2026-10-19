@@ -1,0 +1,128 @@
+# Progress log · run rane-one-mixxx-2026-10-19
+
+What this is: the shared memory of this harness run. Every session appends one entry **at the top** (newest
+first) when it finishes: what it built, what it verified (commands and numbers), what it could not do, and
+questions for Michael. Sessions start with an empty context; this file, `feature_list.json`, `CLAUDE.md`,
+`docs/spec.md` and `docs/decisions.md` are all they know.
+
+How to read `feature_list.json`: features are in priority order; the harness hands a session the first
+feature whose `passes` is false and whose `after` dependencies all pass. A session edits only its own
+feature's `passes`. Steps are what the verifier re-runs, so meet them literally.
+
+How Michael steers: edit `INBOX.md` on this branch (`status: pause|stop`; answers under `## Answers`).
+Every session reads it at startup.
+
+---
+
+## 2026-10-19 · Initializer (Fable)
+
+**Scope:** night 1 = M1–M4 (brief from Michael, 15:57). No hardware output. 28 features: M1 dev loop 6,
+M2 capture and replay 8, M3 measurement tools 6, M4 platter core 8. Milestone dependencies: M2 after M1;
+M3 independent (M3-05 needs M1-03 for the null sink); M4 after M2-02 (the converted real capture).
+Only M2-07 (HARDWARE-TESTS.md) gates on just M2-06, as the spec asks.
+
+### The quick capture is real platter data. Build M4 against it, not the Twelve hypothesis.
+
+`captures/2026-10-19-quick/` (commit 473e2ae, "deck 1: slow turn fwd/back by hand, motor on 15 s, hold
+3 s, stop"). `platter.txt` is an `aseqdump` listing without timing; `platter.mid` is `arecordmidi` output:
+SMF format 0, division 1000, tempo 1,000,000 µs/quarter, so **1 tick = 1 ms**. 58,650 events over 48.39 s.
+What I measured tonight (M4-01 must redo this with a tool and cite it properly; treat my numbers as a
+preview, not a citation):
+
+| Phase (s) | What Michael did | CC 6 per s | CC 6 delta per msg | pitch-bend delta per msg |
+|---|---|---|---|---|
+| 2–8 | slow hand turn forward | ~600–900 | +1 (16× +2) | 2600–3400, scattered |
+| 9–15 | slow hand turn backward | ~600–760 | −1 (33× −2) | 3600–3800, scattered |
+| 20–36 | motor on | **998–999** | **+2** (16661 of 16970) | **2820–2830** (16400 of 16970) |
+| 38–41 | record held still | ~16 | ±1 dither | ≈ 0 (−1 per message) |
+| 41–44 | released, motor | 998–999 | +2 | 2820–2830 |
+| 45–49 | stopped | ~20 | ±1 dither | ≈ 0 |
+
+- All messages are on channel 1 (0-based 0): CC 6, pitch bend, and note 0 (on/off twice: at 19.24 s for
+  95 ms and at 44.67 s for 110 ms, exactly when the motor started and stopped, so note 0 is most likely the
+  Play button, **not** a platter touch sensor; the 3 s hold produced no note at all).
+- A CC 6 and a pitch bend always arrive as a pair in the same millisecond (29,116 of 29,325 pairs), CC first.
+- Net CC 6 ticks during 20–36 s: 31,982 in 16 s = 1,999 ticks/s = **3,598 ticks/rev if the motor was at
+  33⅓**. Timestamp advance per tick ≈ 1,411 → clock ≈ **2,822,400 Hz**. Both match the Serato numbers in
+  `docs/research/2026-10-19-prior-art.md` §2.
+- **Contradicts the hypothesis:** CC 6 is a plain 7-bit running tick counter (values 0..127 wrap
+  continuously, 3600 is not a multiple of 128); there are no "28 sectors". The device also caps messages at
+  ~1 kHz: at motor speed each message carries 2 ticks. So the decoder must unwrap mod 128 and accept
+  multi-tick messages. Record this as a decision (M4-01 step 4).
+- The timestamp wraps every 16384/2822400 = 5.8 ms, so below ~0.05× speed it cannot time ticks: use host
+  arrival time there (Mixxx scripts have `Date.now()`; the 5 ms poll jitter is acceptable at that speed).
+- Hold-phase anomaly: while the record was held, messages kept coming at ~16/s with CC 6 dithering ±1 and
+  the timestamp decreasing by 1 per message. Not understood; M4-01 documents it, M5 asks the hardware.
+
+### Where things live, what exists, what does not
+
+- Exists: `tools/midi-send` (the gate, bash) + 8 tests in `tests/midi-send.test.mjs` (stubs amidi/aconnect/
+  aplaymidi on PATH; copy that pattern for every tool that shells out). `package.json` runs
+  `node --test "tests/**/*.test.mjs"`. Nothing else is built: no `mapping/`, no `tools/lib/`, no dev profile.
+- Planned layout (keep it): `tools/<name>` executables (bash or `#!/usr/bin/env node` .mjs without
+  extension), shared code in `tools/lib/*.mjs`, tests in `tests/*.test.mjs`, fixtures in `tests/fixtures/`,
+  reviews in `.harness/runs/rane-one-mixxx-2026-10-19/reviews/`. Zero npm dependencies (D5).
+- `mapping/rane-one-platter.js` is a plain script (no `require`/`import`/`export`). Node tests load it
+  with `vm.runInNewContext(source, ctx)` and read `ctx.RaneOnePlatter`. Mixxx loads it by listing it first in
+  the XML `<scriptfiles>`. Keep `engine`, `midi`, `print`, `console` out of it.
+- Mixxx 2.5.6 Flatpak is at `~/.local/share/flatpak/app/org.mixxx.Mixxx/current/active/files/`. Its bundled
+  `share/mixxx/controllers/` has `midi-components-0.0.js`, `engine-api.d.ts`, `midi-controller-api.d.ts`,
+  `Numark-V7-scripts.js`, `Numark-NS7-scripts.js`, `Traktor-Kontrol-S4-MK3.js`: read these locally instead
+  of fetching. `strings bin/mixxx.bin` contains `scratch_position`, `scratch2`, `scratch2_enable`,
+  `rate_ratio`, `playposition`, `slip_enabled`: **2.5.6 has `scratch_position`** (spec §2 question answered
+  on the binary; confirm behaviour in M7). GitHub raw is reachable (2.5 branch `eslint.config.cjs` and
+  `res/controllers/*.d.ts` return 200). No eslint is installed; use `node --check` tonight, lint in M9.
+- ALSA today: `Rane ONE` is seq client 24, rawmidi `hw:2,0,0`; `Midi Through` is client 14. Resolve by
+  name every time. `tools/midi-send play` wants a numeric `client:port`; get it from `aconnect -o`.
+- `.claude/settings.json` denies `aplaymidi`, `amidi -S`, `pactl set-default-*`, `wpctl set-default`, any
+  write under the real profile, and `touch ~/.rane-armed`. `pactl load-module`/`unload-module`, `pw-play`,
+  `flatpak ps`/`flatpak kill` and `pw-record` are not pre-allowed; auto mode decides per call. If a call is
+  refused, write the command into the progress entry and mark the step skipped; do not work around it.
+- The auto-mode classifier refused `grep` on `~/.var/app/org.mixxx.Mixxx/.mixxx/mixxx.cfg` even read-only
+  (PII rule). M1 learns Mixxx's config format from the dev profile Mixxx writes itself (start once, stop, read
+  `dev-profile/mixxx.cfg` and `dev-profile/controllers/`), not from the real profile.
+
+### Dev Mixxx gotchas (M1-04, M1-05)
+
+- **The system default sink is the Rane One** (`alsa_output.usb-Rane_Rane_ONE_A-00.analog-surround-40`).
+  Unrouted audio goes to the controller's outputs. Never start Mixxx without the null sink up and the
+  routing in place (`PULSE_SINK=mixxx-dev` via `flatpak run --env=`; inside the sandbox `PULSE_SERVER` is
+  set and `libportaudio.so` is bundled, verified with `flatpak run --command=sh`). Verify with
+  `pactl list sink-inputs` before trusting it. Alternative if PULSE_SINK is ignored: `pw-metadata`/
+  `wpctl` to move the stream, or `PIPEWIRE_NODE`. Never `set-default`.
+- The sandbox sees `~/.var/app/org.mixxx.Mixxx/` (listed `cache config data` from inside); `HOME` is the real
+  home. `--settings-path ~/.var/app/org.mixxx.Mixxx/dev-profile/` should therefore work; M1-04 proves it.
+- Mixxx shows blocking dialogs on a fresh profile (music-library chooser) and when the sound config is
+  unusable (sound device error). Seed `mixxx.cfg` and `soundconfig.xml` before the first start; if a dialog
+  blocks, the log still shows the device list: read it, stop Mixxx by instance id, fix the seed, retry.
+- `flatpak ps` lists instances (a ProtonVPN instance is running; leave it). Stop only the instance id you
+  started; `flatpak kill org.mixxx.Mixxx` would also kill a Mixxx Michael started. Write the id to
+  `dev-profile/mixxx-dev.instance`.
+- GUI needs `WAYLAND_DISPLAY`; this initializer had `wayland-1` and `DISPLAY=:1`. If a session lacks it,
+  skip the live steps and say so.
+- Keep the mapping output-free (no `<output>`, no `midi.send*`) and bind it only to `Midi Through Port-0`
+  at night. The real Rane ONE port stays unbound in the dev profile until Michael says otherwise.
+- `--controller-abort-on-warning` makes Mixxx exit on any script warning: a mapping that loads cleanly is the
+  evidence. Replays into Midi Through at the capture's 1 kHz rate produce ~2000 log lines per second with
+  `--controller-debug`; replay short ranges (`--from/--to`).
+
+### Defaults I set (Michael can overturn any of them in INBOX.md)
+
+- D9 (M1-01 records it): null sink `mixxx-dev`, routing by `PULSE_SINK`, instance-id tracking, night-time
+  binding to Midi Through only.
+- D10 (M2-01): capture reads the rawmidi device from Node with `process.hrtime` µs; arecordmidi +
+  `tools/capture-convert` is the manual fallback (it is what produced the quick capture).
+- D11 (M3-01): telemetry JSONL fields `t_us, ticks, timer, playposition, rate_ratio, mode`.
+- D12 (M4-01): capture facts above override the Twelve/V7 hypothesis.
+- D13 (M4-05): the speed filter chosen on synthetic data.
+
+### Questions for Michael (answer in INBOX.md under `## Answers`)
+
+1. In the quick capture, note 0 on channel 1 fired exactly when the motor started (19.2 s) and stopped
+   (44.7 s). Was that the Play button? And during the 3 s hold, was your hand on the record? No touch
+   message appeared, so I am assuming the One has no touch sensor on MIDI (hands are detected from motion).
+2. Was the motor at 33⅓ (not 45) during the quick capture? The 3600 ticks/rev inference assumes 33⅓.
+3. D1 hybrid playback stays the default (spec §7). Any objection to the D9 night rule that the dev Mixxx
+   never binds the real Rane ONE port until you say so?
+4. Morning job: run `HARDWARE-TESTS.md` (M2-07) when it exists; it is the §6 capture session, under 25 min,
+   nothing is sent to the controller.
