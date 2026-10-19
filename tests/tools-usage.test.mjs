@@ -1,0 +1,58 @@
+// Every tool in tools/ prints its usage (`usage: tools/<name> …`) and exits 2 on bad arguments, before it runs
+// anything. Tools are discovered from the directory, so a new tool without cases here fails the suite.
+// External commands are stubs that record any call, HOME and the dev profile are temp dirs.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, mkdirSync, writeFileSync, readdirSync, statSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const TOOLS = join(dirname(fileURLToPath(import.meta.url)), "..", "tools");
+const STUBBED = ["flatpak", "pactl", "aplaymidi", "amidi", "aconnect", "pw-cli", "pw-dump", "aseqdump", "arecordmidi"];
+
+const BAD_ARGS = {
+  "install-mapping": [["now"], ["--force"]],
+  "midi-send": [[], ["play", "14:0"], ["send", "14:0", "x.mid"], ["play", "14:0", "-p", "24:0"],
+    ["play", "fourteen", "x.mid"], ["play", "14:0", "a.mid", "b.mid"]],
+  "mixxx-dev": [[], ["restart"], ["start", "now"], ["stop", "x"], ["log", "0"], ["log", "ten"], ["log", "5", "6"]],
+  "null-sink": [[], ["sideways"], ["up", "now"], ["--help"]],
+};
+
+function setup() {
+  const dir = mkdtempSync(join(tmpdir(), "tools-usage-"));
+  const bin = join(dir, "bin"), home = join(dir, "home"), calls = join(dir, "calls");
+  mkdirSync(bin);
+  mkdirSync(home);
+  for (const cmd of STUBBED) {
+    writeFileSync(join(bin, cmd), `#!/bin/sh\necho "${cmd} $*" >> "${calls}"\nexit 99\n`, { mode: 0o755 });
+  }
+  const env = Object.fromEntries(Object.entries(process.env)
+    .filter(([k]) => !/^(MIXXX_DEV_|NULL_SINK_|RANE_ARM)/.test(k)));
+  Object.assign(env, {
+    HOME: home, PATH: `${bin}:${process.env.PATH}`,
+    MIXXX_DEV_PROFILE: join(dir, "profile"), RANE_ARM_FILE: join(dir, "armed"),
+  });
+  return { dir, env, calls };
+}
+
+const tools = readdirSync(TOOLS).filter((f) => statSync(join(TOOLS, f)).isFile());
+
+test("every tool in tools/ has bad-argument cases here", () => {
+  assert.deepEqual(tools.sort(), Object.keys(BAD_ARGS).sort());
+});
+
+for (const tool of tools) {
+  for (const args of BAD_ARGS[tool] ?? []) {
+    test(`${tool} ${JSON.stringify(args)} prints usage and exits 2, running nothing`, () => {
+      const t = setup();
+      const r = spawnSync(join(TOOLS, tool), args, { encoding: "utf8", env: t.env, cwd: t.dir });
+      assert.equal(r.status, 2, r.stderr);
+      assert.match(r.stderr, new RegExp(`^usage: tools/${tool}( |$)`, "m"), r.stderr);
+      assert.equal(r.stdout, "");
+      assert.equal(existsSync(t.calls), false, "an external command ran");
+      assert.equal(existsSync(join(t.dir, "profile")), false, "the dev profile was touched");
+    });
+  }
+}

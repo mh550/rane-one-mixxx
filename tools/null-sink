@@ -11,7 +11,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=lib/profile.sh
 source "$here/lib/profile.sh"
 SINK=mixxx-dev
-usage() { sed -n 3p "$0" >&2; exit 2; }
+usage() { sed -n "3s/^#   /usage: /p" "$0" >&2; exit 2; }
 (( $# == 1 )) || usage
 case $1 in up|down|status) ;; *) usage ;; esac
 settle=${NULL_SINK_SETTLE:-2}

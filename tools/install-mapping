@@ -7,7 +7,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=lib/profile.sh
 source "$here/lib/profile.sh"
-(( $# == 0 )) || { sed -n 4p "$0" >&2; exit 2; }
+(( $# == 0 )) || { sed -n "4s/^#   /usage: /p" "$0" >&2; exit 2; }
 profile_guard
 src=$here/../mapping
 files=()

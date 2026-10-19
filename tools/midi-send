@@ -7,7 +7,7 @@
 # `play` checks the subscriptions once, before playback; a subscription added while aplaymidi plays is not seen.
 set -euo pipefail
 ARM=${RANE_ARM_FILE:-$HOME/.rane-armed}
-usage() { sed -n 4,5p "$0" >&2; exit 2; }
+usage() { sed -n "4,5s/^#   /usage: /p" "$0" >&2; exit 2; }
 (( $# >= 3 )) || usage
 mode=$1 dest=$2; shift 2
 case $mode in

@@ -49,7 +49,8 @@ Nobody has done this before: Mixxx ships no Rane One mapping, and no motorized c
 
 ### Night 1 (queued 2026-10-19): M1–M4. No hardware output; Michael is asleep.
 
-**M1 · Dev loop.** A session can launch Mixxx safely, load the mapping, feed it MIDI and read the result.
+**M1 · Dev loop.** **Done 2026-10-19** (plan and evidence: `docs/plans/2026-10-19-M1-dev-loop.md`). A session can
+launch Mixxx safely, load the mapping, feed it MIDI and read the result.
 - `tools/mixxx-dev`: start/stop Flatpak Mixxx with the dev profile (`--settings-path
   ~/.var/app/org.mixxx.Mixxx/dev-profile/ --controller-debug --controller-abort-on-warning --developer`),
   tracking its pid; the dev profile's sound config is 48 kHz and outputs to a PipeWire null sink (a tool creates
