@@ -6,7 +6,7 @@
 # Exit: 0 sent · 2 usage · 3 refused (Rane One or a route to it, not armed) · 4 refused (unknown destination)
 # Subscriptions are checked once, before sending; a subscription added while aplaymidi plays is not seen.
 set -euo pipefail
-ARM=${RANE_ARM_FILE:-$HOME/.rane-armed}
+ARM=$HOME/.rane-armed # only this file arms the gate (CLAUDE.md); tests point HOME at a temp dir
 usage() { sed -n "4,5s/^#   /usage: /p" "$0" >&2; exit 2; }
 (( $# >= 3 )) || usage
 mode=$1 dest=$2; shift 2

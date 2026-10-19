@@ -29,10 +29,10 @@ function setup() {
     writeFileSync(join(bin, cmd), `#!/bin/sh\necho "${cmd} $*" >> "${calls}"\nexit 99\n`, { mode: 0o755 });
   }
   const env = Object.fromEntries(Object.entries(process.env)
-    .filter(([k]) => !/^(MIXXX_DEV_|NULL_SINK_|RANE_ARM)/.test(k)));
+    .filter(([k]) => !/^(MIXXX_DEV_|NULL_SINK_)/.test(k)));
   Object.assign(env, {
     HOME: home, PATH: `${bin}:${process.env.PATH}`,
-    MIXXX_DEV_PROFILE: join(dir, "profile"), RANE_ARM_FILE: join(dir, "armed"),
+    MIXXX_DEV_PROFILE: join(dir, "profile"),
   });
   return { dir, env, calls };
 }

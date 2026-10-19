@@ -34,13 +34,13 @@ function stubs({ list = ACONNECT_LIST } = {}) {
   return dir;
 }
 
-function run(args, { armed = false, list } = {}) {
+// HOME is the stub dir, so "armed" means <stub dir>/.rane-armed exists; the real ~/.rane-armed is never consulted.
+function run(args, { armed = false, list, env = {} } = {}) {
   const dir = stubs({ list });
-  const arm = join(dir, "armed");
-  if (armed) writeFileSync(arm, "");
+  if (armed) writeFileSync(join(dir, ".rane-armed"), "");
   return spawnSync(SCRIPT, args, {
     encoding: "utf8",
-    env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, RANE_ARM_FILE: arm },
+    env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, HOME: dir, ...env },
   });
 }
 
@@ -221,4 +221,13 @@ test("raw: bytes that are not hex pairs are a usage error", () => {
     assert.doesNotMatch(r.stdout, /SENT/);
   }
   assert.equal(run(["raw", "hw:3,0,0", "90017F"]).status, 0);
+});
+
+// Review finding (M1-06): the arm file is ~/.rane-armed only (CLAUDE.md); no variable can point the gate elsewhere.
+test("RANE_ARM_FILE pointing at an existing file does not arm the gate", () => {
+  for (const args of [["raw", "hw:2,0,0", "F0", "F7"], ["play", "24:0", "x.mid"]]) {
+    const r = run(args, { env: { RANE_ARM_FILE: SCRIPT } });
+    assert.equal(r.status, 3, args.join(" "));
+    assert.doesNotMatch(r.stdout, /SENT/);
+  }
 });
