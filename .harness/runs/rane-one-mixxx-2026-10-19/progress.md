@@ -14,6 +14,14 @@ Every session reads it at startup.
 
 ---
 
+### 2026-10-19 18:17 · M3-01 · passes
+
+- **Changed:** new `docs/plans/2026-10-19-M3-measurement.md` (WAV library, make-test-audio, wow-flutter algorithm, Telemetry format, drift, record-output, Evidence); `D11 *default*` (telemetry JSONL) and `D12 *default*` (how §3's wow & flutter is measured) in `docs/decisions.md`. **Suite fix first:** the init check was red on a rare race in `tools/mixxx-dev start`. It read the id file, then checked whether the launcher was alive, so a launcher that wrote its id and exited in between looked dead. Liveness is now sampled before the read. Not reproduced in 60 stressed runs; the fix is correct by construction (reviewer agreed). Tests 202 → 202; `check.sh` green.
+- **Verified:** each step grepped in the plan/decisions. A scratch prototype of the wow-flutter algorithm met every M3-03 tolerance (0.1 % @ 4 Hz → 0.1008 %; 0.5 % @ 0.5 Hz → 0.4913 %; 1010 Hz → 0.0013 %, mean 1010.000; 1 ms dropout → `dropouts 1`). An Opus review gave 10 findings, all applied (2 checked against WirePlumber's source).
+- **Next sessions must know:** (1) a literal −3 dB high-pass at 0.5 Hz, run zero-phase, halves 0.5 Hz wow (0.252 %), so the corner is 0.2 Hz (D12). (2) WirePlumber 0.5.12 probably won't resolve `--target mixxx-dev.monitor` for native `pw-record`. With `dont-fallback` it destroys the stream, so record-output must check the frame count. The fallback is `--target mixxx-dev -P stream.capture.sink=true`. The default source is the **Rane's capture**. (3) Random 0–21 ms `playposition` sampling lag alone fakes 8–10 ms of drift, so M7 must log from a `playposition` connection callback.
+- **Questions for Michael:** D11 (telemetry format) and D12 (peak deviation, passband from 0.5 Hz, unweighted): OK as defaults? D9/D10 and the M1-04 INBOX question are still open.
+- **Proposed changes:** M3-05 step 1: allow `--target mixxx-dev.monitor` to be translated to `--target mixxx-dev -P stream.capture.sink=true` if M3-05's live check shows the `.monitor` name doesn't link. Add to M7 a `tools/mixxx-dev telemetry` subcommand that extracts `RaneOne telemetry` lines from `mixxx.log` (scripts can't write files).
+
 ### 2026-10-19 18:08 · M1-04 · not yet (parked on a step change)
 
 - **Changed:** no code. Added a question to `INBOX.md` and one sentence to D10 in `docs/decisions.md` (the Mixxx init order). Tests 202 → 202; `check.sh` is green.

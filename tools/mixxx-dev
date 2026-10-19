@@ -215,7 +215,11 @@ t0=$(now)
 log_end=$(( t0 + LOG_TIMEOUT * 1000000 ))
 route_end=$(( t0 + ROUTE_TIMEOUT * 1000000 ))
 
+# Liveness is sampled before the read: a launcher that writes the id and exits between a read and a later
+# kill -0 would otherwise look as if it died without one.
 while :; do
+  alive=
+  ! kill -0 "$launcher" 2> /dev/null || alive=1
   got=$(< "$tmp_inst") || got=
   if [[ $got =~ ^[0-9]+$ ]]; then
     id=$got
@@ -223,7 +227,7 @@ while :; do
     tmp_inst=
     break
   fi
-  (( $(now) < log_end )) && kill -0 "$launcher" 2> /dev/null || exit 1
+  [[ -n $alive ]] && (( $(now) < log_end )) || exit 1
   sleep 0.1
 done
 # Started: a new mixxx.log (Mixxx renames the old one to mixxx.log.1), and the version line on this launch's

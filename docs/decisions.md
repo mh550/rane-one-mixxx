@@ -55,3 +55,20 @@ Newest last. `*default*` = taken as the simplest reversible default, waiting for
   `initializeSettings()` (the upgrade) before `initializeLogging()` (re-checked on the `2.5.6` tag, M1-04 retry). Why: it is the only place the running version shows, without dropping `--controller-debug`.
   The same session also found that a new PipeWire stream briefly reports `Sink: 4294967295` (not linked yet).
   The routing check counts such a stream as neither routed nor misrouted. (2026-10-19)
+- **D11 *default* · Telemetry format for drift.** One JSON object per line in `dev-profile/telemetry.jsonl`, with
+  the required keys `t_us` (host µs, non-decreasing), `ticks` (unwrapped encoder ticks), `timer` (unwrapped
+  controller timestamp counter), `playposition` (Mixxx's, nominally 0..1), `rate_ratio` (the platter speed
+  ratio the core estimated) and `mode` (`clock`|`platter`), plus the optional `deck` (1|2, default 1) and
+  `duration` (track seconds). Readers ignore unknown keys, reject a missing key naming the line, and clamp a
+  backward `t_us` (wall clock) with a warning. Mixxx scripts can't write
+  files (no file API in the 2.5 `engine-api.d.ts`), so M7 logs `RaneOne telemetry <json>` through
+  `console.log`, at most 20 Hz per deck, and a host step extracts those lines from `mixxx.log` into the file.
+  Why: `tools/drift` (M3) and the mapping (M7) can then be built independently; JSONL matches the M2 capture
+  files. Plan: `docs/plans/2026-10-19-M3-measurement.md` § Telemetry format. (2026-10-19)
+- **D12 *default* · How "wow & flutter" in spec §3 is measured.** Unweighted, in percent of the mean frequency, by
+  `tools/wow-flutter`: rising zero crossings with linear interpolation, per-cycle frequency, then a high-pass
+  with its passband from 0.5 Hz (a 2nd-order Butterworth with its corner at 0.2 Hz, run zero-phase; net gain 0.975
+  at 0.5 Hz). The target (≤ 0.1 %) applies to the **peak** deviation; RMS and the worst 1-s window are reported
+  too. Dropouts are counted separately, not as flutter. Why: a corner at 0.5 Hz itself halves a 0.5 Hz wow when
+  run zero-phase (prototype: 0.252 % for a 0.5 % tone), which would let slow motor wobble pass unseen and fails
+  M3-03's 0.5 Hz test. Plan: `docs/plans/2026-10-19-M3-measurement.md` § wow-flutter algorithm. (2026-10-19)
