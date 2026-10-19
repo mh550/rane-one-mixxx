@@ -39,7 +39,7 @@
         "tests/install-mapping.test.mjs passes: with MIXXX_DEV_PROFILE pointing at a temp dir, `tools/install-mapping` copies every file from mapping/ into `<profile>/controllers/` and overwrites a stale copy; it refuses (exit 3) when MIXXX_DEV_PROFILE resolves inside `~/.var/app/org.mixxx.Mixxx/.mixxx`.",
         "npm test is green."
       ],
-      "passes": false
+      "passes": true
     },
     {
       "id": "M1-04", "milestone": "M1", "kind": "build", "model": "opus",

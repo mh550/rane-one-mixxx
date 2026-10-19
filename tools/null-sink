@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+# The mixxx-dev PipeWire null sink that unattended Mixxx audio goes to (D7, D9). Never changes the default sink.
+#   tools/null-sink up|down|status
+# up: load module-null-sink (48 kHz, 2 ch) unless a mixxx-dev sink exists; its id goes to $PROFILE/null-sink.module.
+# down: unload only that id; refuses while a stream is on mixxx-dev or the dev Mixxx may run (PipeWire would move
+#   the stream to the default sink, the Rane One). status: `mixxx-dev <id>`, `mixxx-dev (not ours)` or `absent`.
+# Env: NULL_SINK_SETTLE (whole seconds `up` watches the default sink, default 2), MIXXX_DEV_LAUNCHER.
+# Exit: 0 ok · 1 failed, refused or absent · 2 usage · 3 refused (the real Mixxx profile)
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=lib/profile.sh
+source "$here/lib/profile.sh"
+SINK=mixxx-dev
+usage() { sed -n 3p "$0" >&2; exit 2; }
+(( $# == 1 )) || usage
+case $1 in up|down|status) ;; *) usage ;; esac
+settle=${NULL_SINK_SETTLE:-2}
+[[ $settle =~ ^[0-9]+$ ]] || { echo "NULL_SINK_SETTLE must be whole seconds, not '$settle'" >&2; usage; }
+profile_guard
+module_file=$PROFILE/null-sink.module
+[[ ! -L $module_file ]] || { echo "refused: $module_file is a symlink" >&2; exit 3; }
+
+# Every sink named mixxx-dev, one index per line (normally one). A pactl failure exits the tool via pipefail
+# when the caller assigns the result.
+sink_indexes() { pactl list short sinks | awk -F'\t' -v n="$SINK" '$2 == n { print $1 }'; }
+default_sink() { pactl info | sed -n 's/^Default Sink: //p'; }
+# The id in the module file, or empty when there is no file; a file without an id is an error (exit 1), never
+# silently treated as absent, so an id we may still own is not forgotten.
+our_id() {
+  [[ -e $module_file ]] || return 0
+  local id
+  id=$(sed -n '1{/^[0-9]\+$/p}' "$module_file") || exit 1
+  [[ -n $id ]] || { echo "$module_file holds no module id; fix or remove it by hand" >&2; exit 1; }
+  echo "$id"
+}
+# True when module id $1 is still a module-null-sink with sink_name=mixxx-dev (ids are reused after unload).
+# A pactl failure exits the tool (never read as "not ours", which would forget the id).
+is_our_module() {
+  local mods
+  mods=$(pactl list short modules) || exit 1
+  awk -F'\t' -v id="$1" -v n=" sink_name=$SINK " '
+    $1 == id && $2 == "module-null-sink" && index(" " $3 " ", n) { f = 1 } END { exit !f }' <<< "$mods"
+}
+# The dev Mixxx counts as stopped only when its launcher answers exactly that; any other answer, or a launcher
+# named in MIXXX_DEV_LAUNCHER that is missing, counts as possibly running. Without tools/mixxx-dev (before
+# M1-04) only the stream check guards `down`.
+mixxx_stopped() {
+  local launcher=${MIXXX_DEV_LAUNCHER:-$here/mixxx-dev} out rc=0
+  if [[ ! -x $launcher ]]; then [[ -z ${MIXXX_DEV_LAUNCHER:-} && ! -e $launcher ]]; return; fi
+  out=$("$launcher" status 2> /dev/null) || rc=$?
+  (( rc == 1 )) && [[ $out == stopped ]]
+}
+write_id() {
+  local tmp
+  tmp=$(mktemp -- "$PROFILE/.null-sink.module.XXXXXX") || return 1
+  echo "$1" > "$tmp" && mv -f -T -- "$tmp" "$module_file" || { rm -f -- "$tmp"; return 1; }
+}
+
+case $1 in
+  status)
+    idx=$(sink_indexes)
+    [[ -n $idx ]] || { echo absent; exit 1; }
+    id=$(our_id)
+    if [[ -n $id ]] && is_our_module "$id"; then echo "$SINK $id"; else echo "$SINK (not ours)"; fi ;;
+
+  up)
+    idx=$(sink_indexes)
+    if [[ -n $idx ]]; then echo "$SINK already exists; nothing loaded"; exit 0; fi
+    # Everything that can fail before the load does, so a loaded module always ends up recorded or unloaded.
+    mkdir -p -- "$PROFILE"
+    [[ -w $PROFILE && ( ! -e $module_file || -f $module_file ) ]] || {
+      echo "cannot record the module id in $module_file" >&2; exit 1; }
+    before=$(default_sink)
+    id=$(pactl load-module module-null-sink sink_name=$SINK rate=48000 channels=2 \
+      sink_properties=device.description=$SINK)
+    [[ $id =~ ^[0-9]+$ ]] || { echo "pactl load-module printed '$id', not a module id" >&2; exit 1; }
+    if ! write_id "$id"; then
+      pactl unload-module "$id"
+      echo "could not write $module_file; unloaded module $id" >&2; exit 1
+    fi
+    # WirePlumber may pick a new default asynchronously: compare now and every 0.25 s for $settle seconds.
+    for (( i = 0; i <= settle * 4; i++ )); do
+      (( i == 0 )) || sleep 0.25
+      if [[ $(default_sink) != "$before" ]]; then
+        pactl unload-module "$id" && rm -f -- "$module_file"
+        echo "the default sink changed from '$before' after loading $SINK; unloaded module $id" >&2
+        exit 1
+      fi
+    done
+    echo "$SINK up (module $id); default sink still $before" ;;
+
+  down)
+    id=$(our_id)
+    if [[ -z $id ]]; then echo "no $module_file; nothing unloaded"; exit 0; fi
+    if ! is_our_module "$id"; then
+      echo "module $id is no longer our $SINK null sink; nothing unloaded" >&2
+      rm -f -- "$module_file"; exit 0
+    fi
+    mixxx_stopped || { echo "refused: the dev Mixxx may be running; run tools/mixxx-dev stop first" >&2; exit 1; }
+    idx=$(sink_indexes)
+    inputs=$(pactl list short sink-inputs)
+    if awk -F'\t' 'NR == FNR { s[$1]; next } $2 in s { f = 1 } END { exit !f }' <(echo "$idx") - <<< "$inputs"
+    then
+      echo "refused: a stream is playing to $SINK; removing it would move that stream to the default sink" >&2
+      exit 1
+    fi
+    pactl unload-module "$id"
+    rm -f -- "$module_file"
+    echo "$SINK down (unloaded module $id)" ;;
+esac

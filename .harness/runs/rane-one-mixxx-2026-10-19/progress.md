@@ -14,6 +14,14 @@ Every session reads it at startup.
 
 ---
 
+### 2026-10-19 16:47 · M1-03 · passes
+
+- **Changed:** new `tools/null-sink` (up/down/status), `tools/install-mapping`, `tools/lib/profile.sh` (`profile_guard`, `guard_path`: exit 3 for the real profile, inside it or an ancestor, as written and resolved), `tests/null-sink.test.mjs` (30), `tests/install-mapping.test.mjs` (14); Evidence + as-built notes in the M1 plan. Tests 24 → 68; `check.sh` green.
+- **Verified live (16:39, re-run 16:44 after fixes):** `tools/null-sink up` → module 536870916, `pactl list short sinks` shows `mixxx-dev` (float32le 2ch 48000Hz); Default Sink stayed `alsa_output.usb-Rane_Rane_ONE_A-00…` before, after, 3 s later and after `down`; `down` → `grep -c mixxx-dev` 0, `status` → `absent`. Sink is down now. No Mixxx was started.
+- **Review:** I gave the diff to an Opus reviewer. It found 6 Important and 6 Minor issues, all fixed test-first with failing tests seen first, and mutation-checked where cheap. The worst two: a symlinked `dev-profile/controllers` let install-mapping write into the real `.mixxx`, and `null-sink down` read any launcher error as "stopped".
+- **Next sessions must know:** `null-sink down` proceeds only if `tools/mixxx-dev status` exits 1 and prints exactly `stopped`, so M1-04 must keep that contract. Tests strip `MIXXX_DEV_*`/`NULL_SINK_*` from the env and use a fake HOME, so they can't reach the real dev profile. `NULL_SINK_SETTLE=0` in tests. install-mapping writes files with mode 644, via `mktemp` + `mv -T`.
+- **Questions for Michael:** none new (D9 still open).
+
 ### 2026-10-19 16:45 · M1-02 · passes
 
 - **Changed:** new `tools/lib/midi-parse.mjs` (`createParser()` → `feed/reset/stats`, `describe(msg)`) and `tests/midi-parse.test.mjs` (16 tests, written first, committed together with the module). The plan's MIDI parser section notes the as-built `stats.dropped` meaning (bytes, not events). Tests 8 → 24; `check.sh` green.
