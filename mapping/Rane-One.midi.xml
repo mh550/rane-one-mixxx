@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<MixxxControllerPreset mixxxVersion="2.5.0" schemaVersion="1">
+    <info>
+        <name>Rane One (MK1)</name>
+        <author>mh550</author>
+        <description>Unfinished mapping for the Rane One (MK1) with motorized platters. M1 skeleton: it loads, maps no controls and sends nothing to the controller.</description>
+    </info>
+    <controller id="Rane ONE">
+        <scriptfiles>
+            <file filename="rane-one-platter.js" functionprefix=""/>
+            <file filename="Rane-One-scripts.js" functionprefix="RaneOne"/>
+        </scriptfiles>
+        <controls/>
+    </controller>
+</MixxxControllerPreset>

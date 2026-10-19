@@ -64,7 +64,7 @@
         "`tools/midi-send play 14:0 tests/fixtures/three-notes.mid` (client resolved by name from `aconnect -o`) while Mixxx runs produces three `MIDI` lines with status 90 in mixxx.log; `tools/mixxx-dev stop` then logs `RaneOne: shutdown`. Skipped with a note if WAYLAND_DISPLAY is unset.",
         "npm test is green."
       ],
-      "passes": false
+      "passes": true
     },
     {
       "id": "M1-06", "milestone": "M1", "kind": "review", "model": "opus",

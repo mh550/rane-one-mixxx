@@ -14,6 +14,16 @@ Every session reads it at startup.
 
 ---
 
+### 2026-10-19 17:36 · M1-05 · passes
+
+- **Changed:** new `mapping/Rane-One.midi.xml`, `mapping/rane-one-platter.js` (empty pure `RaneOnePlatter`), `mapping/Rane-One-scripts.js` (`RaneOne.guard`, `init`, `shutdown`); `tests/mapping-xml.test.mjs` (10, with a zero-dep XML well-formedness parser), `tests/fixtures/three-notes.mid` + `tests/fixtures-three-notes.test.mjs` (1); **gate hardening** in `tools/midi-send` (+11 tests). Evidence is in the M1 plan. Tests 144 → 166; `check.sh` green.
+- **Verified live** (`WAYLAND_DISPLAY=wayland-1`, twice; the second run, 17:33, used the final code): the log shows `Opening Midi Through Port-0`, then `RaneOne: init Midi Through Port-0`. There were no Warnings on the `[Controller]` thread and no Mapping Error. `tools/midi-send play 14:0 tests/fixtures/three-notes.mid` gave exactly 3 `status 0x90` lines (+3 `0x80`). Re-installing the mapping (a hot reload) gave `RaneOne: shutdown` → `RaneOne: init` pairs, with only the predicted "Failed to watch script file" warnings. Mixxx is stopped, the sink is down and the Default Sink never changed.
+- **Step 5 caveat:** `tools/mixxx-dev stop` logs **no** `RaneOne: shutdown` (counted: 0). It is a hard kill, and Mixxx 2.5 has no signal handler (re-checked in the 2.5 source). So `shutdown()` is proven by the hot reload, as M1-01 planned. The binding and the device name are in the plan's Evidence. The log brackets show thread names, not categories, so "loads cleanly" is applied to the `[Controller]` thread.
+- **Review:** an Opus reviewer found 2 Critical gate bypasses, both reproduced with stubs: `play 14:0 -p 24:0 x.mid` (an old hole: aplaymidi takes extra `-p`) and `play 14:00`. Both are fixed test-first, along with 2 Important and 4 Minor findings (routes through user-client bridges, guard failures now `console.warn`, quotes in client names, awk failure fails closed, a nested-handler no-throw test). Still open: the guard has no pitch-fader fallback yet (TODO for M7). `raw` mode and PipeWire's MIDI bridge aren't route-checked.
+- **Next sessions must know:** `midi-send play` takes exactly one file and refuses any route to a Rane through `aconnect -l`, including through Mixxx's own `Client-128` if Mixxx is bound to the Rane. The seed now binds Midi Through, because the mapping is installed. Real Note-offs arrive as `0x80`.
+- **Proposed changes:** M1-05 step 5: "`tools/mixxx-dev stop` then logs `RaneOne: shutdown`" → "re-running `tools/install-mapping` while Mixxx runs logs `RaneOne: shutdown` followed by `RaneOne: init`". M1-05 step 4: "no `ControllerScriptEngine` warning" → "no Warning/Critical on the `[Controller]` thread".
+- **Questions for Michael:** none new (D9 and D10 are still open).
+
 ### 2026-10-19 17:22 · M1-04 · passes
 
 - **Changed:** new `tools/mixxx-dev` (start/stop/status/log), `tools/lib/dev-seed.mjs` (mixxx.cfg keys, launcher-owned soundconfig.xml, `mixxxdb.sqlite` library row via `node:sqlite`), `tests/mixxx-dev.test.mjs` (58), `tests/dev-seed.test.mjs` (9); **D10 *default*** in decisions; Evidence + as-built in the M1 plan. Tests 68 → 144; `check.sh` green.

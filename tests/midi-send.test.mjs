@@ -18,20 +18,24 @@ const ACONNECT_OUT = `client 14: 'Midi Through' [type=kernel]
 client 24: 'Rane ONE' [type=kernel,card=2]
     0 'Rane ONE MIDI 1 '`;
 
-function stubs() {
+// aconnect -l with nothing subscribed, as on Michael's desktop with no Mixxx running.
+const ACONNECT_LIST = ACONNECT_OUT;
+
+function stubs({ list = ACONNECT_LIST } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "midi-send-"));
   const stub = (name, body) => {
     writeFileSync(join(dir, name), `#!/usr/bin/env bash\n${body}\n`);
     chmodSync(join(dir, name), 0o755);
   };
   stub("amidi", `if [[ $1 == -l ]]; then cat <<'EOF'\n${AMIDI_LIST}\nEOF\nelse echo "SENT amidi $*"; fi`);
-  stub("aconnect", `cat <<'EOF'\n${ACONNECT_OUT}\nEOF`);
+  const listing = list === null ? "exit 1" : `cat <<'EOF'\n${list}\nEOF`;
+  stub("aconnect", `if [[ $1 == -l ]]; then\n${listing}\nelse cat <<'EOF'\n${ACONNECT_OUT}\nEOF\nfi`);
   stub("aplaymidi", `echo "SENT aplaymidi $*"`);
   return dir;
 }
 
-function run(args, { armed = false } = {}) {
-  const dir = stubs();
+function run(args, { armed = false, list } = {}) {
+  const dir = stubs({ list });
   const arm = join(dir, "armed");
   if (armed) writeFileSync(arm, "");
   return spawnSync(SCRIPT, args, {
@@ -73,7 +77,7 @@ test("play: refuses the Rane One's seq client when not armed", () => {
 test("play: sends to Midi Through without arming", () => {
   const r = run(["play", "14:0", "x.mid"]);
   assert.equal(r.status, 0);
-  assert.match(r.stdout, /SENT aplaymidi -p 14:0 x.mid/);
+  assert.match(r.stdout, /SENT aplaymidi -p 14:0 -- x.mid/);
 });
 
 test("play: rejects a destination that is not client:port", () => {
@@ -83,4 +87,95 @@ test("play: rejects a destination that is not client:port", () => {
 
 test("usage: too few arguments", () => {
   assert.equal(run(["raw", "hw:2,0,0"]).status, 2);
+});
+
+// Gate hardening (M1 plan, Mapping skeleton): Midi Through forwards whatever it receives to every port subscribed
+// to it, so a stray subscription would carry a replay to the controller. Real `aconnect -l` lines are
+// tab-indented under the port they belong to.
+const MIXXX = `client 128: 'PortMidi' [type=user,pid=4242]
+    0 'Mixxx in        '
+	Connected From: 14:0`;
+const RANE_LIST = (connecting) => `client 14: 'Midi Through' [type=kernel]
+    0 'Midi Through Port-0'
+	Connecting To: ${connecting}
+    1 'Midi Through Port-1'
+client 24: 'Rane ONE' [type=kernel,card=2]
+    0 'Rane ONE MIDI 1 '
+${MIXXX}
+client 130: 'midi-router' [type=user,pid=77]
+    0 'out             '
+	Connecting To: 24:0[real:0]`;
+
+test("play: refuses Midi Through subscribed onward to the Rane One when not armed", () => {
+  const r = run(["play", "14:0", "x.mid"], { list: RANE_LIST("128:0, 24:0[real:0]") });
+  assert.equal(r.status, 3);
+  assert.match(r.stderr, /Rane ONE/);
+  assert.doesNotMatch(r.stdout, /SENT/);
+});
+
+test("play: refuses a destination that reaches the Rane One through another client", () => {
+  const r = run(["play", "14:0", "x.mid"], { list: RANE_LIST("130:0") });
+  assert.equal(r.status, 3);
+  assert.doesNotMatch(r.stdout, /SENT/);
+});
+
+test("play: sends through a subscription to the Rane One when armed", () => {
+  const r = run(["play", "14:0", "x.mid"], { armed: true, list: RANE_LIST("24:0") });
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /SENT aplaymidi -p 14:0 -- x.mid/);
+});
+
+test("play: sends to Midi Through subscribed only to a non-Rane client", () => {
+  const r = run(["play", "14:0", "x.mid"], { list: RANE_LIST("128:0") });
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /SENT aplaymidi -p 14:0 -- x.mid/);
+});
+
+test("play: another port's subscription to the Rane One does not block this port", () => {
+  const list = RANE_LIST("128:0").replace("    1 'Midi Through Port-1'", "    1 'Midi Through Port-1'\n\tConnecting To: 24:0");
+  const r = run(["play", "14:0", "x.mid"], { list });
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /SENT aplaymidi/);
+});
+
+test("play: refuses when the subscriptions cannot be listed", () => {
+  const r = run(["play", "14:0", "x.mid"], { list: null });
+  assert.equal(r.status, 3);
+  assert.doesNotMatch(r.stdout, /SENT/);
+});
+
+// Review findings (M1-05): ways around the route check.
+test("play: a port number with a leading zero is still checked", () => {
+  for (const dest of ["14:00", "014:0"]) {
+    const r = run(["play", dest, "x.mid"], { list: RANE_LIST("24:0") });
+    assert.equal(r.status, 3, dest);
+    assert.doesNotMatch(r.stdout, /SENT/);
+  }
+});
+
+test("play: refuses extra arguments that aplaymidi would read as more ports", () => {
+  for (const extra of [["-p", "24:0", "x.mid"], ["x.mid", "--port=24:0"], ["--port=24:0"], ["x.mid", "y.mid"]]) {
+    const r = run(["play", "14:0", ...extra], { armed: true });
+    assert.equal(r.status, 2, extra.join(" "));
+    assert.doesNotMatch(r.stdout, /SENT/);
+  }
+});
+
+test("play: passes the file after -- so it is never read as an option", () => {
+  const r = run(["play", "14:0", "x.mid"]);
+  assert.match(r.stdout, /SENT aplaymidi -p 14:0 -- x.mid/);
+});
+
+test("play: a user client that receives on one port and sends on another counts as a route", () => {
+  const list = RANE_LIST("130:0").replace("    0 'out             '", "    0 'in              '\n    1 'out             '");
+  const r = run(["play", "14:0", "x.mid"], { list });
+  assert.equal(r.status, 3);
+  assert.doesNotMatch(r.stdout, /SENT/);
+});
+
+test("play: a quote inside a client name does not hide the Rane in it", () => {
+  const list = RANE_LIST("130:0").replace("client 24: 'Rane ONE'", "client 24: 'Bob's Rane'").replace("130:0", "24:0");
+  const r = run(["play", "14:0", "x.mid"], { list });
+  assert.equal(r.status, 3);
+  assert.match(r.stderr, /Bob's Rane/);
 });
