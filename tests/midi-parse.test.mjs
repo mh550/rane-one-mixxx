@@ -76,6 +76,20 @@ test("SysEx clears running status; a status byte inside SysEx truncates it", () 
   ]);
 });
 
+test("flush() emits an open SysEx as truncated and counts a partial message as dropped", () => {
+  const p = createParser();
+  assert.deepEqual(p.feed([0xb0, 6, 92, 0xf0, 0x7e, 0x01]), [{ status: 0xb0, data: [6, 92] }]);
+  assert.deepEqual(p.flush(), [{ status: 0xf0, data: [0x7e, 0x01], truncated: true }]);
+  assert.deepEqual(p.flush(), []);
+  assert.equal(p.stats.dropped, 0);
+  assert.equal(p.stats.messages, 2);
+  p.feed([0xe0, 0x15]);
+  assert.deepEqual(p.flush(), []);
+  assert.equal(p.stats.dropped, 2);
+  // Running status survives a flush: it is stream state, not a partial message.
+  assert.deepEqual(p.feed([0x01, 0x02]), [{ status: 0xe0, data: [1, 2] }]);
+});
+
 test("SysEx payload is capped at 65536 bytes and emitted truncated", () => {
   const p = createParser();
   const out = p.feed([0xf0, ...new Array(65536 + 10).fill(1), 0xf7]);

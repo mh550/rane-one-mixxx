@@ -14,6 +14,16 @@ Every session reads it at startup.
 
 ---
 
+### 2026-10-20 09:45 · M2-02 · passes
+
+- **Changed:** new `tools/lib/smf.mjs` (SMF read/write, tempo map → µs), `tools/lib/jsonl.mjs` (the only implementation of the M2 line format), `tools/capture-convert`, and the parser's new `flush()` in `midi-parse.mjs`. Committed `captures/2026-10-19-quick/platter.jsonl` (58650 lines, 4.8 MB) and a README line. New tests: `smf` 14, `jsonl` 7, `capture-convert` 14, plus usage cases. Tests 202 → 246; `check.sh` green.
+- **Verified:** `tools/capture-convert captures/2026-10-19-quick/platter.mid` on a fresh tree wrote 58650 lines (cc 29323, all `d1` 6; pb 29323; on 2; off 2). The last `t_us` is 48390000 and nothing was dropped. A second conversion was byte-identical to the committed file. Its type/d1/value sequence also matches aseqdump's `platter.txt` line for line (`cmp`: all 58650 messages identical). The plan's 3 example lines are the file's first 3 (asserted).
+- **Review:** an Opus reviewer found 10 issues (1 Important, 9 Minor), and I fixed all of them test-first. The Important one: SysEx divided across an F0 packet and F7 continuations was rejected. That fix is recorded as **D16 *default*** and in the plan. The other fixes: an open SysEx at EOF is now written truncated, dropped bytes fail unless `--allow-dropped`, F7 events are flagged `escape`, `parseLine` accepts only the canonical form, `--out` parsing is stricter, `--force` goes through a temp file and rename, `.midi` is accepted, and there are rounding and SysEx running-status tests.
+- **Step 2 re-runs:** without `--force`, converting onto an identical existing file is a no-op (exit 0, "already up to date"), so the verifier can run step 2 literally on the committed file. A file that differs is still refused.
+- **Sent:** nothing to any MIDI port. No Mixxx was started.
+- **Next session (M2-03+):** use `createJsonlWriter`, `readJsonl` and `parser.flush()` (at the end of a capture) from `tools/lib`, and `writeSmf` for replay (it rejects F7 escapes, real-time, system common and truncated SysEx).
+- **Questions for Michael:** D16: is it OK that capture-convert refuses dropped bytes by default (`--allow-dropped` overrides)? D9–D12, D14 and D15 are still open.
+
 ### 2026-10-20 08:50 · M2-01 · passes
 
 - **Changed:** new `docs/plans/2026-10-19-M2-capture-replay.md` with the sections JSONL format, SMF library, Capture backend, Replay, Census, Capture session, HARDWARE-TESTS outline and Evidence. New `D14 *default*` (capture backend) and `D15 *default*` (session timing) in `docs/decisions.md`. Tests 202 → 202; `check.sh` green.

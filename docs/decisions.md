@@ -100,3 +100,12 @@ Newest last. `*default*` = taken as the simplest reversible default, waiting for
   controller, and dropping §6 content loses census rows M6 needs. If Michael wants 25: pads with Shift in one mode
   only (−2 min), and the 45 step at 30 s (−1 min). Plan: `docs/plans/2026-10-19-M2-capture-replay.md` § Capture
   session. (2026-10-20)
+- **D16 *default* · `tools/capture-convert` accepts divided SysEx and refuses dropped bytes.** The M2 plan said an
+  F0 event must make exactly one message. SMF 1.0 lets a long SysEx be split into an F0 packet without F7 plus F7
+  continuations, and arecordmidi is believed to write long SysEx that way (UNVERIFIED: no SysEx from the One
+  seen yet). So only a channel event or a complete `F0 … F7` must end in its own message. An F0 packet or an F7
+  event may make any number, a SysEx still open at the end is written truncated, and `readSmf` flags F7 events
+  `escape: true`. Bytes the parser can't place in any message make the conversion fail (exit 1, no file) unless
+  `--allow-dropped`, because `bytes` is the ground truth and the JSONL can't show them. `--force` replaces the
+  output through a temp file and rename; without it, an existing output identical to the conversion is a no-op
+  (exit 0), so the step command re-runs on a committed file. Found by the M2-02 review. (2026-10-20)

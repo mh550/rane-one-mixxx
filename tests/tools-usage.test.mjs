@@ -13,6 +13,8 @@ const TOOLS = join(dirname(fileURLToPath(import.meta.url)), "..", "tools");
 const STUBBED = ["flatpak", "pactl", "aplaymidi", "amidi", "aconnect", "pw-cli", "pw-dump", "aseqdump", "arecordmidi"];
 
 const BAD_ARGS = {
+  "capture-convert": [[], ["a.mid", "b.mid"], ["a.mid", "--out"], ["a.mid", "--bogus"], ["a.txt"], ["--help", "a.mid"],
+    ["a.mid", "--out", "--force"], ["a.mid", "--out", "x.jsonl", "--out", "y.jsonl"]],
   "install-mapping": [["now"], ["--force"]],
   "midi-send": [[], ["play", "14:0"], ["send", "14:0", "x.mid"], ["play", "14:0", "-p", "24:0"],
     ["play", "fourteen", "x.mid"], ["play", "14:0", "a.mid", "b.mid"]],

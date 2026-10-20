@@ -1,0 +1,138 @@
+#!/usr/bin/env node
+// Converts a Standard MIDI File (arecordmidi's capture, the D14 fallback) into M2 JSONL, t_us from SMF tick 0.
+//   tools/capture-convert <file.mid> [--out <file.jsonl>] [--force] [--allow-dropped]
+// Default output: the input with .mid/.midi replaced by .jsonl. Refuses to overwrite unless --force, and refuses
+// input bytes that make no message (the JSONL could not show them) unless --allow-dropped.
+// Exit: 0 written · 1 bad input or I/O failure · 2 usage
+// Spec: docs/plans/2026-10-19-M2-capture-replay.md, section "SMF library".
+import { readFileSync, existsSync, linkSync, renameSync, rmSync } from "node:fs";
+import { dirname, basename, join } from "node:path";
+import { readSmfFile, ticksToMicros } from "./lib/smf.mjs";
+import { createParser } from "./lib/midi-parse.mjs";
+import { createJsonlWriter, formatLine, toRecord } from "./lib/jsonl.mjs";
+
+const USAGE = readFileSync(new URL(import.meta.url), "utf8").split("\n")[2].replace(/^\/\/ {3}/, "usage: ");
+
+function usage(why) {
+  if (why) process.stderr.write(`capture-convert: ${why}\n`);
+  process.stderr.write(USAGE + "\n");
+  process.exit(2);
+}
+
+const args = process.argv.slice(2);
+if (args.length === 1 && args[0] === "--help") {
+  process.stdout.write(USAGE + "\n");
+  process.exit(0);
+}
+let input = null;
+let out = null;
+let force = false;
+let allowDropped = false;
+for (let i = 0; i < args.length; i++) {
+  const a = args[i];
+  if (a === "--force") force = true;
+  else if (a === "--allow-dropped") allowDropped = true;
+  else if (a === "--out") {
+    if (out !== null) usage("--out given twice");
+    const v = args[i + 1];
+    if (v === undefined || v === "" || v.startsWith("-")) usage("--out needs a file");
+    out = args[++i];
+  } else if (a.startsWith("-")) usage(`unknown option ${a}`);
+  else if (input === null) input = a;
+  else usage("one input file only");
+}
+if (input === null) usage();
+if (out === null) {
+  if (!/\.midi?$/i.test(input)) usage("the input does not end in .mid; give --out");
+  out = input.replace(/\.midi?$/i, ".jsonl");
+}
+
+const fail = (msg) => {
+  process.stderr.write(`capture-convert: ${msg}\n`);
+  process.exit(1);
+};
+const hex = (bytes) => Buffer.from(bytes).toString("hex").toUpperCase();
+
+// Convert everything in memory first, so a broken input leaves no output file.
+const batches = [];
+let total = 0;
+let dropped = 0;
+try {
+  const smf = readSmfFile(input);
+  const us = ticksToMicros(smf);
+  const parser = createParser();
+  let lastTick = 0;
+  for (const e of smf.events) {
+    if (e.kind === "meta") continue;
+    const msgs = parser.feed(e.bytes);
+    lastTick = e.tick;
+    // A channel event or a complete F0 … F7 SysEx is one message, the last one out; anything before it can only be
+    // a SysEx an earlier packet left open, now truncated. An F0 packet without F7 (a divided SysEx, SMF 1.0) and
+    // an F7 escape or continuation carry raw bytes, which may make any number of messages.
+    const whole = e.kind === "midi" || (!e.escape && e.bytes[e.bytes.length - 1] === 0xf7);
+    if (whole) {
+      const own = msgs.length ? toRecord(msgs[msgs.length - 1], 0).bytes : "";
+      const before = msgs.slice(0, -1);
+      if (own !== hex(e.bytes) || before.some((m) => !(m.status === 0xf0 && m.truncated))) {
+        throw new Error(`tick ${e.tick}: ${hex(e.bytes)} parses as ${msgs.map((m) => toRecord(m, 0).bytes).join(" ") || "nothing"}`);
+      }
+    }
+    if (msgs.length) batches.push([msgs, us(e.tick)]);
+    total += msgs.length;
+  }
+  const rest = parser.flush(); // a SysEx still open at the end, written truncated at the last event's time
+  if (rest.length) batches.push([rest, us(lastTick)]);
+  total += rest.length;
+  dropped = parser.stats.dropped;
+} catch (err) {
+  fail(err.message);
+}
+if (dropped && !allowDropped) fail(`${input}: the parser dropped ${dropped} bytes that make no message; --allow-dropped to write anyway`);
+
+function summary(what) {
+  const types = {};
+  for (const [msgs, t_us] of batches) for (const m of msgs) {
+    const { type } = toRecord(m, t_us);
+    types[type] = (types[type] ?? 0) + 1;
+  }
+  const last = batches.length ? batches[batches.length - 1][1] : 0;
+  const perType = Object.entries(types).map(([k, v]) => `${k} ${v}`).join(", ");
+  process.stderr.write(`capture-convert: ${what}: ${total} messages (${perType || "none"}), last t_us ${last}, dropped ${dropped}\n`);
+}
+
+// An existing output identical to this conversion is left alone, so re-running on a committed file is a no-op.
+if (!force && existsSync(out)) {
+  const text = batches.map(([msgs, t_us]) => msgs.map((m) => formatLine(toRecord(m, t_us))).join("")).join("");
+  let same = false;
+  try {
+    same = readFileSync(out, "utf8") === text;
+  } catch {
+    // unreadable: treated as different
+  }
+  if (!same) fail(`${out} exists and differs; use --force to overwrite`);
+  summary(`${out} is already up to date`);
+  process.exit(0);
+}
+
+// Written to a temp file next to the output, then linked (no --force: fails if the output appeared meanwhile) or
+// renamed over it (--force), so the old file survives any failure.
+const tmp = join(dirname(out), `.${basename(out)}.${process.pid}.tmp`);
+try {
+  const writer = createJsonlWriter(tmp);
+  try {
+    for (const [msgs, t_us] of batches) writer.write(msgs, t_us);
+  } finally {
+    writer.close();
+  }
+  if (force) renameSync(tmp, out);
+  else {
+    linkSync(tmp, out);
+    rmSync(tmp);
+  }
+} catch (err) {
+  rmSync(tmp, { force: true });
+  if (err.code === "EEXIST" && err.dest === out) fail(`${out} appeared meanwhile; use --force to overwrite`);
+  fail(`writing ${out}: ${err.message}`);
+}
+
+summary(`wrote ${out}`);

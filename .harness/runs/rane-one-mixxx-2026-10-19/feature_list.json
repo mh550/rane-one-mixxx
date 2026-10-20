@@ -104,7 +104,7 @@
         "captures/2026-10-19-quick/README.md gains a line naming platter.jsonl and the conversion command.",
         "npm test is green."
       ],
-      "passes": false
+      "passes": true
     },
     {
       "id": "M2-03", "milestone": "M2", "kind": "build", "model": "opus",

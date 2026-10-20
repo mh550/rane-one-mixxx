@@ -114,6 +114,18 @@ export function createParser() {
     }
   }
 
+  // End of input: an open SysEx is emitted truncated, a partial message counts as dropped. Running status stays.
+  function flush() {
+    const out = [];
+    abandon();
+    if (sysex) {
+      out.push({ status: 0xf0, data: sysex, truncated: true });
+      stats.messages++;
+      sysex = null;
+    }
+    return out;
+  }
+
   function reset() {
     running = status = need = pending = 0;
     data = [];
@@ -121,7 +133,7 @@ export function createParser() {
     stats.messages = stats.dropped = 0;
   }
 
-  return { feed, reset, stats };
+  return { feed, flush, reset, stats };
 }
 
 const hex = (b) => b.toString(16).padStart(2, "0");

@@ -79,7 +79,7 @@ export function readSmf(buffer)            // → { format, division, tracks: [[
 export function writeSmf({ division, tempo, events }) // format 0, one track → Buffer
 export function ticksToMicros(smf)         // → function(tick) → µs, from division and the tempo map
 export function readSmfFile(path); export function writeSmfFile(path, opts) // tmp + rename
-// event: { tick, kind: "midi"|"sysex"|"meta", bytes: Uint8Array, meta?: { type, data } }
+// event: { tick, kind: "midi"|"sysex"|"meta", bytes: Uint8Array, meta?: { type, data }, escape?: true }
 ```
 
 - **Read:** `MThd` with length ≥ 6 (extra header bytes skipped), formats 0 and 1, then each `MTrk`. Unknown chunk
@@ -105,12 +105,16 @@ export function readSmfFile(path); export function writeSmfFile(path, opts) // t
   ticks; VLQs of exactly 1, 2 and 3 bytes (0x7F, 0x80/0x3FFF, 0x4000/0x1FFFFF), both read and written; division
   1000 + tempo 1000000 → 1000 µs per tick, plus a mid-file tempo change; and errors for a truncated track and for
   SMPTE division.
-- `tools/capture-convert <file.mid> [--out file.jsonl]` (M2-02): `readSmf`, then for each `midi` or `sysex` event
-  (meta skipped), `createParser().feed(bytes)`. For a `midi` or `F0` event this must yield exactly one message
-  (an error otherwise, naming the tick). An `F7` escape event's raw bytes are fed to the same per-file parser and
-  may yield any number of messages. Each message becomes `toRecord(msg, µs(tick))`, written next to the input with
-  `.mid` replaced by `.jsonl`. It refuses to overwrite unless `--force`. For `platter.mid` this gives 58,650 lines, 29,323 of them
-  `cc` with `d1` 6, and the last `t_us` 48,390,000 (last tick 48,390, Evidence).
+- `tools/capture-convert <file.mid> [--out file.jsonl] [--force] [--allow-dropped]` (M2-02): `readSmf`, then for
+  each `midi` or `sysex` event (meta skipped), one per-file `createParser().feed(bytes)`. A `midi` event or a
+  complete `F0 … F7` must end in its own message (only a SysEx left open before it, now truncated, may precede
+  it). An F0 packet without F7 and an F7 event (`escape: true`) carry raw bytes and may yield any number of
+  messages (D16: SysEx divided across events, SMF 1.0). At the end, `flush()` writes a still-open SysEx truncated.
+  Each message becomes `toRecord(msg, µs(tick))`, written next to the input with `.mid`/`.midi` replaced by
+  `.jsonl`. Dropped bytes fail the conversion unless `--allow-dropped`. It refuses to overwrite unless `--force`,
+  and it writes through a temp file, so a failure keeps the old output. For `platter.mid` this gives 58,650 lines,
+  29,323 of them `cc` with `d1` 6, and the last `t_us` 48,390,000 (last tick 48,390, Evidence). Every message
+  matches aseqdump's `platter.txt` in order (M2-02, 2026-10-20).
 
 ## Capture backend
 
