@@ -14,6 +14,15 @@ Every session reads it at startup.
 
 ---
 
+### 2026-10-20 08:17 · M1-04 · passes
+
+- **Changed:** no code. The launcher already used option (a) for readiness (D10), so step 3 as amended only needed a live re-check. Added launch 5's evidence to `docs/plans/2026-10-19-M1-dev-loop.md`. Tests 202 → 202; `check.sh` green.
+- **Verified (live, `WAYLAND_DISPLAY=wayland-1`, 08:14:50):** `tools/null-sink up && tools/mixxx-dev start` → `running: 3013574568`, rc 0 in 8 s. New `mixxx.log` (inode 49306080 → 49310666). This launch's `mixxx-dev.stdout` line 9 is `Configuration file is at the current version "2.5.6"`. The Mixxx stream (`mixxx.bin`) was on sink 2029 `mixxx-dev`. The only stream on the Rane was `speech-dispatcher-dummy` (not ours) and none was on the PCI sink. `tools/mixxx-dev log` printed 50 lines, identical to `tail -n 50`. After `stop`, `flatpak ps` showed no Mixxx. Sink down; Default Sink/Source unchanged; no `mixxx.bin` left running. Step 1: `tests/mixxx-dev.test.mjs` 67/67. Step 2: probe re-run, exit 0, file visible on the host, then deleted.
+- **Sent to the Rane:** nothing.
+- **Next session:** M1-05 step 5 is amended (shutdown is proven by a hot reload via `tools/install-mapping`). Re-verify it live. The other M1-05 steps held in verify-M1.
+- **Questions for Michael:** D9–D12 defaults are still open (see earlier entries).
+- **Proposed changes:** none.
+
 ### 2026-10-19 18:17 · M3-01 · passes
 
 - **Changed:** new `docs/plans/2026-10-19-M3-measurement.md` (WAV library, make-test-audio, wow-flutter algorithm, Telemetry format, drift, record-output, Evidence); `D11 *default*` (telemetry JSONL) and `D12 *default*` (how §3's wow & flutter is measured) in `docs/decisions.md`. **Suite fix first:** the init check was red on a rare race in `tools/mixxx-dev start`. It read the id file, then checked whether the launcher was alive, so a launcher that wrote its id and exited in between looked dead. Liveness is now sampled before the read. Not reproduced in 60 stressed runs; the fix is correct by construction (reviewer agreed). Tests 202 → 202; `check.sh` green.
