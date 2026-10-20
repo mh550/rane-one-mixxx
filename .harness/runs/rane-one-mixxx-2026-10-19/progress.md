@@ -14,6 +14,46 @@ Every session reads it at startup.
 
 ---
 
+### 2026-10-20 08:30 · verify M1
+
+All 6 features hold; I changed no `passes`. Live run: WAYLAND_DISPLAY=wayland-1, own Mixxx instance 4244755264 started and stopped, null sink up/down, default sink unchanged throughout. `npm test` 202/202. Note: `reviews/M1.diff` no longer equals a fresh `git diff main...HEAD` (779 differing lines, later commits); the file exists, which is all the step needs.
+
+| Feature | Step | What you ran or read | What you saw | Holds |
+|---|---|---|---|---|
+| M1-01 | 1 | `grep '^## ' docs/plans/2026-10-19-M1-dev-loop.md` | sections Null sink (l.26), Dev profile seed (72), Launcher (161), Mapping skeleton (229), MIDI parser (271), Evidence (314) | yes |
+| M1-01 | 2 | read plan l.26-60 | sink `mixxx-dev`, 48 kHz, module-null-sink via pactl; default never changed; `PULSE_SINK=mixxx-dev` via `flatpak run --env=`; check via `pactl list sink-inputs` | yes |
+| M1-01 | 3 | read plan l.72-100, 163-175 | seed table (mixxx.cfg, soundconfig.xml 48 kHz, library dir under dev profile, via mixxxdb.sqlite because 2.5 has no cfg key; reasoned) and the flatpak run command with the CLAUDE.md flags | yes |
+| M1-01 | 4 | read plan l.173-198 | instance id via `--instance-id-fd` into `dev-profile/mixxx-dev.instance`; stop = `flatpak kill <id>`; "Never `flatpak kill org.mixxx.Mixxx`" | yes |
+| M1-01 | 5 | read plan l.259-263, grep output | night rule: bound only to `Midi Through Port-0`; no `<output>`, no `midi.send*` | yes |
+| M1-01 | 6 | read plan l.271-312 | `createParser()` with `feed`, running status, SysEx, real-time bytes, `describe(msg)` | yes |
+| M1-01 | 7 | `grep -n D9 docs/decisions.md`, read l.27-36 | `D9 *default*` with sink name, routing, instance tracking, night port | yes |
+| M1-01 | 8 | `npm test` | 202 pass, 0 fail | yes |
+| M1-02 | 1 | `git log --reverse -- tests/midi-parse.test.mjs tools/lib/midi-parse.mjs` | one commit fc3c032 holds both (test and impl equal, as the step allows) | yes |
+| M1-02 | 2 | `node --test tests/midi-parse.test.mjs`; read asserts | 16/16 pass; cases for 3- and 2-byte messages, running status across feeds, split SysEx, 0xF8 inside running status, pb 0..16383, mid-message splits | yes |
+| M1-02 | 3 | node import of module | exports `createParser`, `describe`; `cc ch1 6=92`; `pb ch1 16383`, `pb ch1 8192` | yes |
+| M1-02 | 4 | read test l.208-217 | capture test asserts 58650 messages = {cc 29323, pb 29323, on 2, off 2}, dropped 0; test passes | yes |
+| M1-02 | 5 | `npm test` | 202/202 | yes |
+| M1-03 | 1 | `node --test tests/null-sink.test.mjs`; read stub l.26 | 52/52 pass; stub exits 99 on `set-default-*`; up/up-twice/down-by-recorded-id/status tests present and green | yes |
+| M1-03 | 2 | real `tools/null-sink up`, `pactl list short sinks`, `pactl info`, `status`, `down` | sink 2207 `mixxx-dev` 48000Hz listed; Default Sink `alsa_output.usb-Rane_Rane_ONE_A-00...` before, after up and after down; down removed it (count 0) | yes |
+| M1-03 | 3 | `node --test tests/install-mapping.test.mjs` | 14/14 pass: copies all, overwrites stale, refuses (exit 3) inside `.mixxx` | yes |
+| M1-03 | 4 | `npm test` | 202/202 | yes |
+| M1-04 | 1 | `node --test tests/mixxx-dev.test.mjs` | all pass (seed, flags, instance file, stop by id never by app name, stop without file exit 0, exit 3 guards) | yes |
+| M1-04 | 2 | `flatpak run --command=sh org.mixxx.Mixxx -c 'touch ~/.var/app/org.mixxx.Mixxx/dev-profile/.probe'`; evidence in plan | exit 0; file visible on host (removed after); evidence present in plan | yes |
+| M1-04 | 3 | `tools/null-sink up && tools/mixxx-dev start`; `ls mixxx.log`; grep stdout; `pactl list sink-inputs`; `stop` | start OK in 4 s; mixxx.log new (08:20:24 vs 08:18:01); stdout line 9 `Configuration file is at the current version "2.5.6"`; Mixxx stream `mixxx-dev` on Sink 2235 = mixxx-dev, only other input on sink 779 is speech-dispatcher, not Mixxx; stop printed `stopped 4244755264`, no Mixxx in `flatpak ps` | yes |
+| M1-04 | 4 | `tools/mixxx-dev log \| wc -l` | 50 lines | yes |
+| M1-04 | 5 | `npm test` | 202/202 | yes |
+| M1-05 | 1 | read xml, `tests/mapping-xml.test.mjs`, `node --check` test | controller id `Rane ONE`, scripts platter then scripts, prefix RaneOne, no output; check test passes | yes |
+| M1-05 | 2 | mapping-xml tests: init/shutdown one line, no throw, purity grep | all pass (11/11) | yes |
+| M1-05 | 3 | `node --test tests/mapping-xml.test.mjs` | 11/11 pass incl. XML parses, list matches files, no output | yes |
+| M1-05 | 4 | `tools/install-mapping`, `tools/mixxx-dev start`, read mixxx.log | `RaneOne: init Midi Through Port-0` at 08:20:24; no ControllerScriptEngine warning/error; run was under --controller-abort-on-warning and survived | yes |
+| M1-05 | 5 | `tools/midi-send play 14:0 tests/fixtures/three-notes.mid`; `tools/install-mapping` while running | 3 incoming lines status 0x90 (ch 1) at 08:20:29; reload logged `RaneOne: shutdown` then `RaneOne: init` (twice, one per watched file; plus the documented "Failed to watch script file" warnings, which the plan expects) | yes |
+| M1-05 | 6 | `npm test` | 202/202 | yes |
+| M1-06 | 1 | `ls reviews/M1.diff` | exists, 3268 lines (stale vs current tree, see note) | yes |
+| M1-06 | 2 | read `reviews/M1-findings.md`; `git show --stat` of 680b5f2 2eb7c11 5002172 e27284d 737053e 1059b30 | every Important (#1-5) has a fixing commit and a test file in that commit; "failed first" claims not independently replayed | yes |
+| M1-06 | 3 | ran each tool with a bad arg; `git grep` amidi/aplaymidi and `.mixxx` | null-sink, mixxx-dev, install-mapping, midi-send all exit 2; no amidi/aplaymidi outside midi-send; `.mixxx` appears only in `tools/lib/profile.sh` (the guard); tools-usage tests 20/20 | yes |
+| M1-06 | 4 | read README.md; spec l.52 | Dev loop section 15 lines incl. heading and a blank, covers all four tools; spec M1 "Done 2026-10-19" | yes |
+| M1-06 | 5 | `npm test` | 202/202 | yes |
+
 ### 2026-10-20 08:19 · M1-05 · passes
 
 - **Changed:** no code. I re-verified every step live and added the 08:17 evidence to `docs/plans/2026-10-19-M1-dev-loop.md` (M1-05 binding). Tests 202 → 202; `check.sh` green.
