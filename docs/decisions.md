@@ -81,3 +81,22 @@ Newest last. `*default*` = taken as the simplest reversible default, waiting for
   repeatable. Guard: send only messages traceable to a capture, Mixxx's docs or the MK2 djay map, never SysEx,
   and log every send in progress. Audio rules (D7, D9 null sink) are unchanged: the measurements read the null
   sink. (2026-10-20)
+- **D14 *default* · Capture backend: `tools/capture` reads the rawmidi device read-only.** It resolves the port
+  by name from `amidi -l` (`--port 'Rane ONE MIDI 1'` → `hw:C,D,0` → `/dev/snd/midiC<C>D<D>`, resolved on every
+  run because card numbers change on replug). A child process opens the device with `fs.openSync(path, "r")`
+  (O_RDONLY) and stamps each `read()` with `process.hrtime`. The output is the M2 JSONL format (`t_us`, `bytes`,
+  `type`, `ch`, `d1`, `d2`, `value`). `--device <path>` skips the lookup, for tests (a FIFO). The manual fallback is
+  `arecordmidi -p 'Rane ONE' -b 60 -t 1000` (1 ms ticks, the header of `captures/2026-10-19-quick/platter.mid`)
+  plus `tools/capture-convert`. Why: zero dependencies, µs host stamps rather than arecordmidi's 1 ms ticks, and
+  a read-only fd can't send anything. The child exists because `process.exit()` hung while a worker thread was
+  blocked reading the One's rawmidi device, and a SIGTERM to a child ends a blocked read or open (seen
+  2026-10-20). A busy port (Mixxx, aseqdump) makes a blocking open wait indefinitely, so after 2 s capture exits 5
+  and says who to close. The feature list's M2-01 step 3 names this decision D10, which was already taken.
+  Plan: `docs/plans/2026-10-19-M2-capture-replay.md` § Capture backend. (2026-10-20)
+- **D15 *default* · The capture session keeps spec §6 whole and is timed honestly at ≈ 28 min**, over the 25 min
+  that M2-06 step 2 and M2-07 step 1 ask for. The plan's per-step estimates come to 28.15 min of recording plus
+  about 5 min of setup. Most of it is the census: every pad in every pad mode with and without Shift, and every
+  button held 1 s with and without Shift. Why: estimates squeezed to fit 25 would mislead Michael at the
+  controller, and dropping §6 content loses census rows M6 needs. If Michael wants 25: pads with Shift in one mode
+  only (−2 min), and the 45 step at 30 s (−1 min). Plan: `docs/plans/2026-10-19-M2-capture-replay.md` § Capture
+  session. (2026-10-20)

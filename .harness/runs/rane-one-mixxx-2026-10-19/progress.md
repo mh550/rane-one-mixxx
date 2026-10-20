@@ -14,6 +14,15 @@ Every session reads it at startup.
 
 ---
 
+### 2026-10-20 08:50 · M2-01 · passes
+
+- **Changed:** new `docs/plans/2026-10-19-M2-capture-replay.md` with the sections JSONL format, SMF library, Capture backend, Replay, Census, Capture session, HARDWARE-TESTS outline and Evidence. New `D14 *default*` (capture backend) and `D15 *default*` (session timing) in `docs/decisions.md`. Tests 202 → 202; `check.sh` green.
+- **Verified:** I checked each step against the plan with grep. The 3 example JSONL lines are decoded from `platter.mid`'s hex (CC 6 = 92 at 2651 ms, pitch bend 7829 = aseqdump's −363). Read-only probes of `/dev/snd/midiC2D0`: an `O_RDONLY` open takes 42 µs. A blocking open waits indefinitely while aseqdump holds the port (so capture times out after 2 s and exits 5). `process.exit()` hangs while a worker is blocked in `readSync`, so the reader runs in a child process; I prototyped that on a FIFO. When motor-on, the One sends ≈ 1998 messages/s. An Opus review returned 15 findings (8 Important), and I applied all of them.
+- **Sent:** nothing to any MIDI port. All my probe processes were stopped.
+- **Next session (M2-02+):** build from the plan. M2-04 step 3's `--from 19 --to 21` gives **1697** CC 6, not 2000 (the motor starts at 19.236 s). Replay drops non-channel messages and runs midi-send's route walk via a new `tools/lib/rane-route.awk`. Close Mixxx before any capture (the port is exclusive).
+- **Questions for Michael:** (1) D15: honest estimates put the §6 session at ≈ 28 min of steps plus 5 min setup, over the 25 min in M2-06/M2-07. Raise the cap to 30, or cut (pads with Shift in one mode only, the 45 step at 30 s)? (2) D14: is reading the rawmidi device OK as the backend (arecordmidi as fallback)? D9–D12 are still open.
+- **Proposed changes:** M2-01 step 3 says `D10 *default*`, but D10 was already the launcher check, so the backend is **D14**; amend the step to D14. M2-06 step 2 and M2-07 step 1: "under 25 minutes" → "under 30 minutes" (D15). M2-04 step 3: "about 2000" → "about 1700", or use `--from 20 --to 22` (1996).
+
 ### 2026-10-20 08:30 · verify M1
 
 All 6 features hold; I changed no `passes`. Live run: WAYLAND_DISPLAY=wayland-1, own Mixxx instance 4244755264 started and stopped, null sink up/down, default sink unchanged throughout. `npm test` 202/202. Note: `reviews/M1.diff` no longer equals a fresh `git diff main...HEAD` (779 differing lines, later commits); the file exists, which is all the step needs.
