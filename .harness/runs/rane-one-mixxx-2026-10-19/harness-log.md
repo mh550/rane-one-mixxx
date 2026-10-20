@@ -12,3 +12,4 @@
 - 2026-10-19 18:17 · M3-01 · claude-opus-5-5 · passes=true · 14 min · 5/28 passing
 - 2026-10-19 18:17 · waiting on Michael: M1-04 (parked; answer in INBOX.md, then harness continue rane-one-mixxx-2026-10-19)
 - 2026-10-19 18:17 · run ended (waiting on Michael: M1-04): 5/28 passing · 10 sessions (10 real) · 7 features passed · $33.54 · 2.3 h · by kind: init 1 ($4.44), coding 8 ($28.64), verify 1 ($0.46) · by model: claude-fable-5-1 1 ($4.44), claude-opus-5-5 8 ($28.64), claude-sonnet-5-5 1 ($0.46)
+- 2026-10-20 08:14 · M1-04 unparked: INBOX.md has new answers
