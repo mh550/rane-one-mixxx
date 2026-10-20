@@ -16,3 +16,4 @@
 - 2026-10-20 08:16 · M1-04 · claude-opus-5-5 · passes=true · 2 min · 6/28 passing
 - 2026-10-20 08:19 · M1-05 · claude-opus-5-5 · passes=true · 2 min · 7/28 passing
 - 2026-10-20 08:21 · M1 verified and tagged run/rane-one-mixxx-2026-10-19/M1 (contains unverified work of M3-01: held until that is verified)
+- 2026-10-20 08:21 · held: M1 (its tag contains another milestone's unverified work, or main has changes it wasn't verified with); it merges with the next verified milestone
