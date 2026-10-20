@@ -3,7 +3,7 @@
   "project": "rane-one-mixxx",
   "branch": "harness/rane-one-mixxx-2026-10-19",
   "started": "2026-10-19T19:57:28.000Z",
-  "ended_at": "2026-10-20T13:18:51.000Z",
+  "ended_at": "2026-10-20T13:19:14.000Z",
   "end_reason": "stopped by Michael",
   "continuations": 1,
   "features": {
@@ -47,26 +47,26 @@
     "end": 315
   },
   "cost": {
-    "total": 49.29,
-    "per_passing_feature": 4.48,
+    "total": 49.42,
+    "per_passing_feature": 4.49,
     "by_role": {
       "init": 4.44,
       "plan": 12.86,
       "build": 25.3,
       "review": 5.7,
       "verify": 0.84,
-      "retro": 0.12
+      "retro": 0.26
     },
     "by_model": {
       "claude-fable-5-1": 4.44,
       "claude-opus-5-5": 43.86,
-      "claude-sonnet-5-5": 0.96
+      "claude-sonnet-5-5": 1.1
     },
     "manager": 0
   },
   "time": {
-    "wall_h": 3.42,
-    "sessions_h": 3.38,
+    "wall_h": 3.43,
+    "sessions_h": 3.39,
     "driver_h": 0.04,
     "by_role_h": {
       "init": 0.18,
@@ -74,12 +74,12 @@
       "build": 1.86,
       "review": 0.37,
       "verify": 0.1,
-      "retro": 0.01
+      "retro": 0.02
     }
   },
   "sessions": {
-    "total": 18,
-    "real": 18,
+    "total": 19,
+    "real": 19,
     "environmental": 0
   },
   "guards": {
