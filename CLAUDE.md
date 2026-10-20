@@ -14,9 +14,12 @@ live DJ use on Mixxx 2.5.6 (Flatpak), and written to upstream standards so it ca
 - Everything else about the protocol is UNVERIFIED until a capture in `captures/` shows it.
 
 ## Hardware and Mixxx rules (binding on every session)
-- **Never send anything to the Rane One unless `~/.rane-armed` exists.** All outbound MIDI goes through
-  `tools/midi-send`; never bypass it (no amidi/aplaymidi/python-rtmidi/mido writes of your own). Michael is
-  usually asleep during runs: assume the controller is unattended.
+- **Sending to the Rane One is allowed while `~/.rane-armed` exists** (D13: Michael armed it standing on
+  2026-10-20; nothing is plugged into the One and it is not in use, so sending is useful for tests). All outbound MIDI
+  still goes through `tools/midi-send`; never bypass it (no amidi/aplaymidi/python-rtmidi/mido writes of your own).
+  If the file is gone, Michael has disarmed it: stop sending and don't ask him to re-arm it. Send only messages
+  you can trace to a capture, Mixxx's docs or the MK2 djay map, never SysEx or anything firmware-shaped, and
+  log what you sent in progress. Michael is usually asleep during runs: nobody will see the LEDs or the platter.
 - **Never touch Michael's real Mixxx profile** `~/.var/app/org.mixxx.Mixxx/.mixxx/` (his gig library and
   settings). Run Mixxx only with `--settings-path ~/.var/app/org.mixxx.Mixxx/dev-profile/` (inside the Flatpak's
   own data dir, so the sandbox can reach it; `~/projects` is not visible inside the Flatpak, so mappings are
@@ -29,8 +32,8 @@ live DJ use on Mixxx 2.5.6 (Flatpak), and written to upstream standards so it ca
   `docs/decisions.md`.
 - If a step needs hands on the hardware, don't guess: write the procedure into `HARDWARE-TESTS.md` and ask for
   it as a question in your progress entry.
-- Out of scope until Michael says otherwise: Mixxx C++ changes, motor/LED/display output, `rea`, Serato
-  reverse engineering.
+- Out of scope until Michael says otherwise: Mixxx C++ changes, building motor/LED/display output into the
+  mapping, `rea`, Serato reverse engineering. Sending test messages to learn how the One responds is in scope (D13).
 
 ## Code rules
 - Mixxx side: `mapping/Rane-One.midi.xml` + plain-script JS files loaded by Mixxx's QJSEngine (no `import`, no
@@ -52,7 +55,7 @@ live DJ use on Mixxx 2.5.6 (Flatpak), and written to upstream standards so it ca
   isn't, say so in progress and skip the Mixxx step rather than fake it.
 
 ## Decisions and plans
-- Spec: `docs/spec.md`. Decisions: `docs/decisions.md` (settled: D1–D8). A new default is recorded there as
+- Spec: `docs/spec.md`. Decisions: `docs/decisions.md` (settled: D1–D8, D13). A new default is recorded there as
   `D<n> *default*`.
 - Plans: `docs/plans/<date>-<milestone>-<topic>.md`.
 - Research: `docs/research/`. `2026-10-19-prior-art.md` is the current summary; the 2026-09-17 files are older.

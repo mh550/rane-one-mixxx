@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The only sanctioned way to send MIDI from this project. Refuses the Rane One unless Michael has armed it
-# (he runs `touch ~/.rane-armed` while he is at the controller and removes it when he leaves).
+# (`touch ~/.rane-armed`; armed standing since 2026-10-20, D13; he removes it to disarm).
 #   tools/midi-send raw  <rawmidi device, e.g. hw:3,0,0> <hex bytes…>    (amidi -S)
 #   tools/midi-send play <seq client:port, e.g. 14:0>    <file.mid>       (aplaymidi)
 # Exit: 0 sent · 2 usage · 3 refused (Rane One or a route to it, not armed) · 4 refused (unknown destination)
@@ -23,7 +23,7 @@ case $mode in
 esac
 [[ -n $name ]] || { echo "refused: $dest is not a known MIDI destination" >&2; exit 4; }
 if [[ ${name,,} == *rane* && ! -f $ARM ]]; then
-  echo "refused: $dest is '$name' and $ARM is absent (Michael must be at the controller)" >&2; exit 3
+  echo "refused: $dest is '$name' and $ARM is absent (disarmed: only Michael re-arms it, D13)" >&2; exit 3
 fi
 # A seq port forwards to every port subscribed to it (Midi Through does so in the kernel, port by port), so
 # follow its `Connecting To` subscriptions, transitively, and refuse if any reaches a Rane client. A user client

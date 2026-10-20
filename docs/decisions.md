@@ -72,3 +72,12 @@ Newest last. `*default*` = taken as the simplest reversible default, waiting for
   too. Dropouts are counted separately, not as flutter. Why: a corner at 0.5 Hz itself halves a 0.5 Hz wow when
   run zero-phase (prototype: 0.252 % for a 0.5 % tone), which would let slow motor wobble pass unseen and fails
   M3-03's 0.5 Hz test. Plan: `docs/plans/2026-10-19-M3-measurement.md` § wow-flutter algorithm. (2026-10-19)
+- **D13 · Sending to the Rane One is allowed, armed standing (Michael, 2026-10-20).** Supersedes D4's "no
+  outbound MIDI" as a safety rule, and D9's night-time port rule: the One has nothing plugged into it and is not
+  in use, so a session may send to it through `tools/midi-send` and may bind the dev profile's mapping to the
+  real `Rane ONE` port as well as `Midi Through Port-0` when that helps a test. `~/.rane-armed` stays the switch:
+  Michael created it and leaves it in place; when it is gone, nothing is sent. Still out of scope (D4 scope part):
+  shipping motor/LED/display output in the mapping. Replays still go through `Midi Through` so they stay
+  repeatable. Guard: send only messages traceable to a capture, Mixxx's docs or the MK2 djay map, never SysEx,
+  and log every send in progress. Audio rules (D7, D9 null sink) are unchanged: the measurements read the null
+  sink. (2026-10-20)
