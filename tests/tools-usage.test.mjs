@@ -24,6 +24,12 @@ const BAD_ARGS = {
     ["play", "fourteen", "x.mid"], ["play", "14:0", "a.mid", "b.mid"]],
   "mixxx-dev": [[], ["restart"], ["start", "now"], ["stop", "x"], ["log", "0"], ["log", "ten"], ["log", "5", "6"]],
   "null-sink": [[], ["sideways"], ["up", "now"], ["--help"]],
+  "replay": [[], ["x.jsonl"], ["--dry-run"], ["--dry-run", "a.jsonl", "b.jsonl"], ["--out", "x.mid", "x.jsonl"],
+    ["--to-port"], ["--to-port", "", "x.jsonl"], ["--to-port", "Midi Through", "--to-port", "x", "x.jsonl"],
+    ["--dry-run", "--from", "ten", "x.jsonl"], ["--dry-run", "--from", "5", "--to", "5", "x.jsonl"],
+    ["--dry-run", "--speed", "0", "x.jsonl"], ["--dry-run", "--speed", "-1", "x.jsonl"], ["--dry-run", "--to", "1e3", "x.jsonl"],
+    ["--dry-run", "--bogus", "x.jsonl"], ["--help", "x.jsonl"], ["--dry-run", "--out", "--from", "1", "x.jsonl"],
+    ["--dry-run", "--force", "x.jsonl"]],
 };
 
 function setup() {

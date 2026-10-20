@@ -14,6 +14,16 @@ Every session reads it at startup.
 
 ---
 
+### 2026-10-20 09:40 · M2-04 · passes
+
+- **Changed:** new `tools/replay` (JSONL → SMF at 1 tick = 1 ms → `tools/midi-send play <client>:0`; never starts a player itself). It drops non-channel messages and counts them, has `--from/--to/--speed`, `--dry-run [--out [--force]] [--to-port]`, and exits 4 when two clients have the same name. The gate's route walk moved byte-identical into `tools/lib/rane-route.awk`; replay runs it armed or not. New `tests/replay.test.mjs` (22), 2 midi-send tests and 17 usage cases. Tests 274 → 315; `check.sh` green.
+- **Verified:** the tests check SMF bytes and ticks within 0.5 ms of the scaled `t_us`, `--speed 2`, `--from 20 --to 37` and the quick capture's 3396/1697. The stub call log shows exactly one `aplaymidi -p 14:0 -- <tmp>` (from midi-send), the source grep finds no `aplaymidi`, and Rane names and routes exit 3. Mutation checks: 9 of 10 sabotages caught. **Live twice** (dev Mixxx, null sink): `--from 19 --to 21` gave 3396 log lines, **1697 CC 6** (the plan's predicted count; the step's "about 2000"), 0 `[Controller]` warnings and 0 mapping errors. Mixxx was stopped by its id, the default sink was unchanged and the temp SMF was removed.
+- **Sent:** twice, `tools/midi-send play 14:0 /tmp/replay-{tka3Fk,h1YK8v}/replay.mid` (3396 channel messages each, Midi Through → Mixxx only; the route walk passed). Nothing went to the Rane One.
+- **Review:** an Opus reviewer found 0 Critical, 1 Important and 7 Minor issues. The Important one: `--dry-run --out` could overwrite the input capture. It is now refused unless `--force`. Also fixed test-first: early signal handlers with temp cleanup, exit 128+n, midi-send codes other than 3/4 → 1, and midi-send's `here` via `readlink -f` with `CDPATH` cleared. Left as documented: port 0 only, and the route is checked once, before sending.
+- **Next session:** `tools/replay` is ready for M3 replays. Run the dry run first, and use a fresh `--out` (it now refuses to overwrite).
+- **Questions for Michael:** none new. D9–D12 and D14–D16 are still open.
+- **Proposed change:** M2-04 step 3: "about 2000" → "1697" (or use `--from 20 --to 22` for 1996), as M2-01 proposed.
+
 ### 2026-10-20 09:20 · M2-03 · passes
 
 - **Changed:** new `tools/capture`, the read-only rawmidi capture to M2 JSONL. A `--reader` child does the only open, `fs.openSync(path, "r")`, and sends hrtime-stamped frames; the parent writes JSONL through `jsonl.mjs`. New `tests/capture.test.mjs` (15 tests) and 13 capture cases in `tools-usage`. The plan's Capture backend section now matches the build: 4 frame kinds, `CAPTURE_SND_DIR` for tests, exit-4 text, `--force` and stop semantics. Tests 246 → 274; `check.sh` green.

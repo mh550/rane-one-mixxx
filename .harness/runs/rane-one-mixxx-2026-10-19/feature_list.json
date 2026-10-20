@@ -127,7 +127,7 @@
         "With Mixxx running (tools/mixxx-dev start): `tools/replay --to-port 'Midi Through' --from 19 --to 21 captures/2026-10-19-quick/platter.jsonl` produces about 2000 CC-6 lines in dev-profile/mixxx.log (counted with grep) and no script warning; then tools/mixxx-dev stop. Skipped with a note if WAYLAND_DISPLAY is unset.",
         "npm test is green."
       ],
-      "passes": false
+      "passes": true
     },
     {
       "id": "M2-05", "milestone": "M2", "kind": "build", "model": "opus",

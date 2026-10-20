@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync, chmodSync } from "node:fs";
+import { mkdtempSync, writeFileSync, readFileSync, chmodSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -230,4 +230,26 @@ test("RANE_ARM_FILE pointing at an existing file does not arm the gate", () => {
     assert.equal(r.status, 3, args.join(" "));
     assert.doesNotMatch(r.stdout, /SENT/);
   }
+});
+
+// Review findings (M2-04): the route walk lives in tools/lib/rane-route.awk.
+test("play: a copy of the gate without its route walk refuses when not armed (fails closed)", () => {
+  const dir = stubs({ list: RANE_LIST("128:0") });
+  const copy = join(dir, "midi-send");
+  writeFileSync(copy, readFileSync(SCRIPT));
+  chmodSync(copy, 0o755);
+  const r = spawnSync(copy, ["play", "14:0", "x.mid"], { encoding: "utf8", env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, HOME: dir } });
+  assert.equal(r.status, 3);
+  assert.match(r.stderr, /cannot parse aconnect -l/);
+  assert.doesNotMatch(r.stdout, /SENT/);
+});
+
+test("play: run through a symlink, with CDPATH set, the gate still finds its route walk", () => {
+  const dir = stubs({ list: RANE_LIST("24:0") });
+  const link = join(dir, "bin-midi-send");
+  symlinkSync(SCRIPT, link);
+  const r = spawnSync(link, ["play", "14:0", "x.mid"], {
+    encoding: "utf8", env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, HOME: dir, CDPATH: `${dir}:/` } });
+  assert.equal(r.status, 3);
+  assert.match(r.stderr, /subscribed onward to 'Rane ONE'/);
 });

@@ -200,7 +200,7 @@ tools/capture (--port <name> | --device <path>) --out <file.jsonl> [--seconds <n
 ## Replay
 
 ```
-tools/replay (--to-port <name> | --dry-run --out <file.mid>) [--from <s>] [--to <s>] [--speed <k>] <file.jsonl>
+tools/replay (--to-port <name> | --dry-run [--out <file.mid> [--force]] [--to-port <name>]) [--from <s>] [--to <s>] [--speed <k>] <file.jsonl>
 ```
 
 JSONL → SMF (format 0, division 1000, tempo 1000000 µs, so 1 tick = 1 ms, the same as arecordmidi's files above) →
@@ -232,6 +232,13 @@ into its progress entry (CLAUDE.md: log what you sent).
 - **The SMF** goes to a `mkdtemp` directory and is deleted after `midi-send` returns. `--dry-run --out` writes it
   and sends nothing. `--dry-run` prints the event count, duration and the `midi-send` command it would run.
   `--from`/`--to` that keep nothing exit 1. Exit codes from `midi-send` (3, 4) pass through.
+- **As built (M2-04):** `--dry-run --to-port` runs the name lookup and route walk and sends nothing. Two clients
+  with the same name exit 4 (no guessing). `--out` is refused if it exists, unless `--force`, so a slip can't
+  overwrite the capture. The route is checked once, before sending, as in midi-send. A stop (SIGINT/SIGTERM/SIGHUP)
+  before midi-send runs removes the temp directory; during the replay it is passed to midi-send's player. Either
+  way replay exits 128+n. midi-send's failures other than 3 and 4 become 1, so exit 2 always means replay's own
+  usage. The walk is `tools/lib/rane-route.awk` (byte-identical to the old inline program), found through
+  `readlink -f` with `CDPATH` cleared.
 - **Precision:** aplaymidi schedules on the ALSA sequencer queue with 1 ms ticks here, and Mixxx polls MIDI every
   5 ms on Linux (spec §2). Replay timing is therefore good to ~1 ms. It is fit for driving the mapping, not for
   re-measuring the host timing of the original capture.
@@ -505,3 +512,24 @@ Read-only, 2026-10-20, Michael's desktop. Nothing was sent to any MIDI port.
   then `stopped: 0 messages (none), dropped 0, 2.0 s`, exit 0, in 2.09 s (nobody touched the One). With my own
   `aseqdump -p 'Rane ONE'` subscribed, the same command printed the busy message and exited 5 in 2.14 s, leaving
   no output file. aseqdump was killed by its pid; `ps` showed no reader or aseqdump left.
+- **M2-04 live step** (2026-10-20 09:13, dev Mixxx only, `WAYLAND_DISPLAY=wayland-1`): `tools/null-sink up`
+  (module 536870916, default sink still the Rane ONE), `tools/install-mapping`, `tools/mixxx-dev start` →
+  `running: 2070766842`. `aconnect -l`: Midi Through 14:0 `Connecting To: 128:1`, `Connected From: 128:0`
+  (Mixxx's `Client-128`); nothing connected to the Rane ONE (24). Dry run: `3396 events, 1.999 s`, and with
+  `--to-port` the walk passed (`would run: tools/midi-send play 14:0`). Sent: `tools/replay --to-port 'Midi Through'
+  --from 19 --to 21 captures/2026-10-19-quick/platter.jsonl` → `running tools/midi-send play 14:0
+  /tmp/replay-tka3Fk/replay.mid`, exit 0, 4.4 s wall. The new `mixxx.log` lines: 3396, all `incoming` from
+  `Midi Through Port-0`. Of these, **1697** were `status 0xB0 (ch 1, opcode 0xB), ctrl 0x06`, 1697 were pitch bend,
+  and the note-on/off pair at t:14143/14238 ms. 0 `Warning`/`Critical`/`Fatal` on `[Controller]`, 0 "Mapping
+  Error". The incoming lines span 09:13:36.793 to 09:13:38.553 (1.76 s, where the SMF has 1.763 s from the first event
+  to the last). Then `tools/mixxx-dev stop` → `stopped 2070766842` and `tools/null-sink down`. `flatpak ps`
+  showed no Mixxx, the default sink was unchanged, and `/tmp/replay-tka3Fk` was gone.
+- **M2-04 review:** an Opus reviewer found 0 Critical, 1 Important and 7 Minor issues. The Important one was
+  `--dry-run --out` overwriting any file, the input capture included; it was fixed test-first (refused unless
+  `--force`). Also fixed: signal handlers before any work, exit 128+n, midi-send's non-refusal codes mapped to 1,
+  and `readlink -f`/`CDPATH` in midi-send's `here`. New tests cover awk failing, a two-hop kernel route, SIGTERM
+  during and before play, a gate copy without its awk (exit 3) and a symlinked gate. Not changed: port 0 only
+  (documented in `--help`), and the one-time route check (documented, as in midi-send).
+- **M2-04 live re-run after the review fixes** (Mixxx 1362686723): the same replay (`/tmp/replay-h1YK8v/replay.mid`)
+  → exit 0. The log gained 3396 lines, **1697 CC 6**, 0 `[Controller]` warnings and 0 "Mapping Error". Then stop and
+  `null-sink down`; the default sink was unchanged and the temp directory was gone.

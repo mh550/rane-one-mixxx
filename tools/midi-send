@@ -6,6 +6,7 @@
 # Exit: 0 sent · 2 usage · 3 refused (Rane One or a route to it, not armed) · 4 refused (unknown destination)
 # Subscriptions are checked once, before sending; a subscription added while aplaymidi plays is not seen.
 set -euo pipefail
+here=$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd) # lib/ next to the real file
 ARM=$HOME/.rane-armed # only this file arms the gate (CLAUDE.md); tests point HOME at a temp dir
 usage() { sed -n "4,5s/^#   /usage: /p" "$0" >&2; exit 2; }
 (( $# >= 3 )) || usage
@@ -25,11 +26,8 @@ esac
 if [[ ${name,,} == *rane* && ! -f $ARM ]]; then
   echo "refused: $dest is '$name' and $ARM is absent (disarmed: only Michael re-arms it, D13)" >&2; exit 3
 fi
-# A seq port forwards to every port subscribed to it (Midi Through does so in the kernel, port by port), so
-# follow its `Connecting To` subscriptions, transitively, and refuse if any reaches a Rane client. A user client
-# may pass what one of its ports receives out of another (a bridge, Mixxx itself), so reaching any port of a user
-# client follows all of its ports. For `raw`, the walk starts at every port of the card's kernel seq client: a
-# virtual device (snd-virmidi) forwards what is written to it to their subscribers. Fails closed.
+# Follow the destination's subscriptions, transitively, and refuse if any reaches a Rane client (the walk and why:
+# lib/rane-route.awk). For `raw`, the walk starts at every port of the card's kernel seq client. Fails closed.
 if [[ ! -f $ARM ]]; then
   card=
   if [[ $mode == raw ]]; then
@@ -38,28 +36,8 @@ if [[ ! -f $ARM ]]; then
   else dest_start=$dest
   fi
   conns=$(aconnect -l) || { echo "refused: aconnect -l failed, cannot rule out a route to the Rane One" >&2; exit 3; }
-  rane=$(awk -v start="$dest_start" -v card="$card" '
-    /^client [0-9]+: / { c = $2; sub(":", "", c); n = $0; sub(/^client [0-9]+: \047/, "", n)
-      sub(/\047 \[[^]]*\]$/, "", n); name[c] = n; user[c] = ($0 ~ /\[type=user/)
-      if (card != "" && $0 ~ ("\\[type=kernel,card=" card "\\]$")) of_card[c] = 1; port = ""; next }
-    /^ +[0-9]+ \047/ { port = c ":" $1; ports[c] = ports[c] " " port; next }
-    /^\tConnecting To: / && port != "" {
-      l = $0; sub(/^\t[^:]*: /, "", l); k = split(l, a, /, */)
-      for (i = 1; i <= k; i++) { sub(/\[.*/, "", a[i]); to[port] = to[port] " " a[i] } }
-    END {
-      head = 1; tail = 0
-      if (start != "") { queue[++tail] = start; seen[start] = 1 }
-      for (c in of_card) {
-        k = split(ports[c], a, " "); for (i = 1; i <= k; i++) { queue[++tail] = a[i]; seen[a[i]] = 1 } }
-      while (head <= tail) {
-        p = queue[head++]; split(p, cp, ":")
-        next_ports = to[p]; if (user[cp[1]]) next_ports = next_ports ports[cp[1]]
-        k = split(next_ports, a, " ")
-        for (i = 1; i <= k; i++) if (!(a[i] in seen)) { seen[a[i]] = 1; queue[++tail] = a[i] }
-      }
-      for (p in seen) { split(p, cp, ":"); if (tolower(name[cp[1]]) ~ /rane/) { print name[cp[1]]; exit } }
-    }' <<< "$conns") || { echo "refused: cannot parse aconnect -l, cannot rule out a route to the Rane One" >&2
-    exit 3; }
+  rane=$(awk -v start="$dest_start" -v card="$card" -f "$here/lib/rane-route.awk" <<< "$conns") || {
+    echo "refused: cannot parse aconnect -l, cannot rule out a route to the Rane One" >&2; exit 3; }
   [[ -z $rane ]] || {
     echo "refused: $dest is subscribed onward to '$rane' and $ARM is absent (aconnect -l)" >&2; exit 3; }
 fi
