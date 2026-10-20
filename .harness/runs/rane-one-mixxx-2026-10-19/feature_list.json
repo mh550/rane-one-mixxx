@@ -116,7 +116,7 @@
         "`tools/capture --help` documents port, device, out, seconds and the Ctrl-C stop.",
         "npm test is green."
       ],
-      "passes": false
+      "passes": true
     },
     {
       "id": "M2-04", "milestone": "M2", "kind": "build", "model": "opus",

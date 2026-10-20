@@ -14,6 +14,15 @@ Every session reads it at startup.
 
 ---
 
+### 2026-10-20 09:20 · M2-03 · passes
+
+- **Changed:** new `tools/capture`, the read-only rawmidi capture to M2 JSONL. A `--reader` child does the only open, `fs.openSync(path, "r")`, and sends hrtime-stamped frames; the parent writes JSONL through `jsonl.mjs`. New `tests/capture.test.mjs` (15 tests) and 13 capture cases in `tools-usage`. The plan's Capture backend section now matches the build: 4 frame kinds, `CAPTURE_SND_DIR` for tests, exit-4 text, `--force` and stop semantics. Tests 246 → 274; `check.sh` green.
+- **Verified:** the FIFO tests cover 3 chunks (a split pitch bend, a SysEx, running status) with strict `readJsonl`, `--seconds 1`, SIGINT/SIGTERM/SIGHUP, and Ctrl-C to the process group. They also cover the stubbed `amidi -l` (exact name, input-only, subdevice ≠ 0 refused), `--wait`, exit 4, and ENOSPC on /dev/full ending the reader. Stable: 5 runs in a row, then 3 in parallel. The step-3 grep shows one open line (54). **Live, read-only:** `--port 'Rane ONE MIDI 1'` gave hw:2,0,0 → `/dev/snd/midiC2D0`, 0 messages in 2.0 s, exit 0. With my own aseqdump holding the port: exit 5 in 2.14 s, no file. aseqdump was killed by pid.
+- **Review:** an Opus reviewer found 1 Important issue: a parent dying outside `finish` (an output write error, SIGHUP) left the reader blocked, holding the device. I reproduced it as a hanging test and fixed it test-first (try/catch, an exit handler, SIGHUP). I also fixed 5 Minors (busy/opened race, subdevice, a lost partial frame reported, `--force` not deleting, wider test timing). Two stay documented, not fixed: a stop before the open exits 1, and the microsecond loss window at a stop.
+- **Sent:** nothing to any MIDI port. No Mixxx was started.
+- **Next session (M2-04+):** a capture of the One needs Mixxx closed (the port is exclusive; exit 5 otherwise). The busy path is not in the suite (a FIFO can't be busy), only live-checked.
+- **Questions for Michael:** none new. D9–D12 and D14–D16 are still open.
+
 ### 2026-10-20 09:45 · M2-02 · passes
 
 - **Changed:** new `tools/lib/smf.mjs` (SMF read/write, tempo map → µs), `tools/lib/jsonl.mjs` (the only implementation of the M2 line format), `tools/capture-convert`, and the parser's new `flush()` in `midi-parse.mjs`. Committed `captures/2026-10-19-quick/platter.jsonl` (58650 lines, 4.8 MB) and a README line. New tests: `smf` 14, `jsonl` 7, `capture-convert` 14, plus usage cases. Tests 202 → 246; `check.sh` green.

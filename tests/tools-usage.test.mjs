@@ -13,6 +13,10 @@ const TOOLS = join(dirname(fileURLToPath(import.meta.url)), "..", "tools");
 const STUBBED = ["flatpak", "pactl", "aplaymidi", "amidi", "aconnect", "pw-cli", "pw-dump", "aseqdump", "arecordmidi"];
 
 const BAD_ARGS = {
+  "capture": [[], ["--out", "x.jsonl"], ["--port", "Rane ONE MIDI 1"], ["--port", "a", "--device", "b", "--out", "x.jsonl"],
+    ["--device", "d", "--out", "x.jsonl", "--seconds", "0"], ["--device", "d", "--out", "x.jsonl", "--seconds", "ten"],
+    ["--device", "d", "--out", "x.jsonl", "--wait", "-1"], ["--device", "d", "--out"], ["--device", "d", "--out", "x.jsonl", "extra"],
+    ["--help", "--port", "a"], ["--reader"], ["--port", "", "--out", "x.jsonl"], ["--device", "d", "--out", "x.jsonl", "--bogus"]],
   "capture-convert": [[], ["a.mid", "b.mid"], ["a.mid", "--out"], ["a.mid", "--bogus"], ["a.txt"], ["--help", "a.mid"],
     ["a.mid", "--out", "--force"], ["a.mid", "--out", "x.jsonl", "--out", "y.jsonl"]],
   "install-mapping": [["now"], ["--force"]],

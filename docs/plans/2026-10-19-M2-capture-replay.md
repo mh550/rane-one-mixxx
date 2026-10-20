@@ -128,8 +128,11 @@ tools/capture (--port <name> | --device <path>) --out <file.jsonl> [--seconds <n
 
 - **By name:** `--port 'Rane ONE MIDI 1'` runs `amidi -l` and takes the row whose name column (everything after
   `Dir Device`) equals the argument exactly. Its `hw:C,D,S` becomes `/dev/snd/midiC<C>D<D>`. Card numbers change
-  on replug (CLAUDE.md), so the tool resolves the name every time and never stores a number. An absent name exits
-  **4** with `capture: no MIDI port named '<name>' (amidi -l lists: …)`. With `--wait <s>`, `amidi -l` is polled
+  on replug (CLAUDE.md), so the tool resolves the name every time and never stores a number. An absent name, or one
+  listed only as an output, exits **4** with `capture: no MIDI input port named '<name>' (amidi -l lists: …)`
+  (built: the row's `Dir` must contain `I`; two input rows with the name exit 1, "use --device"; a row on a
+  subdevice other than 0 exits 1, because `/dev/snd/midiC<C>D<D>` opens the first free subdevice and can't choose).
+  `CAPTURE_SND_DIR` replaces `/dev/snd` for the tests, which point it at a temp dir holding a FIFO. With `--wait <s>`, `amidi -l` is polled
   every 100 ms for up to `s` seconds before giving up. The power-on step needs this, because the One's port
   doesn't exist while it is off. Once the name appears, the open is retried for up to 2 s on `ENOENT`/`EACCES`,
   since udev may not have set the node's ACL yet.
@@ -139,9 +142,11 @@ tools/capture (--port <name> | --device <path>) --out <file.jsonl> [--seconds <n
   and it does so exactly as `fs.openSync(path, "r")`: `O_RDONLY`, so the kernel can't take a write through this
   fd. It loops on `fs.readSync(fd, buf)` (blocking). Right after each read returns it takes
   `process.hrtime.bigint()` and writes a frame to fd 1 with `fs.writeSync(1, frame)`. `process.stdout.write`
-  must not be used: the child's event loop never runs, so it would never flush. A frame is 1 byte of kind
-  (`0` opened, `1` data), 8 bytes of ns, 4 bytes of length, then the bytes. The opened frame (kind 0, length 0) is
-  sent right after the open returns, and its stamp is `t_us` 0. A `readSync` that returns 0 bytes is EOF: a FIFO
+  must not be used: the child's event loop never runs, so it would never flush. A frame is 1 byte of kind,
+  8 bytes of ns, 4 bytes of length, then the payload. Built with four kinds: `0` attempt (sent before each open
+  try, so the parent's busy timer runs from the latest try, not across the ENOENT retries), `1` opened (length 0,
+  right after the open returns; its stamp is `t_us` 0), `2` data (the bytes of one read) and `3` error (JSON
+  `{phase, code, message}`, then the child exits 1). A `readSync` that returns 0 bytes is EOF: a FIFO
   whose writer closed, never a live rawmidi device. The child then exits 0, and the parent finishes as if it had
   been stopped (exit 0). The parent runs the
   event loop: it parses frames, feeds `midi-parse.mjs`, and `writeSync`s one JSONL line per message, so a kill
@@ -166,7 +171,15 @@ tools/capture (--port <name> | --device <path>) --out <file.jsonl> [--seconds <n
   both a clean stop with exit 0; `--seconds n` after the open; or the device going away (`ENODEV`/`EIO`: lines
   written so far are kept, `capture: device gone after <t> s`, exit 1). A partial message at the end counts in `dropped`. `--out` must not exist unless
   `--force`. The file is created (through `createJsonlWriter`) before the device is opened, so a bad path fails
-  first.
+  first. If the device never opens (busy, open error, a stop first), the still-empty file is removed again, so a
+  redo needs no `--force`; a file that existed before (`--force`) is left in place, emptied, never deleted. A stop
+  before the open exits 1 (`stopped before the device opened`), not 0: no capture exists. A failing output write
+  (ENOSPC) stops the reader and exits 1 naming the lines written. SIGHUP is a stop like SIGTERM, and an `exit`
+  handler kills the reader on any other parent exit, so it never stays behind holding the device; only a SIGKILL
+  of the parent can orphan it (it then dies on its next read, EPIPE). Known limit: a stop signal landing in the
+  microseconds between the reader's `readSync` returning and its frame write loses that one read; a frame cut
+  short is reported (`lost a partial frame`). The busy exit (5) can't be reached with a FIFO, so it is not in the
+  suite; it was checked live (Evidence, M2-03).
 - **Timestamps:** one stamp per `read()`. snd-usb-audio delivers what arrived in each USB transfer, so the
   messages of one transfer share a `t_us`. A message split across two reads takes the stamp of the read that
   completes it. The platter's own timing is expected to come from the controller's
@@ -487,3 +500,8 @@ Read-only, 2026-10-20, Michael's desktop. Nothing was sent to any MIDI port.
   the power-on flow and the INBOX path.
 - MK2 CSV: `channel` values 0..15, `msgType` 1 (525 rows), 3 (64) and 0 (6). `Shift,,15,50,1`;
   `Mixer,mixer.crossfade,15,8,3`.
+- **M2-03 live check** (2026-10-20, read-only, nothing sent): with no Mixxx and no subscriber, `tools/capture
+  --port 'Rane ONE MIDI 1' --out <scratch> --seconds 2` printed `'Rane ONE MIDI 1' is hw:2,0,0, /dev/snd/midiC2D0`,
+  then `stopped: 0 messages (none), dropped 0, 2.0 s`, exit 0, in 2.09 s (nobody touched the One). With my own
+  `aseqdump -p 'Rane ONE'` subscribed, the same command printed the busy message and exited 5 in 2.14 s, leaving
+  no output file. aseqdump was killed by its pid; `ps` showed no reader or aseqdump left.
