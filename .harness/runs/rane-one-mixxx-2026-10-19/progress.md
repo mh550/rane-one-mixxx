@@ -14,6 +14,17 @@ Every session reads it at startup.
 
 ---
 
+### 2026-10-20 08:19 · M1-05 · passes
+
+- **Changed:** no code. I re-verified every step live and added the 08:17 evidence to `docs/plans/2026-10-19-M1-dev-loop.md` (M1-05 binding). Tests 202 → 202; `check.sh` green.
+- **Steps 1–3:** `node --check` OK on both scripts. The XML has controller id `Rane ONE`, the scripts in order (prefix `RaneOne`) and no `<output>`. `tests/mapping-xml.test.mjs` 11/11, including the purity grep.
+- **Step 4 (live, `WAYLAND_DISPLAY=wayland-1`):** `null-sink up && install-mapping && mixxx-dev start` → `running: 3019912654` in 6 s, stream on sink 2120 `mixxx-dev`. `mixxx.cfg` binds `Midi_Through_Port-0` to the dev-profile mapping. The log has `RaneOne: init Midi Through Port-0` and 0 Warning/Critical/Fatal/Mapping Error lines on `[Controller]`.
+- **Step 5 (as amended):** `tools/midi-send play 14:0 tests/fixtures/three-notes.mid` → exit 0 and exactly 3 `status 0x90` lines (+3 `0x80`). Re-running `tools/install-mapping` → 2 `RaneOne: shutdown` → `RaneOne: init` pairs, with only the predicted `Failed to watch script file` warnings. Then stop, `flatpak ps` with no Mixxx, sink down, Default Sink unchanged (Rane ONE), no `mixxx` process left.
+- **Sent to the Rane:** nothing. The only MIDI sent was the fixture, to Midi Through 14:0, whose only onward subscription was Mixxx (128:1).
+- **Next session:** all of M1 passes now.
+- **Questions for Michael:** D9–D12 defaults are still open (see earlier entries).
+- **Proposed changes:** M1-05 step 4: "no `ControllerScriptEngine` warning" → "no Warning/Critical on the `[Controller]` thread". That category doesn't exist; the 17:36 entry has the details.
+
 ### 2026-10-20 08:17 · M1-04 · passes
 
 - **Changed:** no code. The launcher already used option (a) for readiness (D10), so step 3 as amended only needed a live re-check. Added launch 5's evidence to `docs/plans/2026-10-19-M1-dev-loop.md`. Tests 202 → 202; `check.sh` green.
