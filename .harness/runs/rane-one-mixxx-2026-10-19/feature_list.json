@@ -3,10 +3,7 @@
   "branch": "harness/rane-one-mixxx-2026-10-19",
   "features": [
     {
-      "id": "M1-01",
-      "milestone": "M1",
-      "kind": "plan",
-      "model": "opus",
+      "id": "M1-01", "milestone": "M1", "kind": "plan", "model": "opus",
       "description": "The M1 plan fixes how a session starts, routes, binds and stops a dev Mixxx so M1-02..M1-05 can be built without re-deciding anything.",
       "steps": [
         "docs/plans/2026-10-19-M1-dev-loop.md exists with sections: Null sink, Dev profile seed, Launcher, Mapping skeleton, MIDI parser, Evidence.",
@@ -22,10 +19,7 @@
       "passes": true
     },
     {
-      "id": "M1-02",
-      "milestone": "M1",
-      "kind": "build",
-      "model": "opus",
+      "id": "M1-02", "milestone": "M1", "kind": "build", "model": "opus",
       "description": "A pure MIDI byte-stream parser turns raw bytes into messages so capture and replay can share one decoder.",
       "steps": [
         "tests/midi-parse.test.mjs exists and was written before the module; `git log -p` shows the test commit precedes or equals the implementation commit.",
@@ -37,10 +31,7 @@
       "passes": true
     },
     {
-      "id": "M1-03",
-      "milestone": "M1",
-      "kind": "build",
-      "model": "opus",
+      "id": "M1-03", "milestone": "M1", "kind": "build", "model": "opus",
       "description": "tools/null-sink creates and removes the mixxx-dev PipeWire null sink, and tools/install-mapping copies mapping/ into the dev profile.",
       "steps": [
         "tests/null-sink.test.mjs passes with a stubbed `pactl` on PATH: `up` loads module-null-sink with sink_name=mixxx-dev and rate=48000, `up` twice loads it once, `down` unloads only the module id it loaded (read from dev-profile/null-sink.module), `status` prints the sink name, and no invocation ever runs `pactl set-default-sink` (the stub exits 99 on it).",
@@ -51,10 +42,7 @@
       "passes": true
     },
     {
-      "id": "M1-04",
-      "milestone": "M1",
-      "kind": "build",
-      "model": "opus",
+      "id": "M1-04", "milestone": "M1", "kind": "build", "model": "opus",
       "description": "tools/mixxx-dev starts a Flatpak Mixxx on the dev profile routed to the null sink, tracks its instance, shows its log and stops it.",
       "steps": [
         "tests/mixxx-dev.test.mjs passes with stubbed `flatpak`, `pactl` and `tools/null-sink`: `start` seeds a missing dev profile (mixxx.cfg, soundconfig.xml, controllers/), passes `--settings-path <profile> --controller-debug --controller-abort-on-warning --developer` and `--env=PULSE_SINK=mixxx-dev`, records the new `flatpak ps` instance id in `<profile>/mixxx-dev.instance`; `stop` runs `flatpak kill <that id>` and never `flatpak kill org.mixxx.Mixxx`; `stop` with no instance file exits 0 and kills nothing; `start` refuses (exit 3) when the profile path is inside `.mixxx`.",
@@ -66,10 +54,7 @@
       "passes": true
     },
     {
-      "id": "M1-05",
-      "milestone": "M1",
-      "kind": "build",
-      "model": "opus",
+      "id": "M1-05", "milestone": "M1", "kind": "build", "model": "opus",
       "description": "A minimal Rane One mapping loads in the dev Mixxx with no warnings, bound to Midi Through, and a replayed .mid shows up in the controller debug log.",
       "steps": [
         "mapping/Rane-One.midi.xml declares `<controller id=\"Rane ONE\">`, lists scripts in order rane-one-platter.js then Rane-One-scripts.js with functionprefix RaneOne, has no <output> block, and `node --check` passes on both scripts.",
@@ -82,10 +67,7 @@
       "passes": true
     },
     {
-      "id": "M1-06",
-      "milestone": "M1",
-      "kind": "review",
-      "model": "opus",
+      "id": "M1-06", "milestone": "M1", "kind": "review", "model": "opus",
       "description": "The M1 diff is reviewed, Critical/Important findings fixed test-first, simplifications applied and docs updated so M1 can merge on its own.",
       "steps": [
         "`git diff main...HEAD -- tools tests mapping docs package.json > .harness/runs/rane-one-mixxx-2026-10-19/reviews/M1.diff` exists and the review reads it from that file.",
@@ -96,11 +78,9 @@
       ],
       "passes": true
     },
+
     {
-      "id": "M2-01",
-      "milestone": "M2",
-      "kind": "plan",
-      "model": "opus",
+      "id": "M2-01", "milestone": "M2", "kind": "plan", "model": "opus",
       "description": "The M2 plan fixes the capture JSONL format, the capture backend, the replay path through the gate, the census CSV columns and the guided session script.",
       "steps": [
         "docs/plans/2026-10-19-M2-capture-replay.md exists with sections: JSONL format, SMF library, Capture backend, Replay, Census, Capture session, HARDWARE-TESTS outline.",
@@ -111,16 +91,11 @@
         "The plan lists the capture-session steps verbatim from docs/spec.md §6 with the prompt text, file name and expected duration of each.",
         "npm test is green."
       ],
-      "after": [
-        "M1"
-      ],
+      "after": ["M1"],
       "passes": true
     },
     {
-      "id": "M2-02",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "opus",
+      "id": "M2-02", "milestone": "M2", "kind": "build", "model": "opus",
       "description": "An SMF read/write library and tools/capture-convert turn the existing quick capture into the M2 JSONL format so later milestones have real data.",
       "steps": [
         "tests/smf.test.mjs passes: a hand-made format-0 file round-trips through `readSmf`/`writeSmf` in tools/lib/smf.mjs with identical events and tick times; variable-length quantities of 1, 2 and 3 bytes are covered; tempo and division convert to microseconds correctly (division 1000 + tempo 1000000 gives 1000 µs per tick).",
@@ -132,10 +107,7 @@
       "passes": true
     },
     {
-      "id": "M2-03",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "opus",
+      "id": "M2-03", "milestone": "M2", "kind": "build", "model": "opus",
       "description": "tools/capture records a MIDI port by name into JSONL with host microsecond timestamps, read-only.",
       "steps": [
         "tests/capture.test.mjs passes: with `--device <fifo>` and bytes written to the FIFO in three chunks (including a message split across chunks and a SysEx), the output JSONL has one line per message, `t_us` non-decreasing, and `bytes`/`type`/`value` as the M2 format defines; `--seconds 1` ends the capture by itself.",
@@ -147,10 +119,7 @@
       "passes": true
     },
     {
-      "id": "M2-04",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "opus",
+      "id": "M2-04", "milestone": "M2", "kind": "build", "model": "opus",
       "description": "tools/replay plays a JSONL capture into Midi Through through the midi-send gate with its original timing.",
       "steps": [
         "tests/replay.test.mjs passes: `tools/replay --dry-run --out x.mid file.jsonl` writes an SMF whose events, read back with tools/lib/smf.mjs, match the JSONL bytes and are within 1 ms of each `t_us`; `--speed 2` halves the gaps; `--from 20 --to 37` keeps only that second range.",
@@ -161,10 +130,7 @@
       "passes": true
     },
     {
-      "id": "M2-05",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "opus",
+      "id": "M2-05", "milestone": "M2", "kind": "build", "model": "opus",
       "description": "tools/census turns a census capture into reference/rane-one-mk1-midi-map.csv and a diff against the MK2 djay map.",
       "steps": [
         "tests/fixtures/census-small.jsonl exists (hand-made, documented as synthetic in its first line's `note` key or a sibling README): a note on/off pair, a note with no release, a CC swept 0..127, a 14-bit pair (CC 9 and CC 41), a pitch bend, on two channels.",
@@ -176,10 +142,7 @@
       "passes": true
     },
     {
-      "id": "M2-06",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "opus",
+      "id": "M2-06", "milestone": "M2", "kind": "build", "model": "opus",
       "description": "tools/capture-session walks Michael through the §6 protocol step by step, recording each step to its own file with a redo option.",
       "steps": [
         "tests/capture-session.test.mjs passes with scripted stdin and `--device <fifo>` (or a `--capture-cmd` stub): each §6 step produces `captures/<session>/<nn>-<step>.jsonl`, pressing `r` re-records a step and overwrites its file, `s` skips a step and writes `skipped` in README.md, and README.md gets one line per step with the operator's note.",
@@ -191,10 +154,7 @@
       "passes": true
     },
     {
-      "id": "M2-07",
-      "milestone": "M2",
-      "kind": "docs",
-      "model": "sonnet",
+      "id": "M2-07", "milestone": "M2", "kind": "docs", "model": "sonnet",
       "description": "HARDWARE-TESTS.md tells Michael exactly what to run in the morning, how long it takes, what to prepare and how to commit the result.",
       "steps": [
         "HARDWARE-TESTS.md exists at the repo root with sections: Before you start (tape marks, knob positions, motor off, source selectors on USB), Run (the exact `tools/capture-session` command and the `tools/capture` fallback), Time needed (per step, total under 25 min), Commit (git add captures/<session> and the commit message format), Report back (what to write in INBOX.md).",
@@ -202,16 +162,11 @@
         "The file says nothing is sent to the controller during the session and that `~/.rane-armed` is not needed.",
         "npm test is green."
       ],
-      "after": [
-        "M2-06"
-      ],
+      "after": ["M2-06"],
       "passes": true
     },
     {
-      "id": "M2-08",
-      "milestone": "M2",
-      "kind": "review",
-      "model": "opus",
+      "id": "M2-08", "milestone": "M2", "kind": "review", "model": "opus",
       "description": "The M2 diff is reviewed, Critical/Important findings fixed test-first, simplifications applied and docs updated.",
       "steps": [
         "`.harness/runs/rane-one-mixxx-2026-10-19/reviews/M2.diff` exists (git diff from the M1 merge point) and `.harness/runs/rane-one-mixxx-2026-10-19/reviews/M2-findings.md` lists findings with severity; each Critical/Important one has a failing test added first and the fixing commit named.",
@@ -221,11 +176,9 @@
       ],
       "passes": true
     },
+
     {
-      "id": "M3-01",
-      "milestone": "M3",
-      "kind": "plan",
-      "model": "opus",
+      "id": "M3-01", "milestone": "M3", "kind": "plan", "model": "opus",
       "description": "The M3 plan fixes the WAV library API, the wow-and-flutter algorithm, the telemetry log format that M7 will write, and how Mixxx output is recorded.",
       "steps": [
         "docs/plans/2026-10-19-M3-measurement.md exists with sections: WAV library, make-test-audio, wow-flutter algorithm, Telemetry format, drift, record-output.",
@@ -238,10 +191,7 @@
       "passes": true
     },
     {
-      "id": "M3-02",
-      "milestone": "M3",
-      "kind": "build",
-      "model": "opus",
+      "id": "M3-02", "milestone": "M3", "kind": "build", "model": "opus",
       "description": "tools/lib/wav.mjs and tools/make-test-audio write 48 kHz WAV test signals, including FM-modulated tones for wow-flutter tests.",
       "steps": [
         "tests/wav.test.mjs passes: `writeWav`/`readWav` round-trip 16-bit, 24-bit and 32-bit PCM and 32-bit float at 48000 Hz, mono and stereo; the header's byte rate and block align are checked.",
@@ -253,10 +203,7 @@
       "passes": true
     },
     {
-      "id": "M3-03",
-      "milestone": "M3",
-      "kind": "build",
-      "model": "opus",
+      "id": "M3-03", "milestone": "M3", "kind": "build", "model": "opus",
       "description": "tools/wow-flutter reports frequency-deviation statistics of a recorded test tone.",
       "steps": [
         "tests/wow-flutter.test.mjs passes: a clean 1 kHz tone reports peak and RMS deviation below 0.01 %; a 0.1 % FM at 4 Hz tone reports peak between 0.085 % and 0.115 %; a 0.5 % FM at 0.5 Hz tone reports peak between 0.42 % and 0.58 %; a tone at 1010 Hz (constant pitch offset) reports deviation below 0.01 % and mean frequency 1010 ± 0.5 Hz.",
@@ -267,10 +214,7 @@
       "passes": true
     },
     {
-      "id": "M3-04",
-      "milestone": "M3",
-      "kind": "build",
-      "model": "opus",
+      "id": "M3-04", "milestone": "M3", "kind": "build", "model": "opus",
       "description": "tools/drift computes platter-versus-playposition drift over time from a telemetry log.",
       "steps": [
         "tests/drift.test.mjs passes on synthetic logs written by the test: zero drift reports max |drift| below 0.1 ms; a log with 10 ms of drift accumulated linearly over 5 min reports final drift 10 ± 0.5 ms and slope 2 ± 0.1 ms/min; a log with a 50 ms jump reports the jump time within 1 s.",
@@ -281,10 +225,7 @@
       "passes": true
     },
     {
-      "id": "M3-05",
-      "milestone": "M3",
-      "kind": "build",
-      "model": "opus",
+      "id": "M3-05", "milestone": "M3", "kind": "build", "model": "opus",
       "description": "tools/record-output records the null sink's monitor to a WAV so Mixxx output can be measured without touching speakers or the Rane One.",
       "steps": [
         "tests/record-output.test.mjs passes with a stubbed pw-record: `tools/record-output --seconds 3 out.wav` calls pw-record with `--target mixxx-dev.monitor --rate 48000 --format s32 --channels 2`; `--target` overrides the monitor; a target containing `Rane` is refused with exit 3.",
@@ -292,17 +233,11 @@
         "README.md lists the four M3 tools in at most 8 added lines.",
         "npm test is green."
       ],
-      "after": [
-        "M1-03",
-        "M3-03"
-      ],
+      "after": ["M1-03", "M3-03"],
       "passes": false
     },
     {
-      "id": "M3-06",
-      "milestone": "M3",
-      "kind": "review",
-      "model": "opus",
+      "id": "M3-06", "milestone": "M3", "kind": "review", "model": "opus",
       "description": "The M3 diff is reviewed, Critical/Important findings fixed test-first, simplifications applied and docs updated.",
       "steps": [
         "`.harness/runs/rane-one-mixxx-2026-10-19/reviews/M3.diff` and `M3-findings.md` exist; each Critical/Important finding has a failing test added first and the fixing commit named.",
@@ -312,11 +247,9 @@
       ],
       "passes": true
     },
+
     {
-      "id": "M4-01",
-      "milestone": "M4",
-      "kind": "check",
-      "model": "opus",
+      "id": "M4-01", "milestone": "M4", "kind": "check", "model": "opus",
       "description": "tools/analyze-platter turns the real quick capture into cited numbers so the platter core is built against the One, not the Twelve hypothesis.",
       "steps": [
         "`tools/analyze-platter captures/2026-10-19-quick/platter.jsonl --phases 2-8,9-15,20-36,38-41,41-44,45-49` prints per phase: message rate per second, CC-6 delta histogram (mod 128), timestamp delta histogram (mod 16384), net ticks, and inferred ticks per revolution assuming 33⅓ rpm; tests/analyze-platter.test.mjs checks it on a 200-line synthetic fixture.",
@@ -325,16 +258,11 @@
         "docs/decisions.md gains `D12` (capture wins): CC 6 is a 7-bit running tick counter (mod 128) rather than sector+position, the timestamp clock is 2,822,400 Hz and 3600 ticks/rev hold within 0.1 %, note 0 ch 1 is a button press (UNVERIFIED which) not a touch sensor, and no touch message was seen; docs/research/2026-10-19-prior-art.md §2 links to the analysis.",
         "npm test is green."
       ],
-      "after": [
-        "M2-02"
-      ],
+      "after": ["M2-02"],
       "passes": false
     },
     {
-      "id": "M4-02",
-      "milestone": "M4",
-      "kind": "plan",
-      "model": "opus",
+      "id": "M4-02", "milestone": "M4", "kind": "plan", "model": "opus",
       "description": "The M4 plan fixes the pure platter core's API, constants, state machine and switch-over rule.",
       "steps": [
         "docs/plans/2026-10-19-M4-platter-core.md exists with sections: Loading (plain script, global `RaneOnePlatter`, Node loads it with `vm.runInNewContext`), Constants, Decoder, Speed estimator, State machine, Switch-over, synth-platter, Real-capture check.",
@@ -347,10 +275,7 @@
       "passes": false
     },
     {
-      "id": "M4-03",
-      "milestone": "M4",
-      "kind": "build",
-      "model": "opus",
+      "id": "M4-03", "milestone": "M4", "kind": "build", "model": "opus",
       "description": "The pure decoder unwraps the CC-6 tick counter and the 14-bit timestamp and pairs messages into samples.",
       "steps": [
         "tests/helpers/load-platter.mjs loads mapping/rane-one-platter.js with `vm.runInNewContext` into a context with no `engine`, `midi` or `print`, and tests/platter-pure.test.mjs fails if the file contains any of those identifiers or `require`/`import`.",
@@ -362,10 +287,7 @@
       "passes": false
     },
     {
-      "id": "M4-04",
-      "milestone": "M4",
-      "kind": "build",
-      "model": "opus",
+      "id": "M4-04", "milestone": "M4", "kind": "build", "model": "opus",
       "description": "tools/synth-platter generates capture-format JSONL from a motion script so every later test has labelled data.",
       "steps": [
         "`tools/synth-platter --script tests/fixtures/motion/<name>.json --out x.jsonl` writes M2-format JSONL (CC 6 then pitch bend per tick, same t_us, 1 kHz message cap collapsing ticks into one message like the real capture) from segments of the form `{kind: 'constant', ratio: 1.0, seconds: 5, jitterTicks: 1}`, `scratch` (sinusoidal back-and-forth with amplitude in ticks and period), `backspin` (negative ratio decaying to 0), `slow` (ratio 0.02), `drop` (percent of messages removed), `stall-burst` (no messages for N ms then a burst).",
@@ -377,10 +299,7 @@
       "passes": false
     },
     {
-      "id": "M4-05",
-      "milestone": "M4",
-      "kind": "build",
-      "model": "opus",
+      "id": "M4-05", "milestone": "M4", "kind": "build", "model": "opus",
       "description": "The speed estimator reports the platter's speed ratio from device timestamps, with a justified filter and a host-time fallback below the timed limit.",
       "steps": [
         "tests/platter-speed.test.mjs was written first and passes: on synth constant33 the ratio is 1.000 ± 0.002 for every sample after the first 50 ms; on constant45 with RPM_45 configured it is 1.000 ± 0.002; on a step from 1.0 to 0.5 the ratio is within 0.5 ± 0.02 within 100 ms; on the slow script `timed` is false and the ratio comes from hostTimeUs within ±20 %; on the backspin script the ratio goes negative.",
@@ -392,10 +311,7 @@
       "passes": false
     },
     {
-      "id": "M4-06",
-      "milestone": "M4",
-      "kind": "build",
-      "model": "opus",
+      "id": "M4-06", "milestone": "M4", "kind": "build", "model": "opus",
       "description": "The state machine and the hybrid switch-over decision are pure functions with every transition tested.",
       "steps": [
         "tests/platter-state.test.mjs was written first and passes one test per transition listed in the M4 plan: stopped->motor_at_speed, motor_at_speed->held (ratio below tolerance for the hold time), held->scratching, scratching->settling (ratio back within tolerance), settling->motor_at_speed (after the settle time), any->backspin (ratio below -0.5), backspin->stopped, and motor_at_speed stays put under ±1 tick jitter.",
@@ -407,10 +323,7 @@
       "passes": false
     },
     {
-      "id": "M4-07",
-      "milestone": "M4",
-      "kind": "check",
-      "model": "opus",
+      "id": "M4-07", "milestone": "M4", "kind": "check", "model": "opus",
       "description": "The real quick capture run through the core gives the state timeline Michael did at the controller, printed by tools/platter-run.",
       "steps": [
         "`tools/platter-run captures/2026-10-19-quick/platter.jsonl` prints a timeline of state changes with time in seconds and ratio, and `--json` prints one object per change.",
@@ -422,10 +335,7 @@
       "passes": false
     },
     {
-      "id": "M4-08",
-      "milestone": "M4",
-      "kind": "review",
-      "model": "opus",
+      "id": "M4-08", "milestone": "M4", "kind": "review", "model": "opus",
       "description": "The M4 diff is reviewed, Critical/Important findings fixed test-first, simplifications applied and docs updated so the core can merge marked UNVERIFIED where it still is.",
       "steps": [
         "`.harness/runs/rane-one-mixxx-2026-10-19/reviews/M4.diff` and `M4-findings.md` exist; each Critical/Important finding has a failing test added first and the fixing commit named.",
