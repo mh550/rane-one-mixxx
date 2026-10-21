@@ -70,7 +70,8 @@ export function runCore(P, records, opts = {}) {
       lastTicks = s.ticks;
       push(s, false);
     }
-    if (!dec.pending() && lastTicks !== null) push({ ticks: lastTicks, timer: null, hostTimeUs: t }, true);
+    // On the decoder's clock, like the samples: a wall clock stepping back is absorbed there (D21).
+    if (!dec.pending() && lastTicks !== null) push({ ticks: lastTicks, timer: null, hostTimeUs: dec.now(t) }, true);
   };
 
   for (const r of records) {

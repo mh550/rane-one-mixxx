@@ -308,6 +308,15 @@ var RaneOnePlatter = (function() {
                     return malformed();
                 }
             },
+            // The host time on the decoder's clock (a backward step absorbed, D21), or null if it isn't a finite
+            // number. The glue times its heartbeats with it, so they share the samples' clock (M4-08 review #2).
+            now: function(hostTimeUs) {
+                try {
+                    return hostTime(hostTimeUs);
+                } catch (ignored) {
+                    return null;
+                }
+            },
             // True while a CC waits for its pitch bend; callers skip a heartbeat then (plan: Decoder, Pairing).
             pending: function() {
                 return pendingCc !== null;

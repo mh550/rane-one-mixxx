@@ -246,3 +246,33 @@ test("tools/platter-run on a capture with no platter messages marks the press an
   const objs = r.stdout.trimEnd().split("\n").map((l) => JSON.parse(l));
   assert.deepEqual(objs.map((o) => o.kind), ["press", "expected"]);
 });
+
+// M4-08 review #2: heartbeats are timed on the decoder's absorbed clock (D21), so a wall clock stepping back doesn't
+// hold the last ratio for as long as the step. Motor off, a hand turn at 0.5 (one tick per ms) that stops dead at
+// 2 s; the clock steps back 1 s at 1.5 s. Before the fix the ratio stayed 0.500 until about 3.1 s.
+test("runCore: a wall clock stepping back 1 s doesn't hold the ratio after a dead stop", () => {
+  const records = (stepUs) => {
+    const out = [];
+    let cc = 0, pb = 0;
+    for (let real = 0; real <= 4e6; real += 1000) {
+      const t_us = real >= 1.5e6 ? real - stepUs : real;
+      if (real < 2e6) {
+        cc = (cc + 1) & 127;
+        pb = (pb + 2822) & 16383;
+        out.push({ t_us, bytes: "b006" + cc.toString(16).padStart(2, "0"), type: "cc" });
+        out.push({ t_us, bytes: "e0" + (pb & 127).toString(16).padStart(2, "0") + (pb >> 7).toString(16).padStart(2, "0"), type: "pb" });
+      } else if (real % 100000 === 0) {
+        out.push({ t_us, bytes: "", type: "other" }); // keeps the heartbeats running in t_us
+      }
+    }
+    return out;
+  };
+  const stepped = runCore(P, records(1e6), { expected: [{ t_us: 0, e: 0 }] });
+  assert.equal(stepped.decoderStats.clockSteps, 1);
+  const last = stepped.updates.findLastIndex((u) => !u.heartbeat);
+  const late = stepped.updates.slice(last + 1 + 300000 / HEARTBEAT_US); // from 300 ms after the stop
+  assert.ok(late.length > 0, "heartbeats after the stop");
+  assert.ok(late.every((u) => Math.abs(u.ratio) <= 0.01), `ratio ${late[0].ratio} at ${late[0].t} µs`);
+  assert.equal(stepped.stats.clampedTimes ?? 0, 0, "no heartbeat clamped to the last sample's time");
+  assert.equal(stepped.stateStats.malformed, 0);
+});

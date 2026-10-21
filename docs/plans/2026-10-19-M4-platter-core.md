@@ -99,7 +99,8 @@ Derived values. They aren't configured separately, but each estimator and state 
 
 ## Decoder
 
-`createDecoder(config)` returns `{ feed(status, d1, d2, hostTimeUs), flush(hostTimeUs), pending(), stats() }`.
+`createDecoder(config)` returns `{ feed(status, d1, d2, hostTimeUs), flush(hostTimeUs), pending(), now(hostTimeUs), stats() }`
+(`now`, added in M4-08: the host time on the decoder's absorbed clock, D21, for timing heartbeats).
 
 - **Inputs:** raw MIDI bytes as Mixxx hands them to a script handler (`status`, `d1`, `d2`), plus the host time in
   µs. Mixxx gives scripts no host timestamp, so in M7 the glue passes `Date.now() * 1000`. In Node, tools pass the
@@ -204,7 +205,8 @@ Derived values. They aren't configured separately, but each estimator and state 
   one tick in the time since the last real sample, because none came; otherwise a back-cue ending in a dead stop
   read the window's −0.99 and T1 would fire. **For M7:** heartbeats must be timed on the decoder's absorbed clock
   (D21), not raw `Date.now()`. After a backward step of the wall clock, raw heartbeats are clamped to the last
-  sample's time and the ratio holds for as long as the step (review finding, not fixed in M4-05).
+  sample's time and the ratio holds for as long as the step (M4-05 review). As built (M4-08 review #2): the
+  decoder's `now(hostTimeUs)` returns that clock, and `runCore` times its heartbeats with it.
 - **Stalls vs a stopped hand.** A heartbeat changes the ratio only after `STALL_MS` (default 50, **UNVERIFIED**)
   with no real sample. Before that it returns the previous result. Without this, a 20–40 ms gap in Mixxx's MIDI
   delivery at motor speed would read as about 0.9 over the 200 ms window, and T7 would take control mid-track. A

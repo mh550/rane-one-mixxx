@@ -403,3 +403,16 @@ test("a real speed change after a host gap stays timed: 1.4x faster after 7 ms, 
     assert.equal(dec.stats().untrustedTimers, 0);
   }
 });
+
+// M4-08 review #2: the glue's heartbeats must be timed on the decoder's absorbed clock (D21), so the decoder
+// exposes it. now() never runs backwards and agrees with the samples' hostTimeUs.
+test("now(hostTimeUs) returns the absorbed host clock: a 1 s step back carries on from the last time", () => {
+  const dec = P.createDecoder();
+  pair(dec, 0, 0, 1_000_000);
+  assert.equal(dec.now(1_001_000), 1_001_000);
+  assert.equal(dec.now(1_000), 1_001_000, "the step back is absorbed");
+  assert.equal(dec.now(21_000), 1_021_000, "and time runs on from there");
+  assert.equal(pair(dec, 2, 2822, 22_000).hostTimeUs, 1_022_000, "samples share the clock");
+  assert.equal(dec.stats().clockSteps, 1);
+  for (const bad of [undefined, NaN, "1", Infinity]) assert.equal(dec.now(bad), null);
+});
