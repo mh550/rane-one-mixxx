@@ -31,3 +31,4 @@
 - 2026-10-21 09:56 · held: M1 M2 (its tag contains another milestone's unverified work, or main has changes it wasn't verified with); it merges with the next verified milestone
 - 2026-10-21 10:06 · M3-02 · claude-opus-5-5 · passes=true · 10 min · 16/28 passing
 - 2026-10-21 10:18 · M3-03 · claude-opus-5-5 · passes=true · 11 min · 17/28 passing
+- 2026-10-21 10:28 · M3-04 · claude-opus-5-5 · passes=true · 10 min · 18/28 passing
