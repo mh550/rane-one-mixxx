@@ -17,6 +17,9 @@
 //   PAIR_WINDOW_US 2000         capture: every CC 6 is followed by its pitch bend within 1 ms (29,248 of 29,323 in
 //                               the same host millisecond). Also D24's burst window.
 //   TIMER_GAP_MAX_US 20000      plan choice, UNVERIFIED: the capture's largest host gap before a real delta is 11 ms.
+//   WRAP_JUMP 1.8               capture: the per-tick device interval never shrinks more than 1.40x from one timed
+//                               delta to the next; a wrap behind lost messages shrinks it 2x or more. UNVERIFIED in
+//                               fast scratches (M4-08 review #1).
 //   FILTER "one-euro"           D22: the plan's pick rule (smaller scratch lag) on tests/helpers/filter-bench.mjs.
 //   EURO_MIN_CUTOFF_HZ 1, EURO_BETA 10, EURO_D_CUTOFF_HZ 20, and the alternative AB_ALPHA 0.5, AB_BETA 0.1:
 //                               grid-searched on synthetic data (D22); on the capture's motor phase the 1-Euro
@@ -61,6 +64,7 @@ var RaneOnePlatter = (function() {
         TIMER_MARKER_MIN: 16382,
         PAIR_WINDOW_US: 2000,
         TIMER_GAP_MAX_US: 20000,
+        WRAP_JUMP: 1.8,
         HOST_WINDOW_MS: 200,
         TAKEOVER_TOL: 0.03,
         HANDBACK_TOL: 0.01,
@@ -124,6 +128,9 @@ var RaneOnePlatter = (function() {
         const markerMin = option(config, "TIMER_MARKER_MIN", isPositiveInt, DEFAULTS.TIMER_MARKER_MIN);
         const pairWindowUs = option(config, "PAIR_WINDOW_US", isNonNegative, DEFAULTS.PAIR_WINDOW_US);
         const gapMaxUs = option(config, "TIMER_GAP_MAX_US", isNonNegative, DEFAULTS.TIMER_GAP_MAX_US);
+        const wrapJump = option(config, "WRAP_JUMP", isPositive, DEFAULTS.WRAP_JUMP);
+        // Half the time the timestamp spans (2.9 ms): a host gap this long may hide a wrap behind lost messages.
+        const wrapGapUs = 1e6 * timerMod / option(config, "TIMER_HZ", isPositive, DEFAULTS.TIMER_HZ) / 2;
 
         const stats = {
             samples: 0,
@@ -141,6 +148,8 @@ var RaneOnePlatter = (function() {
         let ticks = 0;
         let lastPb = null;
         let lastPbHostUs = 0;
+        let lastPbTicks = 0;
+        let lastPerTick = null; // device counts per tick of the last timed delta, null after any other
         let timer = 0;
         // A dropped pitch bend's delta was untimed, so the next sample must be too: null, "marker" or "untrusted".
         let tainted = null;
@@ -173,6 +182,7 @@ var RaneOnePlatter = (function() {
         // paired one adds -1 too: otherwise the sample after it would look cleanly timed over an untimed span.
         const advanceTimer = function(value, hostTimeUs, paired) {
             let status = null; // null (the first pitch bend), "timed", "marker" or "untrusted"
+            let perTick = null;
             if (lastPb !== null) {
                 const u = ((value - lastPb) % timerMod + timerMod) % timerMod;
                 if (u >= markerMin) {
@@ -191,10 +201,25 @@ var RaneOnePlatter = (function() {
                     timer -= 1;
                     status = tainted;
                 } else {
-                    timer += u;
-                    status = "timed";
+                    // A run of lost messages longer than the timestamp's span wraps the delta even under
+                    // TIMER_GAP_MAX_US. A wrap shrinks the per-tick interval 2x or more; the capture's never
+                    // shrinks more than 1.40x from one timed delta to the next (M4-08 review #1).
+                    const dTicks = Math.abs(ticks - lastPbTicks);
+                    perTick = dTicks > 0 ? u / dTicks : null;
+                    if (perTick !== null && lastPerTick !== null && hostTimeUs - lastPbHostUs >= wrapGapUs &&
+                            lastPerTick >= wrapJump * perTick) {
+                        stats.untrustedTimers++;
+                        timer -= 1;
+                        status = "untrusted";
+                        perTick = null;
+                    } else {
+                        timer += u;
+                        status = "timed";
+                    }
                 }
             }
+            lastPerTick = perTick;
+            lastPbTicks = ticks;
             untrusted = status === "untrusted";
             if (paired) {
                 tainted = null;

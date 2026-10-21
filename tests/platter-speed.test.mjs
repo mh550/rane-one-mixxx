@@ -319,6 +319,18 @@ test("lost pitch bends (every 10th) leave constant33 within 1.000 ± 0.002", () 
   assert.ok(w <= 0.002, `|ratio - 1| = ${w.toFixed(5)} at ${S(at)} s`);
 });
 
+test("a run of 5-19 lost pairs (a wrapped timestamp under TIMER_GAP_MAX_US) leaves constant33 within 1.00 ± 0.05", () => {
+  // M4-08 review #1: before the fix the first sample after the run read 29.76 (5 lost), 5.73, 2.76, 9.23, 7.67 (19).
+  for (const lost of [5, 6, 8, 12, 19]) {
+    const i0 = files.constant33.findIndex((r) => r.t_us >= 1e6 && r.type === "cc");
+    const records = files.constant33.filter((r, i) => i < i0 || i >= i0 + 2 * lost);
+    const { out, decoderStats } = runEstimator(P, records);
+    assert.ok(decoderStats.untrustedTimers >= 1, `${lost} lost: untrustedTimers ${decoderStats.untrustedTimers}`);
+    const { w, at } = worst(out, 1, 50000);
+    assert.ok(w <= 0.05, `${lost} lost: |ratio - 1| = ${w.toFixed(3)} at ${S(at)} s`);
+  }
+});
+
 test("heartbeats hold the ratio for STALL_MS, then decay it to 0 within HOST_WINDOW_MS", () => {
   const est = P.createSpeedEstimator();
   for (let i = 0; i <= 300; i++) est.push(at1(2 * i, 1000 * i));

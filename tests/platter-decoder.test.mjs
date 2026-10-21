@@ -365,3 +365,41 @@ test("the quick capture decodes to 29323 samples, its net ticks and zero timer u
   const ccTimes = records.filter((r) => r.type === "cc").map((r) => r.t_us);
   assert.deepEqual(samples.map((s) => s.hostTimeUs), ccTimes);
 });
+
+// M4-08 review #1: a run of lost messages spanning more than the timestamp's 5.8 ms wraps its delta mod 16384, yet
+// a host gap under TIMER_GAP_MAX_US let it through as a timed delta (5-19 lost pairs at 33 1/3 read 2.8-29.8x).
+// The capture's per-tick device interval never shrinks more than 1.40x from one timed delta to the next; a wrap
+// always shrinks it 2x or more, so such a delta after a host gap is untrusted.
+function steady(dec, n) {
+  let cc = 0;
+  let pb = 0;
+  let t = 0;
+  for (let i = 0; i < n; i++) {
+    cc = (cc + 2) % 128;
+    pb = (pb + 2822) % 16384;
+    t += 1000;
+    pair(dec, cc, pb, t);
+  }
+  return { cc, pb, t };
+}
+
+test("a timestamp wrap hidden by a run of lost pairs under TIMER_GAP_MAX_US is untrusted, not timed", () => {
+  for (const lost of [5, 6, 8, 12, 19]) {
+    const dec = P.createDecoder();
+    const s = steady(dec, 20);
+    const dTicks = 2 * (lost + 1);
+    const sample = pair(dec, (s.cc + dTicks) % 128, (s.pb + Math.round(dTicks * 1411.2)) % 16384, s.t + 1000 * (lost + 1));
+    assert.equal(sample.untrusted, true, `${lost} lost pairs`);
+    assert.equal(dec.stats().untrustedTimers, 1, `${lost} lost pairs`);
+  }
+});
+
+test("a real speed change after a host gap stays timed: 1.4x faster after 7 ms, or 3x slower", () => {
+  for (const [dTicks, counts] of [[14, Math.round((14 * 1411.2) / 1.4) % 16384], [2, 3 * 2822]]) {
+    const dec = P.createDecoder();
+    const s = steady(dec, 20);
+    const sample = pair(dec, (s.cc + dTicks) % 128, (s.pb + counts) % 16384, s.t + 7000);
+    assert.equal(sample.untrusted, undefined, `${dTicks} ticks in ${counts} counts`);
+    assert.equal(dec.stats().untrustedTimers, 0);
+  }
+});
