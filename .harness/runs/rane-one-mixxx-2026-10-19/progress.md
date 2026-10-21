@@ -14,6 +14,15 @@ Every session reads it at startup.
 
 ---
 
+### 2026-10-21 11:05 · M2-08 · passes
+
+- **Changed:** `reviews/M2.diff` (from ea48c15, "M1 verified": 5154 lines) and `reviews/M2-findings.md`. One Opus review found 0 Critical, 2 Important, 2 Minor, 4 duplication and 3 simplification issues. Fixed: #1 a short or failed write in the JSONL writer is cut back to whole lines (5b4809d). #2 capture-session reads takes with `readJsonl`; a damaged take goes to `.part.damaged` instead of crashing `--resume` or being kept (1169eb9). #3 SIGTERM/SIGHUP stop the session's capture, exit 143/129 (1169eb9). #4 census breaks a tie in pair order by time gap (68ad766). Shared now: `hexBytes`, `CHANNEL_LEN` and the type tables in midi-parse.mjs, `formatMessages` in jsonl.mjs, and the new `tools/lib/local-date.mjs`. README +10 lines (M2 tools, links HARDWARE-TESTS.md); spec §5 M2 is marked done 2026-10-21. Tests 387 → 392.
+- **Verified:** each fix's test was run red first (red results quoted in the findings), then green. `check.sh`: green, 392 tests. A grep finds no JSONL line built or read outside `tools/lib/jsonl.mjs`.
+- **Deferred:** #8, replay's `aconnect -o` lookup next to midi-send's (both refuse, neither mis-routes); it goes with M1 #8/#19. #10 is unchanged.
+- **Sent:** nothing to any MIDI port. No Mixxx was started. I killed one orphaned test `capture-stub` (from the review's repro of #3) by its pid.
+- **Next session (M3):** a capture's `.part.damaged` files are evidence; `git add captures/<session>` commits them too.
+- **Questions for Michael:** none new (D17 is still open from M2-06).
+
 ### 2026-10-21 10:20 · M2-07 · passes
 
 - **Changed:** new `HARDWARE-TESTS.md` at the repo root with Before you start, Run, Time needed, Commit and Report back. It follows the plan's outline and D17. No code changed; tests stay at 387.

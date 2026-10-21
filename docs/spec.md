@@ -62,7 +62,9 @@ launch Mixxx safely, load the mapping, feed it MIDI and read the result.
 - A MIDI byte-stream parser (running status, SysEx, real-time bytes) with unit tests; it's the base for capture
   and replay.
 
-**M2 · Capture and replay.** Recording the controller is cheap, labelled and repeatable.
+**M2 · Capture and replay.** **Done 2026-10-21** (plan: `docs/plans/2026-10-19-M2-capture-replay.md`; review:
+`.harness/runs/rane-one-mixxx-2026-10-19/reviews/M2-findings.md`). Recording the controller is cheap, labelled
+and repeatable.
 - `tools/capture`: record from a port **by name** into `captures/<session>/<step>.jsonl` (one message per line:
   host time in µs, raw bytes, parsed form). Zero-dependency options to weigh: reading the rawmidi device
   (`/dev/snd/midiC<card>D0`) from Node with `process.hrtime`, or `arecordmidi`. It is read-only.

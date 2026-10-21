@@ -174,7 +174,7 @@
         "README.md lists the M2 tools in at most 10 added lines and links HARDWARE-TESTS.md; docs/spec.md §5 M2 is marked done with the date.",
         "npm test is green."
       ],
-      "passes": false
+      "passes": true
     },
 
     {

@@ -174,7 +174,8 @@ tools/capture (--port <name> | --device <path>) --out <file.jsonl> [--seconds <n
   first. If the device never opens (busy, open error, a stop first), the still-empty file is removed again, so a
   redo needs no `--force`; a file that existed before (`--force`) is left in place, emptied, never deleted. A stop
   before the open exits 1 (`stopped before the device opened`), not 0: no capture exists. A failing output write
-  (ENOSPC) stops the reader and exits 1 naming the lines written. SIGHUP is a stop like SIGTERM, and an `exit`
+  (ENOSPC) stops the reader and exits 1 naming the lines written; the writer cuts a write that failed part way back
+  to its last whole line, so the file stays valid JSONL (M2-08 review #1). SIGHUP is a stop like SIGTERM, and an `exit`
   handler kills the reader on any other parent exit, so it never stays behind holding the device; only a SIGKILL
   of the parent can orphan it (it then dies on its next read, EPIPE). Known limit: a stop signal landing in the
   microseconds between the reader's `readSync` returning and its frame write loses that one read; a frame cut
@@ -315,7 +316,8 @@ Refinements of the rules above:
 - 14-bit pair: "next to" means the neighbouring message on that channel (a note in between breaks it). When both
   CCs have the same count, *each* must meet the 90 % share. Each accepted pair is reported on stderr with its
   counts and share, so a false pair (say, a button on CC n+32 pressed during a CC n sweep) can be seen. Values
-  follow the stream's order: MSB first unless LSB→MSB neighbours outnumber MSB→LSB ones. Then each LSB completes a
+  follow the stream's order: MSB first unless LSB→MSB neighbours outnumber MSB→LSB ones (on a tie, from a capture
+  stopped mid-pair, unless they are closer in time; M2-08 review #4). Then each LSB completes a
   value with the last MSB (LSB-only updates count), and a half that comes before any of the other completes nothing
   (a capture that opens mid-pair). A CC that is a pair in one file and plain in another gives two rows (7-bit and
   14-bit values are never mixed).
@@ -484,7 +486,9 @@ that `r` overwrites, that `s` writes `skipped`, the README lines, that an existi
 - **Takes:** each attempt records to `<nn>-<step>.jsonl.part`, which `*.jsonl` globs (census) don't pick up. It is
   renamed to `.jsonl` only when kept, and tools/capture is never given `--force`. A take interrupted by Ctrl-C
   stays as `.part`; `--resume` shows its message count and offers it for review (Enter keeps it, `r`
-  re-records). A capture that fails after recording something (exit 1, "device gone") offers `k` to keep the
+  re-records). SIGTERM and SIGHUP stop the session's capture the same way (exit 143/129). Takes are read with
+  `readJsonl`; one that isn't valid M2 JSONL is renamed to `.jsonl.part.damaged` and the step starts over
+  (M2-08 review #2, #3). A capture that fails after recording something (exit 1, "device gone") offers `k` to keep the
   partial take, marked `partial: capture exit 1` in README.
 - **Power-on:** the port must leave `amidi -l` within 30 s of Enter. If it doesn't (a standby that keeps USB
   alive), the tool asks Michael to leave the One off and unplug its USB cable, then waits 30 s more. Only once

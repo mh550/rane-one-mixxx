@@ -24,3 +24,13 @@ on bad arguments.
 - The loop: `tools/null-sink up && tools/install-mapping && tools/mixxx-dev start`, then
   `tools/midi-send play 14:0 <file.mid>` and `tools/mixxx-dev log`; finish with `tools/mixxx-dev stop &&
   tools/null-sink down`. Re-running `tools/install-mapping` while Mixxx runs hot-reloads the scripts.
+
+## Capture and replay (M2)
+
+Recording the One is read-only; Michael's morning session is in [`HARDWARE-TESTS.md`](HARDWARE-TESTS.md).
+
+- `tools/capture --port 'Rane ONE MIDI 1' --out x.jsonl`: one MIDI input → M2 JSONL (host µs, raw bytes, parsed form).
+- `tools/capture-session`: the guided spec §6 session, one take per step into `captures/<date>-<label>/`.
+- `tools/capture-convert <file.mid>`: an `arecordmidi` SMF (the fallback) → M2 JSONL.
+- `tools/replay --to-port 'Midi Through' <file.jsonl>`: plays a capture through `tools/midi-send`, original timing.
+- `tools/census <file.jsonl>… [--diff <mk2.csv>]`: one CSV row per control, and a diff against the MK2 djay map.
