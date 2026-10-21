@@ -1,6 +1,8 @@
 # Decisions
 
 Newest last. `*default*` = taken as the simplest reversible default, waiting for Michael to confirm.
+This file is the current rule set: when a decision is overturned, the old entry is rewritten in place to the
+rule that holds now, with one "(Updated in place <date>: …)" line naming what replaced it. History is in git.
 
 - **D1 *default* · Playback model: hybrid.** Mixxx's clock plays the track while the platter is within tolerance
   of the expected speed; the platter takes over through absolute position on deviation (hand, nudge, backspin,
@@ -12,8 +14,9 @@ Newest last. `*default*` = taken as the simplest reversible default, waiting for
   PR'd to `mixxxdj/mixxx` later. (2026-10-19)
 - **D3 · Separate Mixxx dev profile** at `~/.var/app/org.mixxx.Mixxx/dev-profile/` via `--settings-path`. The
   real profile (`.mixxx/`) holds the gig library and is never touched. (2026-10-19)
-- **D4 · No outbound MIDI to the Rane One in v1**, and anything outbound only through `tools/midi-send` with
-  `~/.rane-armed` present. Whether the host can command the motor at all is unknown (the manual suggests the One
+- **D4 · Outbound MIDI to the Rane One only through `tools/midi-send`, and only while `~/.rane-armed` exists.**
+  Shipping motor/LED/display output in the mapping stays out of v1. (Updated in place 2026-10-21: the original
+  "no outbound MIDI in v1" was lifted by D13 on 2026-10-20.) Whether the host can command the motor at all is unknown (the manual suggests the One
   runs its motor itself: Play starts/stops the platter, Stop Time knob, rear torque switch). (2026-10-19)
 - **D5 · Node 24, zero npm dependencies** for tools and tests; Mixxx-side JS is plain script for QJSEngine with a
   pure platter core shared with Node tests. (2026-10-19)
@@ -24,7 +27,7 @@ Newest last. `*default*` = taken as the simplest reversible default, waiting for
 - **D8 · `rea` and Serato reverse engineering are a later phase**, starting with a USB capture of Serato driving
   the One on Michael's Windows laptop; decompiling Serato only as a last resort, and only protocol facts (never
   code) go into this repo. (2026-10-19)
-- **D9 *default* · Dev-loop safety: null sink, routing, instance tracking, night-time port.** Mixxx's audio goes
+- **D9 *default* · Dev-loop safety: null sink, routing, instance tracking, port binding.** Mixxx's audio goes
   to a PipeWire null sink named `mixxx-dev` (48 kHz, 2 ch, `pactl load-module module-null-sink`), created and
   removed by `tools/null-sink`, which unloads only the module id it loaded and never changes the default sink.
   `tools/null-sink down` refuses while a stream is on the sink (PipeWire would move it to the default sink, the
@@ -36,9 +39,10 @@ Newest last. `*default*` = taken as the simplest reversible default, waiting for
   stopped with `flatpak kill <that id>`, never `flatpak kill org.mixxx.Mixxx` (this is how "stop it by its pid"
   is met: the id maps to the wrapper pid in `flatpak ps`). The launch adds
   `--log-flush-level debug` to the CLAUDE.md command, because the stop is a hard kill (Mixxx 2.5 has no
-  SIGTERM handler) and the log must not lose its tail. At night the dev profile binds the mapping only to
-  `Midi Through Port-0`; the real Rane ONE port stays unbound until Michael says otherwise, and the mapping
-  has no `<output>` and no `midi.send*`. Why: the system default sink is the Rane One, so unrouted audio would
+  SIGTERM handler) and the log must not lose its tail. The dev profile binds the mapping to
+  `Midi Through Port-0`, and also to the real `Rane ONE` port when a test needs it (D13); the shipped mapping
+  has no `<output>` and no `midi.send*`. (Updated in place 2026-10-21: the original night-time rule, "Midi
+  Through only until Michael says otherwise", was superseded by D13 on 2026-10-20.) Why: the system default sink is the Rane One, so unrouted audio would
   play from the controller; an id from `--instance-id-fd` cannot be confused with a Mixxx Michael started.
   Plan: `docs/plans/2026-10-19-M1-dev-loop.md`. (2026-10-19)
 - **D10 *default* · The dev launcher's "Mixxx started" check reads the version from Mixxx's stdout, not
@@ -75,8 +79,8 @@ Newest last. `*default*` = taken as the simplest reversible default, waiting for
   review #1, #2, 2026-10-21). Why: a corner at 0.5 Hz itself halves a 0.5 Hz wow when
   run zero-phase (prototype: 0.252 % for a 0.5 % tone), which would let slow motor wobble pass unseen and fails
   M3-03's 0.5 Hz test. Plan: `docs/plans/2026-10-19-M3-measurement.md` § wow-flutter algorithm. (2026-10-19)
-- **D13 · Sending to the Rane One is allowed, armed standing (Michael, 2026-10-20).** Supersedes D4's "no
-  outbound MIDI" as a safety rule, and D9's night-time port rule: the One has nothing plugged into it and is not
+- **D13 · Sending to the Rane One is allowed, armed standing (Michael, 2026-10-20).** Lifted D4's "no
+  outbound MIDI" as a safety rule and D9's night-time port rule (both updated in place 2026-10-21): the One has nothing plugged into it and is not
   in use, so a session may send to it through `tools/midi-send` and may bind the dev profile's mapping to the
   real `Rane ONE` port as well as `Midi Through Port-0` when that helps a test. `~/.rane-armed` stays the switch:
   Michael created it and leaves it in place; when it is gone, nothing is sent. Still out of scope (D4 scope part):
