@@ -14,6 +14,40 @@ Every session reads it at startup.
 
 ---
 
+### 2026-10-21 11:10 · verify M3
+
+Check ran green (617 tests). Live null-sink step run and torn down; no Mixxx, no MIDI sent. M3-05 set to false: step 1 literal text (`--target mixxx-dev.monitor`) contradicts the test and tool (D18); fix is amending the step with Michael or changing the tool.
+
+| Feature | Step | What you ran or read | What you saw | Holds |
+|---|---|---|---|---|
+| M3-01 | 1 | grep '^##' on the plan | sections WAV library, make-test-audio, wow-flutter algorithm, Telemetry format, drift, record-output all present | yes |
+| M3-01 | 2 | read plan L99-143 | names zero-crossing + linear interpolation, 0.5 Hz high-pass, peak/RMS %; tolerance ±15 % for 0.1 % FM at 4 Hz | yes |
+| M3-01 | 3 | read plan L188-210, D11 in decisions.md | one JSON/line, keys t_us, ticks, timer, playposition, rate_ratio, mode clock|platter, dev-profile/telemetry.jsonl; `D11 *default*` present | yes |
+| M3-01 | 4 | read plan L294-335 | gives the pw-record command with `--target mixxx-dev.monitor` as the form, plus the read-only confirmation procedure; notes the native target is expected to need translation (later D18) | yes |
+| M3-01 | 5 | `/…/check.sh`, node --test of M3 tests | suite green (617 tests, fail 0) | yes |
+| M3-02 | 1 | node --test tests/wav.test.mjs; read round-trip test | 136/136 pass across the 5 M3 test files; round-trips per format/mono/stereo at 48000, byte rate and block align asserted | yes |
+| M3-02 | 2 | ran `make-test-audio tone`, `clicks --bpm 120`, `tone --fm-depth 0.1 --fm-rate 4` | each wrote 240000 frames, 48000 Hz, pcm32, 2 ch; wow-flutter on the FM file read peak 0.1009 %, mean 1000 Hz | yes |
+| M3-02 | 3 | read tests/make-test-audio.test.mjs L41-105 | asserts 240000 frames, peak within 1 % of -6 dBFS, 10 clicks, zero-crossing diff < 0.002; passes | yes |
+| M3-02 | 4 | .gitignore, test code | `*.wav` at .gitignore:4; tests use temp dirs (setup/join(r.dir)) | yes |
+| M3-02 | 5 | check.sh | green | yes |
+| M3-03 | 1 | read tests/wow-flutter.test.mjs L53-88 | clean tone <0.01 %; 0.1 %@4 Hz peak 0.085-0.115; 0.5 %@0.5 Hz peak 0.42-0.58; 1010 Hz <0.01 %, mean ±0.5; all pass | yes |
+| M3-03 | 2 | ran `tools/wow-flutter tone.wav` and `fm.wav --json` | text prints mean, peak, rms, worst 1 s window, dropouts, cycles; --json one object with same numbers | yes |
+| M3-03 | 3 | read test L124 (1 ms zeros at 2.5 s -> dropouts 1) and CLI test L279 | dropout reported as `dropouts`, not flutter; passes | yes |
+| M3-03 | 4 | check.sh | green | yes |
+| M3-04 | 1 | read tests/drift.test.mjs L73-98 | zero drift <0.1 ms; 10 ms/5 min final 10±0.5, slope 2±0.1; 50 ms jump within 1 s; all pass | yes |
+| M3-04 | 2 | ran `tools/drift t.jsonl --track-seconds 600 --ticks-per-rev 3600 --rpm 33.333` and `--csv` | prints max/final/slope/noise/jumps; --csv gives `t_us,drift_ms` header and rows (my log used 33.333 vs 100/3 so it showed 3 ms, as D-documented) | yes |
+| M3-04 | 3 | ran drift on a log whose line 12 lacks `ticks` | `drift: …bad.jsonl:12: missing "ticks"`, exit 1 | yes |
+| M3-04 | 4 | check.sh | green | yes |
+| M3-05 | 1 | read tests/record-output.test.mjs L86-170 | test asserts argv has `--target mixxx-dev -P stream.capture.sink=true` and that NO arg ends in `monitor` (L99); the step says pw-record is called with `--target mixxx-dev.monitor`. Plan anticipated this as a step change for Michael (D18), but the step text was never amended. Other halves hold: --target override, `Rane` refused exit 3 | NO |
+| M3-05 | 2 | `tools/null-sink up`; `record-output --seconds 2 /tmp/silence.wav`; `wow-flutter`; `pactl info`; `null-sink down` | 96000 frames 48 kHz WAV; wow-flutter printed `no signal` (exit 1, no crash); Default Sink unchanged (Rane alsa_output) ; sink brought down again | yes |
+| M3-05 | 3 | git diff of README.md vs merge-base | M3 section adds 6 lines (heading, blank, 4 tool bullets), ≤ 8 | yes |
+| M3-05 | 4 | check.sh | green | yes |
+| M3-06 | 1 | read reviews/M3-findings.md; git cat-file for 0d6f840, 3b04e6b, 7a4f64c | M3.diff (3311 lines) and findings exist; Critical #1 and Important #2 fixed in 0d6f840 which adds tests (tests/wow-flutter.test.mjs) in the same commit; test-first claim rests on the notes, commits are one fix+test each | yes |
+| M3-06 | 2 | wow-flutter tests; spec §3 table | tolerance tests pass (136/136); §3 names tools/wow-flutter, tools/record-output, tools/drift, make-test-audio | yes |
+| M3-06 | 3 | grep M3 docs/spec.md | `M3 · Measurement tools. Done 2026-10-21` | yes |
+| M3-06 | 4 | check.sh | green | yes |
+
+
 ### 2026-10-21 16:30 · M3-06 · passes
 
 - **Changed:** `reviews/M3.diff` (3311 lines: the M3-01 plan commit plus `cadb770..2b59a39`) and `reviews/M3-findings.md`. One Opus review found 1 Critical, 1 Important, 4 Minor, 4 duplication, 3 simplification and 4 docs issues. **Critical #1:** wow-flutter counted a full-level speed step over 5 % as a "dropout" and cut it out, so 8 % for 50 ms read `peak 0.0000 %`, exit 0. Now a run of ≥ 3 full-level cycles off the same way is flutter (7.8065 %), and the tool warns when `dropouts > 0`. **Important #2:** the 1 s filter edge read 0.1 % of 0.5 Hz wow as 0.1055 %; the edge is now 2 s, down to 1 s for short tones. Both fixes are in 0d6f840. Minors in 3b04e6b: drift checks each deck's clock separately; `--rpm 33.0` means 100/3; `RECORD_OUTPUT_GRACE_MS` must be 0..600000. Dedupe in 7a4f64c: `tools/lib/atomic-write.mjs` and `tools/lib/numbers.mjs` (median, DECIMAL). Docs in 2136806: spec §3 names the tools, spec §5 M3 is done 2026-10-21, D12 is amended, the plan has inline "superseded" marks. Tests 611 → 617.
