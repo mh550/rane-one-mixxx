@@ -8,8 +8,8 @@
 import { readFileSync, existsSync, linkSync, renameSync, rmSync } from "node:fs";
 import { dirname, basename, join } from "node:path";
 import { readSmfFile, ticksToMicros } from "./lib/smf.mjs";
-import { createParser } from "./lib/midi-parse.mjs";
-import { createJsonlWriter, formatLine, toRecord } from "./lib/jsonl.mjs";
+import { createParser, hexBytes as hex } from "./lib/midi-parse.mjs";
+import { createJsonlWriter, formatMessages, toRecord } from "./lib/jsonl.mjs";
 
 const USAGE = readFileSync(new URL(import.meta.url), "utf8").split("\n")[2].replace(/^\/\/ {3}/, "usage: ");
 
@@ -51,7 +51,6 @@ const fail = (msg) => {
   process.stderr.write(`capture-convert: ${msg}\n`);
   process.exit(1);
 };
-const hex = (bytes) => Buffer.from(bytes).toString("hex").toUpperCase();
 
 // Convert everything in memory first, so a broken input leaves no output file.
 const batches = [];
@@ -102,7 +101,7 @@ function summary(what) {
 
 // An existing output identical to this conversion is left alone, so re-running on a committed file is a no-op.
 if (!force && existsSync(out)) {
-  const text = batches.map(([msgs, t_us]) => msgs.map((m) => formatLine(toRecord(m, t_us))).join("")).join("");
+  const text = batches.map(([msgs, t_us]) => formatMessages(msgs, t_us)).join("");
   let same = false;
   try {
     same = readFileSync(out, "utf8") === text;

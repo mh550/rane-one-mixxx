@@ -4,7 +4,16 @@
 const SYSEX_MAX = 65536;
 
 // Data-byte count per channel-message kind (status & 0xF0).
-const CHANNEL_LEN = { 0x80: 2, 0x90: 2, 0xa0: 2, 0xb0: 2, 0xc0: 1, 0xd0: 1, 0xe0: 2 };
+export const CHANNEL_LEN = { 0x80: 2, 0x90: 2, 0xa0: 2, 0xb0: 2, 0xc0: 1, 0xd0: 1, 0xe0: 2 };
+// Short type names: per channel-message kind (status & 0xF0), and per system status. The M2 JSONL `type` uses them.
+export const CHANNEL_TYPE = { 0x80: "off", 0x90: "on", 0xa0: "pat", 0xb0: "cc", 0xc0: "pc", 0xd0: "cp", 0xe0: "pb" };
+export const SYSTEM_TYPE = {
+  0xf0: "sysex", 0xf1: "mtc", 0xf2: "spp", 0xf3: "song", 0xf6: "tune",
+  0xf8: "clock", 0xfa: "start", 0xfb: "continue", 0xfc: "stop", 0xfe: "sense", 0xff: "reset",
+};
+
+// Bytes → uppercase hex, no spaces ("B0065C").
+export const hexBytes = (bytes) => Buffer.from(bytes).toString("hex").toUpperCase();
 // Data-byte count for system common; 0xF4, 0xF5 (undefined) and a stray 0xF7 are absent and get dropped.
 const COMMON_LEN = { 0xf1: 1, 0xf2: 2, 0xf3: 1, 0xf6: 0 };
 
@@ -138,25 +147,17 @@ export function createParser() {
 
 const hex = (b) => b.toString(16).padStart(2, "0");
 
-const REALTIME = { 0xf8: "clock", 0xfa: "start", 0xfb: "continue", 0xfc: "stop", 0xfe: "sense", 0xff: "reset" };
-
 // One-line text for a message; channels are shown 1-based.
 export function describe(msg) {
   const { status, data } = msg ?? {};
   if (!Number.isInteger(status) || !Array.isArray(data)) return "invalid";
   const [d1, d2] = data;
   if (status < 0xf0) {
+    const type = CHANNEL_TYPE[status & 0xf0];
     const ch = `ch${(status & 0x0f) + 1}`;
-    switch (status & 0xf0) {
-      case 0x80: return `off ${ch} ${d1}=${d2}`;
-      case 0x90: return `on ${ch} ${d1}=${d2}`;
-      case 0xa0: return `pat ${ch} ${d1}=${d2}`;
-      case 0xb0: return `cc ${ch} ${d1}=${d2}`;
-      case 0xc0: return `pc ${ch} ${d1}`;
-      case 0xd0: return `cp ${ch} ${d1}`;
-      case 0xe0: return `pb ${ch} ${d1 | (d2 << 7)}`;
-      default: return `status 0x${hex(status)}`;
-    }
+    if (type === undefined) return `status 0x${hex(status)}`;
+    if (type === "pb") return `pb ${ch} ${d1 | (d2 << 7)}`;
+    return CHANNEL_LEN[status & 0xf0] === 2 ? `${type} ${ch} ${d1}=${d2}` : `${type} ${ch} ${d1}`;
   }
   switch (status) {
     case 0xf0: {
@@ -166,7 +167,6 @@ export function describe(msg) {
     case 0xf1: return `mtc 0x${hex(d1)}`;
     case 0xf2: return `spp ${d1 | (d2 << 7)}`;
     case 0xf3: return `song ${d1}`;
-    case 0xf6: return "tune";
-    default: return REALTIME[status] ?? `status 0x${hex(status)}`;
+    default: return SYSTEM_TYPE[status] ?? `status 0x${hex(status)}`;
   }
 }

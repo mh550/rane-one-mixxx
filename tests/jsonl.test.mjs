@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { toRecord, formatLine, parseLine, readJsonl, createJsonlWriter } from "../tools/lib/jsonl.mjs";
@@ -124,6 +125,26 @@ test("createJsonlWriter writes one line per message, refuses to overwrite unless
   w2.close();
   assert.equal(readFileSync(path, "utf8"), "");
   assert.deepEqual(readJsonl(path), []);
+});
+
+test("a write cut short by the file size limit leaves only whole lines, counted right (M2 review #1)", () => {
+  // ulimit -f 2 caps the file at 2048 bytes: the first batch of 30 lines (about 2.6 kB) is written short, then EFBIG.
+  const dir = mkdtempSync(join(tmpdir(), "jsonl-"));
+  const path = join(dir, "short.jsonl");
+  const lib = new URL("../tools/lib/jsonl.mjs", import.meta.url).href;
+  const script = `import { createJsonlWriter } from ${JSON.stringify(lib)};
+const w = createJsonlWriter(${JSON.stringify(path)});
+const msgs = Array.from({ length: 30 }, (_, i) => ({ status: 0xb0, data: [6, i] }));
+let code = null;
+try { w.write(msgs, 1000); w.write(msgs, 2000); } catch (err) { code = err.code; }
+console.log(JSON.stringify({ code, count: w.count }));`;
+  const r = spawnSync("bash", ["-c", 'ulimit -f 2; exec "$0" --input-type=module -e "$1"', process.execPath, script], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  const { code, count } = JSON.parse(r.stdout);
+  assert.equal(code, "EFBIG");
+  const recs = readJsonl(path); // whole lines only: no partial last line
+  assert.ok(recs.length > 0 && recs.length < 30, `${recs.length} lines`);
+  assert.equal(count, recs.length, "count is the lines really in the file");
 });
 
 test("readJsonl rejects blank lines, a missing final newline and t_us going backwards, naming path:line", () => {

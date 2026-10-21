@@ -3,12 +3,9 @@
 // Spec: docs/plans/2026-10-19-M2-capture-replay.md, section "SMF library".
 import { readFileSync, writeFileSync, renameSync, rmSync } from "node:fs";
 import { dirname, basename, join } from "node:path";
+import { CHANNEL_LEN, hexBytes as hex } from "./midi-parse.mjs";
 
 const DEFAULT_TEMPO = 500000; // µs per quarter note until the first tempo event (SMF 1.0)
-// Data-byte count per channel-message kind (status & 0xF0).
-const CHANNEL_LEN = { 0x80: 2, 0x90: 2, 0xa0: 2, 0xb0: 2, 0xc0: 1, 0xd0: 1, 0xe0: 2 };
-
-const hex = (bytes) => Buffer.from(bytes).toString("hex").toUpperCase();
 
 // → { format, division, tracks: [[event]], events: [event] }
 // event: { tick, kind: "midi"|"sysex"|"meta", bytes: Uint8Array, meta?: { type, data }, escape?: true (F7 events) }

@@ -1,17 +1,10 @@
 // The M2 capture line format: one JSON object per line with exactly t_us, bytes, type, ch, d1, d2, value.
 // This module is its only implementation; capture, capture-convert, replay and census all go through it.
 // Spec: docs/plans/2026-10-19-M2-capture-replay.md, section "JSONL format".
-import { openSync, writeSync, closeSync, readFileSync } from "node:fs";
-import { createParser } from "./midi-parse.mjs";
+import { openSync, writeSync, ftruncateSync, closeSync, readFileSync } from "node:fs";
+import { createParser, hexBytes as hex, CHANNEL_TYPE, SYSTEM_TYPE } from "./midi-parse.mjs";
 
 const KEYS = ["t_us", "bytes", "type", "ch", "d1", "d2", "value"];
-const CHANNEL_TYPE = { 0x80: "off", 0x90: "on", 0xa0: "pat", 0xb0: "cc", 0xc0: "pc", 0xd0: "cp", 0xe0: "pb" };
-const SYSTEM_TYPE = {
-  0xf0: "sysex", 0xf1: "mtc", 0xf2: "spp", 0xf3: "song", 0xf6: "tune",
-  0xf8: "clock", 0xfa: "start", 0xfb: "continue", 0xfc: "stop", 0xfe: "sense", 0xff: "reset",
-};
-
-const hex = (bytes) => Buffer.from(bytes).toString("hex").toUpperCase();
 
 // Parser message {status, data, truncated?} → record with the seven keys in order.
 export function toRecord(msg, t_us) {
@@ -34,16 +27,10 @@ export function formatLine(rec) {
   return JSON.stringify(Object.fromEntries(KEYS.map((k) => [k, rec[k]]))) + "\n";
 }
 
-// The record `bytes` encodes, or a reason it encodes no single message.
+// The record `bytes` encodes, or a reason it encodes no single message. flush() closes a truncated SysEx.
 function derive(bytes, t_us) {
-  const raw = Buffer.from(bytes, "hex");
-  if (raw[0] === 0xf0 && raw[raw.length - 1] !== 0xf7) {
-    // A truncated SysEx: the parser holds it open, so build it here; its payload must be all data bytes.
-    const data = [...raw.subarray(1)];
-    if (data.some((b) => b >= 0x80)) return "a status byte inside a truncated SysEx";
-    return toRecord({ status: 0xf0, data, truncated: true }, t_us);
-  }
-  const msgs = createParser().feed(raw);
+  const p = createParser();
+  const msgs = [...p.feed(Buffer.from(bytes, "hex")), ...p.flush()];
   if (msgs.length !== 1) return `${msgs.length} messages, not 1`;
   const rec = toRecord(msgs[0], t_us);
   if (rec.bytes !== bytes) return `not one complete message (it parses as ${rec.bytes})`;
@@ -97,16 +84,38 @@ export function readJsonl(path) {
   return out;
 }
 
-// Opens `path` ("wx", or "w" with force). write(msgs, t_us) writes one line per parser message, one writeSync per
-// call, so a kill loses nothing already written.
+// The lines for one batch of parser messages, all at t_us.
+export const formatMessages = (msgs, t_us) => msgs.map((m) => formatLine(toRecord(m, t_us))).join("");
+
+// Opens `path` ("wx", or "w" with force). write(msgs, t_us) writes one line per parser message, so a kill loses
+// nothing already written, and returns the records it wrote. A write that fails part way (ENOSPC, EFBIG) is cut
+// back to its last whole line before it throws, and count stays the number of lines in the file.
 export function createJsonlWriter(path, { force = false } = {}) {
   const fd = openSync(path, force ? "w" : "wx");
+  let size = 0; // bytes of whole lines in the file
   const writer = {
     count: 0,
     write(msgs, t_us) {
-      if (msgs.length === 0) return;
-      writeSync(fd, msgs.map((m) => formatLine(toRecord(m, t_us))).join(""));
+      if (msgs.length === 0) return [];
+      const recs = msgs.map((m) => toRecord(m, t_us));
+      const buf = Buffer.from(recs.map(formatLine).join(""));
+      let off = 0;
+      try {
+        while (off < buf.length) off += writeSync(fd, buf, off);
+      } catch (err) {
+        const whole = buf.lastIndexOf(0x0a, off - 1) + 1; // bytes up to the last newline written
+        try {
+          ftruncateSync(fd, size + whole);
+        } catch {
+          // the write's own error is the one to report
+        }
+        size += whole;
+        for (let i = 0; i < whole; i++) if (buf[i] === 0x0a) writer.count++;
+        throw err;
+      }
+      size += buf.length;
       writer.count += msgs.length;
+      return recs;
     },
     close() {
       closeSync(fd);

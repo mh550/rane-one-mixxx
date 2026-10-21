@@ -11,7 +11,7 @@ import { spawn, exec } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { createParser } from "./lib/midi-parse.mjs";
-import { createJsonlWriter, toRecord } from "./lib/jsonl.mjs";
+import { createJsonlWriter } from "./lib/jsonl.mjs";
 import { parseAmidiList, findInputs } from "./lib/amidi.mjs";
 
 const USAGE = "usage: tools/capture (--port <name> | --device <path>) --out <file.jsonl> [--seconds <n>] [--wait <s>] [--force]";
@@ -182,11 +182,7 @@ let secondsTimer = null;
 let pending = Buffer.alloc(0);
 
 function record(msgs, t_us) {
-  writer.write(msgs, t_us);
-  for (const m of msgs) {
-    const { type } = toRecord(m, t_us);
-    types[type] = (types[type] ?? 0) + 1;
-  }
+  for (const { type } of writer.write(msgs, t_us)) types[type] = (types[type] ?? 0) + 1;
 }
 
 function onFrames(chunk) {
