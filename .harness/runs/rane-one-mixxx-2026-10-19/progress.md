@@ -14,6 +14,17 @@ Every session reads it at startup.
 
 ---
 
+### 2026-10-21 14:30 · M3-04 · passes
+
+- **Changed:** new `tools/lib/drift.mjs` (`parseTelemetry`, `parseRpm`, `analyzeDrift`, sorted sliding-window medians) and `tools/drift` (`--track-seconds`, `--ticks-per-rev`, `--rpm`, `--deck`, `--jump-ms`, `--smooth-ms`, `--csv | --json`); new `tests/drift.test.mjs` (32) and 22 bad-argument cases in `tests/tools-usage.test.mjs`. The plan's drift section has an "As built" list. Tests 500 → 554.
+- **Verified:** CLI on a 5-minute 20 Hz scratch log with 10 ms of linear drift, `--ticks-per-rev 3600 --rpm 33.333`: `max 9.976 ms  final 9.976 ms  slope 2.000 ms/min`; `--csv` header `t_us,drift_ms` + 6001 rows; a line without `ticks` → `…bad.jsonl:5: missing "ticks"`, exit 1 (same for `playposition`, line 7). Tests: zero drift max < 0.1 ms, 50 ms step → one jump within 1 s (5 seeds with a 0–21 ms lag too), `--rpm 33.333` is exactly 100/3. A 1 kHz 5-minute log takes 0.9 s. `check.sh` green, 554 tests.
+- **Review (Opus):** 0 Critical, 1 Important, 4 Minor. Fixed test-first, with the failures seen first: **Important:** a stale first or last line read as a jump, because the window at the ends held one sample. Jumps now need smooth-ms/2 of log on each side, and removing that fix makes its test fail. Also fixed: a real NTP step back gave one warning per line and shifted later jump times (the step is now carried forward: 1 warning, `t_backsteps: 1`); `--rpm 33.30` was taken literally; a BOM or a whitespace-only line said "not JSON". Added a brute-force median check on uneven spacing.
+- **Plan deviations (in the plan's "As built"):** a jump's time is the midpoint of its run (a clean step gives a flat plateau, and the plan's "largest change" read 0.5 s early); `noise_ms` is measured around the smoothed curve, without the baseline offset.
+- **Limits, documented:** an excursion shorter than smooth-ms/2 (+60 ms for 0.4 s) shows in neither `max` nor `jumps` at the 1 s default; `--smooth-ms 200` shows it (max 60.000, 2 jumps). With a 0–43 ms lag, the 1 s window gives false 20 ms jumps mid-log, so M7 should keep the playposition lag near one 21 ms buffer.
+- **Sent:** nothing to any MIDI port. No Mixxx was run, and no audio was played or recorded.
+- **Next session (M3-05):** README's four-tool list should include `tools/drift`. For M7: D11 requires `timer` to be an integer, but M4-03 plans `timer: null` samples, so if M7 logs those, D11 and `parseTelemetry` change together.
+- **Questions for Michael:** none.
+
 ### 2026-10-21 13:20 · M3-03 · passes
 
 - **Changed:** new `tools/lib/wow-flutter.mjs` (`analyze`, `highPass`) and `tools/wow-flutter` (`--channel`, `--json`, `--expect-hz`; prints `no signal` and exits 1 on silence); new `tests/wow-flutter.test.mjs` (28) and 14 bad-argument cases in `tests/tools-usage.test.mjs`. The plan's wow-flutter section has an "As built" list. Tests 458 → 500.

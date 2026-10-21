@@ -222,7 +222,7 @@
         "The tool reads the format defined in the M3 plan and rejects a line missing `ticks` or `playposition` with a line number in the error.",
         "npm test is green."
       ],
-      "passes": false
+      "passes": true
     },
     {
       "id": "M3-05", "milestone": "M3", "kind": "build", "model": "opus",

@@ -1,0 +1,129 @@
+#!/usr/bin/env node
+// Reports how far Mixxx's play position drifts from the platter over a telemetry log (D11): max, final and slope,
+// noise, jumps. Spec §3: drift with the motor on, 5 min, target < 10 ms.
+// Exit: 0 measured · 1 unreadable file, a line that breaks D11 or fewer than 2 lines for the deck · 2 usage
+// Spec: docs/plans/2026-10-19-M3-measurement.md, section "drift"; the analysis is tools/lib/drift.mjs.
+import { readFileSync } from "node:fs";
+import { parseTelemetry, parseRpm, analyzeDrift } from "./lib/drift.mjs";
+
+const USAGE = "usage: tools/drift <telemetry.jsonl> --track-seconds <n> [--ticks-per-rev 3600] [--rpm 33.333] " +
+  "[--deck 1] [--jump-ms 20] [--smooth-ms 1000] [--csv | --json]";
+const HELP = `${USAGE}
+Measures platter-versus-playposition drift from a D11 telemetry log (dev-profile/telemetry.jsonl):
+  --track-seconds <n>  the track's exact length in s (frames / rate); required
+  --ticks-per-rev <n>  encoder ticks per platter revolution (default 3600, UNVERIFIED until M4/M5)
+  --rpm <n>            nominal platter speed; 33, 33.3, 33.33, 33.333 and 100/3 all mean exactly 100/3 (default)
+  --deck <1|2>         the deck whose lines are read (a line without "deck" is deck 1; default 1)
+  --jump-ms <ms>       a change of the median over --smooth-ms larger than this is a jump (default 20)
+  --smooth-ms <ms>     running-median window against the per-buffer lag of playposition (default 1000; 0 = off)
+  --csv                print t_us,drift_ms rows (smoothed) instead of the summary
+  --json               print the summary as one JSON object
+Drift is (Mixxx's track time - the platter's) since the first line, in ms: positive means Mixxx is ahead.
+Prints max |drift|, final drift, the least-squares slope in ms/min, noise (robust spread around the smoothed
+curve), the jumps, and the sample count, span, mean rate_ratio, mode changes and backward t_us steps.
+An excursion shorter than --smooth-ms/2 is smoothed away and shows in neither max nor jumps; look for one with a
+smaller --smooth-ms (noise grows with it). Jumps need --smooth-ms/2 of log on each side.
+Exit: 0 measured · 1 unreadable file, a line that breaks D11 or fewer than 2 lines for the deck · 2 usage
+`;
+
+function usage(why) {
+  if (why) process.stderr.write(`drift: ${why}\n`);
+  process.stderr.write(USAGE + "\n");
+  process.exit(2);
+}
+const fail = (why) => {
+  process.stderr.write(`drift: ${why}\n`);
+  process.exit(1);
+};
+
+const DECIMAL = /^(\d+(\.\d*)?|\.\d+)$/;
+const args = process.argv.slice(2);
+if (args.length === 1 && args[0] === "--help") {
+  process.stdout.write(HELP);
+  process.exit(0);
+}
+let file = null;
+const opt = { trackSeconds: null, ticksPerRev: 3600, rpm: 100 / 3, smoothMs: 1000, jumpMs: 20 };
+let deck = 1;
+let output = "text";
+const seen = new Set();
+for (let i = 0; i < args.length; i++) {
+  const a = args[i];
+  if (!a.startsWith("-") || a === "-") {
+    if (a === "-") usage("reading stdin is not supported");
+    if (file !== null) usage(`unexpected argument ${a}`);
+    file = a;
+    continue;
+  }
+  if (seen.has(a)) usage(`${a} given twice`);
+  seen.add(a);
+  if (a === "--csv" || a === "--json") {
+    if (output !== "text") usage("--csv and --json can't be used together");
+    output = a.slice(2);
+    continue;
+  }
+  const v = args[++i];
+  if (v === undefined) usage(`${a} needs a value`);
+  if (a === "--track-seconds") {
+    if (!DECIMAL.test(v) || !(Number(v) > 0)) usage(`bad --track-seconds ${v}`);
+    opt.trackSeconds = Number(v);
+  } else if (a === "--ticks-per-rev") {
+    if (!/^\d{1,9}$/.test(v) || !(Number(v) > 0)) usage(`bad --ticks-per-rev ${v}`);
+    opt.ticksPerRev = Number(v);
+  } else if (a === "--rpm") {
+    const rpm = parseRpm(v);
+    if (rpm === null) usage(`bad --rpm ${v}`);
+    opt.rpm = rpm;
+  } else if (a === "--deck") {
+    if (v !== "1" && v !== "2") usage(`bad --deck ${v}`);
+    deck = Number(v);
+  } else if (a === "--jump-ms") {
+    if (!DECIMAL.test(v) || !(Number(v) > 0)) usage(`bad --jump-ms ${v}`);
+    opt.jumpMs = Number(v);
+  } else if (a === "--smooth-ms") {
+    if (!DECIMAL.test(v)) usage(`bad --smooth-ms ${v}`);
+    opt.smoothMs = Number(v);
+  } else usage(`unknown option ${a}`);
+}
+if (file === null) usage();
+if (opt.trackSeconds === null) usage("--track-seconds is required");
+
+let parsed;
+try {
+  parsed = parseTelemetry(readFileSync(file, "utf8"), file);
+} catch (err) {
+  fail(err.code ? `${file}: ${err.message}` : err.message);
+}
+const MAX_WARNINGS = 10;
+const warn = (w) => process.stderr.write(`drift: warning: ${w}\n`);
+parsed.warnings.slice(0, MAX_WARNINGS).forEach(warn);
+if (parsed.warnings.length > MAX_WARNINGS) warn(`${parsed.warnings.length - MAX_WARNINGS} more backward t_us steps`);
+
+const samples = parsed.samples.filter((s) => s.deck === deck);
+if (samples.length < 2) {
+  fail(`${file}: ${samples.length} line${samples.length === 1 ? "" : "s"} for deck ${deck}; drift needs at least 2`);
+}
+const off = samples.find((s) => s.duration !== undefined && Math.abs(s.duration - opt.trackSeconds) > 0.001);
+if (off) {
+  warn(`${file}:${off.line}: duration ${off.duration.toFixed(6)} s differs from --track-seconds ` +
+    `${opt.trackSeconds.toFixed(6)} s by ${(1000 * Math.abs(off.duration - opt.trackSeconds)).toFixed(3)} ms; using --track-seconds`);
+}
+
+const { series, ...r } = analyzeDrift(samples, opt);
+if (output === "csv") {
+  process.stdout.write("t_us,drift_ms\n" + series.map((p) => `${p.t_us},${p.drift_ms.toFixed(3)}\n`).join(""));
+} else if (output === "json") {
+  process.stdout.write(JSON.stringify({
+    ...r, deck, track_seconds: opt.trackSeconds, ticks_per_rev: opt.ticksPerRev, rpm: opt.rpm,
+    smooth_ms: opt.smoothMs, jump_ms: opt.jumpMs,
+  }) + "\n");
+} else {
+  const ms = (v) => `${v.toFixed(3)} ms`;
+  const sign = (v) => (v >= 0 ? "+" : "");
+  process.stdout.write(
+    `max ${ms(r.max_ms)}  final ${ms(r.final_ms)}  slope ${r.slope_ms_per_min.toFixed(3)} ms/min  ` +
+    `noise ${ms(r.noise_ms)}  jumps ${r.jumps.length}\n` +
+    `samples ${r.samples}  span ${r.span_s.toFixed(2)} s  mean rate_ratio ${r.mean_rate_ratio.toFixed(4)}  ` +
+    `mode changes ${r.mode_changes}  t_backsteps ${r.t_backsteps}\n` +
+    r.jumps.map((j) => `jump @ ${j.t_s.toFixed(2)} s: ${sign(j.size_ms)}${j.size_ms.toFixed(1)} ms\n`).join(""));
+}

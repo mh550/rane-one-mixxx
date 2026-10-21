@@ -267,6 +267,25 @@ is fixed now (D11 *default*) so the tool and the mapping can be built independen
   gives max < 0.1 ms; a bad line → exit 1 naming its line number; a backward `t_us` → a warning and
   `t_backsteps: 1`.
 
+**As built (M3-04, 2026-10-21):** `tools/lib/drift.mjs` (`parseTelemetry`, `parseRpm`, `analyzeDrift`) and
+`tools/drift`; tests in `tests/drift.test.mjs`. Where it differs from the text above, and why:
+- **Jump time** is the midpoint of the run of over-threshold samples, not "the sample with the largest change": on
+  a clean step the change is a plateau about `--smooth-ms` wide, so the first largest sample reads 0.5 s early.
+  The size is the run's largest change. Two same-sign steps closer than `--smooth-ms` merge into one jump.
+- **Jumps need `--smooth-ms/2` of log on each side.** Otherwise one lagged first or last line is a "jump" (the
+  window there holds one sample). A jump in the first or last half window isn't reported; it still shows in `final`.
+- **`noise_ms`** is the spread around the smoothed curve before the baseline is taken off (`raw_ms − median`);
+  "`raw_ms − drift_ms`" would add the baseline as an offset.
+- **A backward `t_us`** is clamped to the line before, and the step is carried into every later line. One clock
+  step is one warning and `t_backsteps: 1`, and the spacing after it is kept, so jump times aren't shifted by it.
+- **`--rpm`** also takes `33.30`, `33.330` … as 100/3. **Input:** a UTF-8 BOM and CRLF are accepted; `timer` must be an
+  integer (D11). If M7 has samples with `timer: null` (M4-03), D11 and this reader change together.
+- **Limits, measured on synthetic logs:** an excursion shorter than `--smooth-ms/2` (for example +60 ms for 0.4 s)
+  shows in neither `max` nor `jumps`; `--help` says so. With a 0–43 ms lag (a 2048-frame buffer), the 1 s window
+  gives false 20 ms jumps mid-log (seed 5: at 99.8 s and 290 s), so M7 must keep the lag near 21 ms or raise
+  `--smooth-ms`. The baseline (the first second's median) offsets a linear drift by its rate × 0.5 s, and the
+  centred median at the end lags 0.25 s: 10 ms over 300 s still reads 9.976 ms.
+
 ## record-output
 
 `tools/record-output [--seconds 10] [--target mixxx-dev.monitor] <out.wav>` records the null sink's monitor, so
