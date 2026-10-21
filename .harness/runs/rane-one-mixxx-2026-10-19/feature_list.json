@@ -343,7 +343,7 @@
         "docs/spec.md §2 and §5 M4 reference the analysis document and the D12/D13 decisions; §5 M4 is marked done with the date and M5's open questions list is updated from the analysis.",
         "npm test is green."
       ],
-      "passes": false
+      "passes": true
     }
   ]
 }

@@ -14,6 +14,24 @@ Every session reads it at startup.
 
 ---
 
+### 2026-10-21 14:46 · M4-08 · passes
+
+- **What changed:**
+  - `reviews/M4.diff` (`f837cbf..4fb6aca`) and `reviews/M4-findings.md`.
+  - The core's header lists every constant with its capture citation or UNVERIFIED. The purity test now fails on a missing or uncited key, and on syntax QJSEngine may not take.
+  - Spec §2 cites the analysis doc and D19/D22 (the feature list's D12/D13). §5 M4 is marked done 2026-10-21, and M5 has a 7-item open-question list.
+  - Tests 853 → 868. `check.sh` is green.
+- **Opus review: 0 Critical, 3 Important, all fixed test-first** (red quoted in the findings):
+  - **#1** (d15b323): a timestamp wrap behind 5–19 lost pairs read 2.8–29.8× for one sample. New decoder rule `WRAP_JUMP` 1.8. The capture's interval never jumps more than 1.40×, so its timeline is unchanged.
+  - **#2** (6f4811e): new `decoder.now()` gives the absorbed clock (D21) for heartbeats. Before, a 1 s wall-clock step back held a dead stop at 0.5 for 1 s.
+  - **#3** (92e0ecb): D24's burst window is now its own `BURST_MS` 20 (was 2 ms). A backlog spread at 50 µs per message skipped 100 ticks; now 0.
+- **Minors:**
+  - Fixed: `analyze-platter` now counts −2 as a marker, and the analysis Output is regenerated. Also D20, the plan API and test-helper duplication.
+  - Documented: the creep dead band, and that the glue must pass the same config to all three factories.
+  - Deferred to M9: a shared CLI library.
+- **Next (M5/M7):** `WRAP_JUMP` and `BURST_MS` are UNVERIFIED. M7 should build a `createDeck`-style wrapper so the glue hands one config to all three factories.
+- **Questions for Michael:** none new. D24 is still open; it is amended with `BURST_MS`. **Sent:** nothing to MIDI, and no Mixxx was run.
+
 ### 2026-10-21 13:34 · M4-07 · passes
 
 - **Changed:**
