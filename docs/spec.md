@@ -22,7 +22,14 @@ Nobody has done this before: Mixxx ships no Rane One mapping, and no motorized c
   check that 2.5.6 has it, otherwise choose the best available control and record why).
 - When the platter settles back to the expected speed, control returns to Mixxx's clock without a jump.
 - Speed comes from the **controller's own timestamps** (Mixxx gives scripts no host timestamps and polls MIDI
-  every 5 ms on Linux), assuming the One sends them like the Rane Twelve and the Numark V7 do. UNVERIFIED.
+  every 5 ms on Linux). The quick capture shows the One sends them (D19, the decision M4-01 called D12;
+  `docs/research/2026-10-19-quick-capture-analysis.md`, from `captures/2026-10-19-quick/platter.jsonl`): CC 6 is
+  a 7-bit running tick counter (about 3600 ticks/rev), and the pitch bend paired with it is a 14-bit timestamp at
+  about 2,822,400 Hz. The timestamp covers only 5.8 ms, so below 0.086× of 33⅓ the speed is bounded rather than
+  timed (D20, D23). The filter is the 1-Euro (D22, the decision M4-05 called D13). UNVERIFIED on the second deck,
+  at 45 rpm and at torque LOW (M5).
+- The One sent **no touch message** in the capture, so a hand on the record is inferred from speed (the M4 state
+  machine). UNVERIFIED until the full capture session (M5).
 - The switch-over is where it can go wrong, so it gets the most tests.
 
 ## 3. Acceptance numbers (for the platter milestones; tune them once measured)
@@ -90,8 +97,17 @@ testable without hardware.
   mapping later) → drift over time. Tests on synthetic logs.
 - Recording Mixxx's output: `pw-record` from the null sink's monitor; ffmpeg is available for conversion.
 
-**M4 · Platter core, hypothesis edition.** Built against the Twelve/V7-family format, **marked UNVERIFIED** until
-M5 confirms it against real captures (if `captures/` already holds real platter data, use it and say so).
+**M4 · Platter core, hypothesis edition.** **Done 2026-10-21** (plan: `docs/plans/2026-10-19-M4-platter-core.md`;
+analysis: `docs/research/2026-10-19-quick-capture-analysis.md`; review:
+`.harness/runs/rane-one-mixxx-2026-10-19/reviews/M4-findings.md`). `captures/` did hold real platter data
+(`captures/2026-10-19-quick/platter.jsonl`, deck 1, 33⅓), so the core follows it, not the hypothesis below: D19
+(capture wins, the feature list's "D12") replaces the 28 sectors with a 7-bit running counter and reads the
+timestamp's −1 as saturation, D20/D23 set how slow motion is timed, D22 (the feature list's "D13") picks the 1-Euro
+filter, D21 absorbs a host clock stepping back, and D24 *default* keeps a host stall's burst from moving the track
+twice. `tools/platter-run` gives the timeline Michael played on that capture with 0 control flips under 20 ms.
+Every constant past that one capture is **UNVERIFIED** (header of `mapping/rane-one-platter.js`) until M5.
+As queued: built against the Twelve/V7-family format, **marked UNVERIFIED** until M5 confirms it against real
+captures (if `captures/` already holds real platter data, use it and say so).
 - Hypothesis (from `docs/research/2026-10-19-prior-art.md` §2): position on a CC as 0–127 within each of 28 sectors
   (3600 ticks/rev), plus a 14-bit timestamp counter on pitch-bend at 2,822,400 Hz; expected timer ticks per
   encoder tick = 2822400·60 / (3600·RPM). Every constant is a named, configurable value.
@@ -104,9 +120,24 @@ M5 confirms it against real captures (if `captures/` already holds real platter 
 
 ### After Michael's capture session (night 2 onward; not queued yet)
 
-- **M5 · Truth.** Check the M4 hypothesis against the captures; correct the decoder; record every surprise.
+- **M5 · Truth.** Check the M4 core against the captures; correct the decoder; record every surprise.
   Answers: the platter message format and resolution, whether the host can command the motor at all, what Shift+
-  Slip, the Stop Time knob and the 33/45 switch send, and the state dump at power-on.
+  Slip, the Stop Time knob and the 33/45 switch send, and the state dump at power-on. Open questions from the quick
+  capture (`docs/research/2026-10-19-quick-capture-analysis.md`, "What M5 must check" and "What the core sees"):
+  1. Does the hold pattern (≈ 16 messages/s, CC 6 ±1, timestamp −1) repeat on both decks, at 33 and 45, at torque
+     LOW and HIGH, with a hand on the record and on the platter edge?
+  2. Do −1/−2 (16383/16382 unsigned) really mean "5.8 ms or more" (saturation)? Look for a −1 whose neighbours put
+     it under 5.8 ms, or any unsigned delta from 16,304 to 16,382, in slow steady hand turns. D20, D23 and D24
+     depend on it.
+  3. Is the motor-off ±1 dither (≤ 0.018× over 200 ms) real motion or encoder noise? It sets `STOPPED_RATIO`.
+  4. Ticks per revolution: ten turns counted mark to mark, to tell 3600 from 3598 (or 3584 with a fast motor).
+  5. Which button note 0 ch 1 is (Play is the guess), and does any touch message exist?
+  6. Re-run `tools/platter-run` on every session capture: backspin (T1–T3), a record held through Play (T5a, T6)
+     and a decoder-`untrusted` sample (D24) never occur in the quick capture, and the glitch count (control flips
+     under 20 ms) must stay 0 on deck 2, at 45 rpm and at torque LOW.
+  7. The state-machine tuning (`TAKEOVER_MS`, `SETTLE_MS`, `SPINUP_MS`, `HELD_START_MS`, `STALL_MS`, …) and the
+     review's `WRAP_JUMP` are plan choices to check against the session captures. Whether the spin-down should run
+     under platter control (T8), and how Mixxx delivers a stalled backlog (`BURST_MS`, D24), are M7's.
 - **M6 · Non-platter mapping.** Every control from the MK1 census: transport, mixer, EQ/filter, pads and their
   modes, loops, FX, shift layers, soft takeover for faders/knobs. A replayed census drives the right Mixxx
   controls (checked in the log).
