@@ -154,6 +154,32 @@ test("a dropout inside an FM tone is bridged, not flattened: 1 ms and 200 ms gap
   }
 });
 
+// Review M3 #1: a full-level speed excursion over 5 % is flutter, never a dropout (it used to read 0.0000 %).
+test("a speed step of +8 % for 50 ms or -5.5 % for 30 ms at full level is flutter: peak near the step, dropouts 0", () => {
+  for (const [pct, ms] of [[8, 50], [-5.5, 30], [20, 100]]) {
+    const r = analyze(fromFreq(10, (t) => 1000 * (t >= 5 && t < 5 + ms / 1000 ? 1 + pct / 100 : 1)), RATE);
+    assert.equal(r.dropouts, 0, `${pct} % for ${ms} ms`);
+    between(r.peak_pct, 0.9 * Math.abs(pct), 1.1 * Math.abs(pct), `${pct} % for ${ms} ms: peak %`);
+  }
+});
+
+test("6 % flutter at 4 Hz reads about 6 %, not as dropouts", () => {
+  const r = analyze(sine({ seconds: 10, fmDepth: 6, fmRate: 4 }), RATE);
+  assert.equal(r.dropouts, 0);
+  between(r.peak_pct, 5.4, 6.6, "peak %");
+});
+
+// Review M3 #2: the filter rings for about 1 s after its edges; slow wow (one per turn is 0.556 Hz at 33⅓ rpm) read
+// 0.1055 % for 0.1 % when the statistics started 1 s in.
+for (const fm of [0.5, 5 / 9]) {
+  test(`0.1 % wow at ${fm.toFixed(3)} Hz over 30 s is not over-read at the edges: peak 0.095–0.100 %`, () => {
+    for (const ph of [0, Math.PI / 2, Math.PI]) {
+      const r = analyze(fromFreq(30, (t) => 1000 * (1 + 0.001 * Math.sin(2 * Math.PI * fm * t + ph))), RATE);
+      between(r.peak_pct, 0.095, 0.1, `phase ${ph.toFixed(2)}: peak %`);
+    }
+  });
+}
+
 // Review M3-03 #2, #3: a real recording has a noise floor or silence before and after the tone.
 test("2 s of ±1 LSB 16-bit noise before the tone: trimmed, not a dropout, and not `no signal`", () => {
   let seed = 1;
@@ -257,9 +283,13 @@ test("--channel picks the channel; the dropout file reports dropouts 1 from the 
   const r0 = run([file]);
   assert.equal(r0.status, 1);
   assert.equal(r0.stdout, "no signal\n");
-  const r1 = JSON.parse(run([file, "--channel", "1", "--json"]).stdout);
+  const t1 = run([file, "--channel", "1", "--json"]);
+  const r1 = JSON.parse(t1.stdout);
   assert.equal(r1.dropouts, 1);
   assert.ok(r1.peak_pct < 0.01);
+  // Review M3 #1: the peak leaves the dropout out, so the tool says the measurement doesn't count (D12).
+  assert.match(t1.stderr, /warning: 1 dropout\b.*excluded/);
+  assert.equal(run([writeTone(sine({}))]).stderr, "");
   const bad = run([file, "--channel", "2"]);
   assert.equal(bad.status, 1);
   assert.match(bad.stderr, /channel 2: the file has 2/);

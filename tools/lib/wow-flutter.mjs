@@ -7,7 +7,8 @@ const MIN_RMS = 1e-3; // -60 dBFS
 const BAD_PERIOD = 0.05; // a cycle more than 5 % off the median period is bad
 const BAD_PEAK = 0.5; // … or one whose peak is below half the median cycle peak
 const GUARD = 2; // cycles excluded on each side of a bad one
-const EDGE_S = 1; // skipped at each end of the tone (filter edges)
+const SPEED_RUN = 3; // … unless it is one of this many or more full-level cycles off the same way: a speed change
+const EDGE_S = 2; // skipped at each end of the tone (filter edges), down to 1 s so a 5 s tone still has a window
 const MIN_GOOD_S = 3;
 const LOUD_S = 1; // the tone's level: the quietest of the loudest cycles that together last this long
 const GATE = 0.1; // cycles 20 dB below that are not the tone (noise floor, silence): trimmed at the ends
@@ -80,14 +81,27 @@ export function analyze(x, rate) {
   for (let k = 0; k < cycles; k++) period[k] = (cross[k + 1] - cross[k]) / rate;
 
   // 5. Bad cycles; each run of them is one dropout. They and GUARD cycles each side are excluded. The medians
-  // are the tone's: quiet cycles inside it (a long gap) mustn't outvote it.
+  // are the tone's: quiet cycles inside it (a long gap) mustn't outvote it. A run of SPEED_RUN or more cycles, all
+  // at full level and all off the same way, is the speed changing (flutter), not a gap: a gap or a dropped or
+  // repeated block gives one or two odd cycles (review M3 #1: an 8 % step for 50 ms read 0.0000 %).
   const medPeriod = median(period.filter((_, k) => loud(k)));
   const medPeak = median(peaks.filter((_, k) => loud(k)));
+  const off = (k) => period[k] / medPeriod - 1;
+  const quiet = (k) => peaks[k] < BAD_PEAK * medPeak;
   const bad = new Uint8Array(cycles);
+  for (let k = 0; k < cycles; k++) bad[k] = Math.abs(off(k)) > BAD_PERIOD || quiet(k) ? 1 : 0;
   let dropouts = 0;
-  for (let k = 0; k < cycles; k++) {
-    bad[k] = Math.abs(period[k] / medPeriod - 1) > BAD_PERIOD || peaks[k] < BAD_PEAK * medPeak ? 1 : 0;
-    if (bad[k] && (k === 0 || !bad[k - 1])) dropouts++;
+  for (let k = 0; k < cycles; ) {
+    if (!bad[k]) {
+      k++;
+      continue;
+    }
+    let e = k;
+    let speed = true;
+    for (; e < cycles && bad[e]; e++) speed &&= !quiet(e) && Math.sign(off(e)) === Math.sign(off(k));
+    if (speed && e - k >= SPEED_RUN) bad.fill(0, k, e);
+    else dropouts++;
+    k = e;
   }
   const excluded = new Uint8Array(cycles);
   for (let k = 0; k < cycles; k++) {
@@ -122,10 +136,13 @@ export function analyze(x, rate) {
   // 8. High-pass, treating the cycles as uniformly sampled at the mean frequency.
   const f = highPass(d, meanHz);
 
-  // 9. Statistics over whole good cycles at least EDGE_S from either end of the tone. Times are in the file's.
+  // 9. Statistics over whole good cycles at least `edge` from either end of the tone. Times are in the file's.
+  // The filter rings for about 1 s after an edge (0.1 % at 0.5 Hz read 0.1055 % with a 1 s edge, review M3 #2), so
+  // the edge is EDGE_S, shortened (never below 1 s) to leave a whole window and a hop in a short tone.
   const start = (k) => cross[k] / rate;
-  const from = start(0) + EDGE_S;
-  const to = start(cycles) - EDGE_S;
+  const edge = Math.min(EDGE_S, Math.max(1, (start(cycles) - start(0) - WINDOW_S) / 2 - HOP_S));
+  const from = start(0) + edge;
+  const to = start(cycles) - edge;
   const used = (k) => !excluded[k] && start(k) >= from && start(k + 1) <= to;
   const firstFrom = (s) => { // the first cycle starting at or after s (cycle starts increase)
     let lo = 0;
@@ -150,7 +167,7 @@ export function analyze(x, rate) {
     return c ? { peak_pct: 100 * m, rms_pct: 100 * Math.sqrt(s2 / c) } : null;
   };
   const all = stats(from, to);
-  if (!all) return noSignal(`no good cycles more than ${EDGE_S} s from the ends of the tone`);
+  if (!all) return noSignal(`no good cycles more than ${+edge.toFixed(2)} s from the ends of the tone`);
 
   // 10. Worst 1 s window by RMS, starting on the file's 0.1 s grid, inside the same bounds.
   let worst = null;
@@ -160,7 +177,7 @@ export function analyze(x, rate) {
     const w = stats(s, s + WINDOW_S);
     if (w && (!worst || w.rms_pct > worst.rms_pct)) worst = { start_s: s, ...w };
   }
-  if (!worst) return noSignal(`no whole ${WINDOW_S} s window between the ${EDGE_S} s edges`);
+  if (!worst) return noSignal(`no whole ${WINDOW_S} s window between the ${+edge.toFixed(2)} s edges`);
 
   const result = { signal: true, mean_hz: meanHz, ...all, worst, dropouts, cycles };
   if (![meanHz, all.peak_pct, all.rms_pct, worst.peak_pct, worst.rms_pct].every(Number.isFinite)) {

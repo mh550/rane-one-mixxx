@@ -83,6 +83,10 @@ process.stdout.write(json
   : `mean ${meanText}  peak ${pct(r.peak_pct)}  rms ${pct(r.rms_pct)}  ` +
     `worst 1 s @ ${r.worst.start_s.toFixed(2)} s: peak ${pct(r.worst.peak_pct)} rms ${pct(r.worst.rms_pct)}  ` +
     `dropouts ${r.dropouts}  cycles ${r.cycles}\n`);
+if (r.dropouts) {
+  process.stderr.write(`wow-flutter: ${file}: warning: ${r.dropouts} dropout${r.dropouts === 1 ? "" : "s"} excluded ` +
+    "from the peak and RMS; a measurement for spec §3 needs dropouts 0 (D12)\n");
+}
 if (expectHz !== null && Math.abs(r.mean_hz / expectHz - 1) > 0.05) {
   process.stderr.write(`wow-flutter: mean ${meanText} is more than 5 % off --expect-hz ${expectHz}\n`);
   process.exit(1);
