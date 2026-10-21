@@ -135,7 +135,7 @@ test("--rpm 33.333 on a log made with 100/3 gives max < 0.1 ms (it means exactly
 });
 
 test("parseRpm: the 33⅓ spellings are exactly 100/3, 45 is 45, other positive numbers are taken as given", () => {
-  for (const s of ["33", "33.3", "33.33", "33.333", "33.3333", "33.30", "33.330", "100/3"]) assert.equal(parseRpm(s), 100 / 3, s);
+  for (const s of ["33", "33.0", "33.00", "33.3", "33.33", "33.333", "33.3333", "33.30", "33.330", "100/3"]) assert.equal(parseRpm(s), 100 / 3, s);
   assert.equal(parseRpm("45"), 45);
   assert.equal(parseRpm("78.26"), 78.26);
   for (const s of ["0", "-33", "x", "", "1e2", "33.34/1", "33.", "Infinity"]) assert.equal(parseRpm(s), null, s);
@@ -307,6 +307,19 @@ test("--deck picks that deck's lines (no deck key means deck 1)", () => {
   assert.ok(s1.max_ms < 0.1);
   // 30 ms at 10 s, less 0.75 ms (the end's centred median) and the 1.5 ms baseline (as in the --csv test).
   assert.ok(Math.abs(s2.final_ms - 27.75) < 0.2, `deck 2 final ${s2.final_ms}`);
+});
+
+// Review M3 #3: each deck's clock is checked on its own; deck 2 stamped 1 ms before deck 1 isn't a clock step.
+test("deck 2 lines stamped just before deck 1's are not backsteps and don't stretch deck 1's time", () => {
+  const d1 = makeLog({ seconds: 300, driftMs: (t) => (10 * t) / 300 });
+  const d2 = makeLog({ seconds: 300, extra: () => ({ deck: 2 }) });
+  for (const l of d2) l.t_us -= 1000;
+  const s = runJson(writeLog(d1.flatMap((l, i) => [l, d2[i]])));
+  assert.equal(s.t_backsteps, 0);
+  assert.equal(s.span_s, 300);
+  assert.ok(Math.abs(s.slope_ms_per_min - 2) < 0.02, `slope ${s.slope_ms_per_min}`);
+  const r = run([writeLog(d1.flatMap((l, i) => [l, d2[i]]), "b.jsonl"), "--track-seconds", String(TRACK_S)]);
+  assert.equal(r.stderr, "");
 });
 
 test("a duration more than 1 ms off --track-seconds is a warning, and --track-seconds is used", () => {

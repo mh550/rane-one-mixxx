@@ -23,17 +23,18 @@ function invalid(obj) {
 }
 
 // Telemetry text → { samples, warnings }. A sample is { line, t_us, ticks, playposition, rate_ratio, mode, deck,
-// duration, backstep }. Throws Error("<path>:<line>: …") on a line that breaks D11. A t_us lower than the line
-// before (the wall clock stepped back, NTP) is clamped to it with a warning, the sample gets backstep: true, and
-// the step is carried into every later line, so one clock step is one warning and the spacing after it is kept.
+// duration, backstep }. Throws Error("<path>:<line>: …") on a line that breaks D11. A t_us lower than the same
+// deck's line before (the wall clock stepped back, NTP) is clamped to it with a warning, the sample gets backstep:
+// true, and the step is carried into that deck's later lines, so one clock step is one warning and the spacing
+// after it is kept. Each deck is checked on its own: deck 2 stamped just before deck 1 is not a step (review M3 #3).
 // Unknown keys are ignored; a UTF-8 BOM, CRLF and a last line without its \n are accepted.
 export function parseTelemetry(text, path) {
   const lines = text.replace(/^\ufeff/, "").split("\n");
   if (lines[lines.length - 1] === "") lines.pop();
   const samples = [];
   const warnings = [];
-  let last = -Infinity;
-  let shift = 0; // µs added to every line since the clock stepped back
+  const last = { 1: -Infinity, 2: -Infinity };
+  const shift = { 1: 0, 2: 0 }; // µs added to a deck's lines since its clock stepped back
   for (let i = 0; i < lines.length; i++) {
     const where = `${path}:${i + 1}`;
     if (lines[i].trim() === "") throw new Error(`${where}: blank line`);
@@ -46,26 +47,28 @@ export function parseTelemetry(text, path) {
     if (obj === null || typeof obj !== "object" || Array.isArray(obj)) throw new Error(`${where}: not a JSON object`);
     const why = invalid(obj);
     if (why) throw new Error(`${where}: ${why}`);
-    let t_us = obj.t_us + shift;
-    const backstep = t_us < last;
+    const deck = obj.deck ?? 1;
+    let t_us = obj.t_us + shift[deck];
+    const backstep = t_us < last[deck];
     if (backstep) {
-      warnings.push(`${where}: t_us goes back ${last - t_us} µs; clamped to the line before`);
-      shift += last - t_us;
-      t_us = last;
+      warnings.push(`${where}: t_us goes back ${last[deck] - t_us} µs; clamped to the line before`);
+      shift[deck] += last[deck] - t_us;
+      t_us = last[deck];
     }
-    last = t_us;
+    last[deck] = t_us;
     samples.push({
       line: i + 1, t_us, ticks: obj.ticks, playposition: obj.playposition, rate_ratio: obj.rate_ratio, mode: obj.mode,
-      deck: obj.deck ?? 1, duration: obj.duration, backstep,
+      deck, duration: obj.duration, backstep,
     });
   }
   return { samples, warnings };
 }
 
-// "33", "33.3", "33.33", "33.333", … (trailing zeros too: "33.30") and "100/3" are exactly 100/3 (a literal 33.333 is 1.0e-5 low: 3 ms of fake
-// drift over 5 min); any other positive decimal is taken as given. → number, or null if it isn't one.
+// "33", "33.0", "33.3", "33.33", "33.333", … (trailing zeros too: "33.30") and "100/3" are exactly 100/3 (a literal
+// 33.333 is 1.0e-5 low: 3 ms of fake drift over 5 min; 33.0 is 1 % low, review M3 #4); any other positive decimal
+// is taken as given. → number, or null if it isn't one.
 export function parseRpm(s) {
-  if (s === "100/3" || /^33(\.3+0*)?$/.test(s)) return 100 / 3;
+  if (s === "100/3" || /^33(\.(3+|0)0*)?$/.test(s)) return 100 / 3;
   if (!/^(\d+(\.\d+)?|\.\d+)$/.test(s)) return null;
   const v = Number(s);
   return v > 0 ? v : null;

@@ -78,8 +78,11 @@ if (/rane|alsa_|bluez_/i.test(sink)) {
 }
 
 const frames = Math.round(seconds * RATE);
-const graceMs = Number(process.env.RECORD_OUTPUT_GRACE_MS ?? 5000);
-if (!(graceMs >= 0)) fail(`RECORD_OUTPUT_GRACE_MS must be milliseconds, not '${process.env.RECORD_OUTPUT_GRACE_MS}'`);
+const graceText = process.env.RECORD_OUTPUT_GRACE_MS ?? "5000";
+const graceMs = Number(graceText);
+if (!/^\d{1,6}$/.test(graceText) || graceMs > 600000) {
+  fail(`RECORD_OUTPUT_GRACE_MS must be whole milliseconds from 0 to 600000, not '${graceText}'`);
+}
 const outDir = dirname(out);
 let outStat = null;
 try {

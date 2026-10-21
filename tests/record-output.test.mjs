@@ -275,6 +275,21 @@ test("a pw-record that never exits is killed after --seconds plus the grace and 
   }
 });
 
+// Review M3 #5: an empty, huge or fractional grace used to time every recording out (0 ms, or setTimeout's 1 ms).
+test("RECORD_OUTPUT_GRACE_MS must be whole milliseconds from 0 to 600000; anything else exits 1 before pw-record", () => {
+  const t = setup();
+  try {
+    for (const v of ["", "Infinity", "3000000000", "600001", "1.5", "-1", "x"]) {
+      const r = t.run(["--seconds", "0.1", join(t.out, "x.wav")], { RECORD_OUTPUT_GRACE_MS: v });
+      assert.equal(r.status, 1, `'${v}'`);
+      assert.match(r.stderr, /RECORD_OUTPUT_GRACE_MS must be whole milliseconds from 0 to 600000/, `'${v}'`);
+    }
+    assert.deepEqual(t.calls(), []);
+  } finally {
+    t.done();
+  }
+});
+
 test("an existing output survives a failed recording and is replaced by a good one", () => {
   const t = setup();
   try {
