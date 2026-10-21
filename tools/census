@@ -1,0 +1,144 @@
+#!/usr/bin/env node
+// Census of M2 JSONL captures: one CSV row per control (the MK1 MIDI map), or with --diff, how those rows line up
+// with the MK2 djay map (a hint, D6: nothing moves from the MK2 map into the MK1 file).
+// SysEx and system messages get no row; they are counted on stderr (SysEx by its first 4 payload bytes).
+// Exit: 0 written · 1 bad input or I/O failure · 2 usage
+// Spec: docs/plans/2026-10-19-M2-capture-replay.md, section "Census"; the rules live in tools/lib/census.mjs.
+import { readFileSync, writeFileSync } from "node:fs";
+import { relative, resolve, isAbsolute } from "node:path";
+import { fileURLToPath } from "node:url";
+import { readJsonl } from "./lib/jsonl.mjs";
+import { localDate } from "./lib/local-date.mjs";
+import { census, formatCsv, parseCsv, readMk2, readCensusCsv, diffCensus, HEADER, DIFF_HEADER } from "./lib/census.mjs";
+
+const USAGE = [
+  "usage: tools/census <file.jsonl>… [--out <file.csv> [--force]] [--shift <ch>:<note>] [--comment <text>]",
+  "       tools/census --diff <mk2-map.csv> [<file.jsonl>…]",
+].join("\n");
+const HELP = `${USAGE}
+Writes one CSV row per control seen in the captures (columns: ${HEADER.join(",")}).
+  --out <file.csv>     write there instead of stdout; refused if it exists, unless --force
+  --shift <ch>:<note>  fill the shift column: true/false/both by whether that note (channel 1..16) was held;
+                       the MK2 map's Shift is --shift 16:50 (UNVERIFIED for the MK1)
+  --comment <text>     an extra "# <text>" line after the first comment line
+  --diff <mk2.csv>     print instead, as CSV on stdout: ${DIFF_HEADER.join(",")}
+                       (diff is only-mk1, only-mk2 or both; MK2 channels are 0-based, shown here 1-based);
+                       with no capture file, the MK1 side is reference/rane-one-mk1-midi-map.csv
+Exit: 0 written · 1 bad input or I/O failure · 2 usage
+`;
+
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
+
+function usage(why) {
+  if (why) process.stderr.write(`census: ${why}\n`);
+  process.stderr.write(USAGE + "\n");
+  process.exit(2);
+}
+const fail = (msg) => {
+  process.stderr.write(`census: ${msg}\n`);
+  process.exit(1);
+};
+
+const args = process.argv.slice(2);
+if (args.length === 1 && args[0] === "--help") {
+  process.stdout.write(HELP);
+  process.exit(0);
+}
+const inputs = [];
+const opt = {};
+for (let i = 0; i < args.length; i++) {
+  const a = args[i];
+  if (a === "--force") opt.force = true;
+  else if (["--out", "--shift", "--comment", "--diff"].includes(a)) {
+    const key = a.slice(2);
+    if (key in opt) usage(`${a} given twice`);
+    const v = args[i + 1];
+    if (v === undefined || v === "" || v.startsWith("--")) usage(`${a} needs a value`);
+    opt[key] = args[++i];
+  } else if (a.startsWith("-")) usage(`unknown option ${a}`);
+  else inputs.push(a);
+}
+if (!inputs.length && !("diff" in opt)) usage("no capture file given");
+if (opt.force && !("out" in opt)) usage("--force needs --out");
+if ("diff" in opt && ["out", "force", "shift", "comment"].some((k) => k in opt)) usage("--diff prints to stdout and takes only capture files");
+if (/[\r\n]/.test(opt.comment ?? "")) usage("--comment must be one line (no line break)");
+const seen = new Set();
+for (const f of inputs) {
+  if (seen.has(resolve(f))) usage(`${f} given twice`);
+  seen.add(resolve(f));
+}
+let shift = null;
+if ("shift" in opt) {
+  const m = /^(\d+):(\d+)$/.exec(opt.shift);
+  if (!m || +m[1] < 1 || +m[1] > 16 || +m[2] > 127) usage("--shift is <channel 1..16>:<note 0..127>");
+  shift = { ch: +m[1], note: +m[2] };
+}
+
+// Repo-relative name for source_file; a file outside the repo keeps its absolute path.
+const name = (f) => {
+  const rel = relative(ROOT, resolve(f));
+  return rel.startsWith("..") || isAbsolute(rel) ? resolve(f) : rel;
+};
+
+const sources = [];
+let total = 0, system = 0;
+const sysex = new Map();
+try {
+  for (const f of inputs) {
+    const records = readJsonl(f);
+    sources.push({ file: name(f), records });
+    total += records.length;
+    for (const r of records) {
+      if (r.type === "sysex") {
+        const head = r.bytes.slice(2, 10);
+        sysex.set(head, (sysex.get(head) ?? 0) + 1);
+      } else if (r.ch === null) system++;
+    }
+  }
+} catch (err) {
+  fail(err.message);
+}
+const MK1 = "reference/rane-one-mk1-midi-map.csv";
+let rows;
+if (inputs.length) rows = census(sources, { shift, log: (text) => process.stderr.write(`census: ${text}\n`) });
+else {
+  try {
+    rows = readCensusCsv(readFileSync(new URL(`../${MK1}`, import.meta.url), "utf8"));
+  } catch (err) {
+    fail(`${MK1}: ${err.message}`);
+  }
+}
+const nSysex = [...sysex.values()].reduce((a, b) => a + b, 0);
+const heads = [...sysex].map(([h, n]) => `${h || "(empty)"} ×${n}`).join(", ");
+const counts = !inputs.length ? `${MK1}: ${rows.length} rows` : `${total} messages from ${inputs.length} file(s), ${rows.length} rows; SysEx ${nSysex}${nSysex ? ` (first payload bytes: ${heads})` : ""}, system ${system}`;
+
+if ("diff" in opt) {
+  let mk2;
+  try {
+    mk2 = readMk2(parseCsv(readFileSync(opt.diff, "utf8")));
+  } catch (err) {
+    fail(`${opt.diff}: ${err.message}`);
+  }
+  const lines = diffCensus(rows, mk2);
+  process.stdout.write(formatCsv(DIFF_HEADER, lines));
+  const n = (k) => lines.filter((d) => d.diff === k).length;
+  process.stderr.write(`census: ${counts}; diff: both ${n("both")}, only-mk1 ${n("only-mk1")}, only-mk2 ${n("only-mk2")}\n`);
+  process.exit(0);
+}
+
+// Shell-quoted where needed; a line break in a file name is shown as \n so the comment stays one line.
+const shown = args.map((a) => (/^[\w./:@%+=-]+$/.test(a) ? a : `'${a.replace(/'/g, "'\\''")}'`).replace(/\r?\n|\r/g, "\\n")).join(" ");
+const comments = [`rane-one-mk1-midi-map · tools/census ${shown} · ${localDate(new Date())}`];
+if ("comment" in opt) comments.push(opt.comment);
+const csv = formatCsv(HEADER, rows, comments);
+if ("out" in opt) {
+  try {
+    writeFileSync(opt.out, csv, { flag: opt.force ? "w" : "wx" });
+  } catch (err) {
+    fail(err.code === "EEXIST" ? `${opt.out} exists; use --force to overwrite` : `writing ${opt.out}: ${err.message}`);
+  }
+  process.stderr.write(`census: wrote ${opt.out}: ${counts}\n`);
+} else {
+  process.stdout.write(csv);
+  process.stderr.write(`census: ${counts}\n`);
+}

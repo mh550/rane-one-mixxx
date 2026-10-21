@@ -1,25 +1,47 @@
 #!/usr/bin/env bash
 # The only sanctioned way to send MIDI from this project. Refuses the Rane One unless Michael has armed it
-# (he runs `touch ~/.rane-armed` while he is at the controller and removes it when he leaves).
+# (`touch ~/.rane-armed`; armed standing since 2026-10-20, D13; he removes it to disarm).
 #   tools/midi-send raw  <rawmidi device, e.g. hw:3,0,0> <hex bytes…>    (amidi -S)
 #   tools/midi-send play <seq client:port, e.g. 14:0>    <file.mid>       (aplaymidi)
-# Exit: 0 sent · 2 usage · 3 refused (Rane One, not armed) · 4 refused (unknown destination)
+# Exit: 0 sent · 2 usage · 3 refused (Rane One or a route to it, not armed) · 4 refused (unknown destination)
+# Subscriptions are checked once, before sending; a subscription added while aplaymidi plays is not seen.
 set -euo pipefail
-ARM=${RANE_ARM_FILE:-$HOME/.rane-armed}
-usage() { sed -n 4,5p "$0" >&2; exit 2; }
+here=$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd) # lib/ next to the real file
+ARM=$HOME/.rane-armed # only this file arms the gate (CLAUDE.md); tests point HOME at a temp dir
+usage() { sed -n "4,5s/^#   /usage: /p" "$0" >&2; exit 2; }
 (( $# >= 3 )) || usage
 mode=$1 dest=$2; shift 2
 case $mode in
-  raw)  name=$(amidi -l | awk -v d="$dest" '$2 == d { $1 = ""; $2 = ""; sub(/^ +/, ""); print; exit }') ;;
-  play) [[ $dest =~ ^([0-9]+):[0-9]+$ ]] || usage
-        name=$(aconnect -o | sed -n "s/^client ${BASH_REMATCH[1]}: '\\(.*\\)'.*/\\1/p" | head -1) ;;
+  raw)  for b; do [[ $b =~ ^([0-9A-Fa-f]{2})+$ ]] || usage; done
+        name=$(amidi -l | awk -v d="$dest" '$2 == d { $1 = ""; $2 = ""; sub(/^ +/, ""); print; exit }') ;;
+  play) # One file, never an option: aplaymidi would read `-p 24:0` or `--port=24:0` anywhere as more ports.
+        (( $# == 1 )) && [[ $1 != -* ]] || usage
+        [[ $dest =~ ^([0-9]{1,3}):([0-9]{1,3})$ ]] || usage
+        # Normalised (no leading zeros), so the route check and aplaymidi see the same address.
+        dest=$((10#${BASH_REMATCH[1]})):$((10#${BASH_REMATCH[2]}))
+        name=$(aconnect -o | sed -n "s/^client ${dest%%:*}: '\\(.*\\)' \\[.*/\\1/p" | head -1) ;;
   *)    usage ;;
 esac
 [[ -n $name ]] || { echo "refused: $dest is not a known MIDI destination" >&2; exit 4; }
 if [[ ${name,,} == *rane* && ! -f $ARM ]]; then
-  echo "refused: $dest is '$name' and $ARM is absent (Michael must be at the controller)" >&2; exit 3
+  echo "refused: $dest is '$name' and $ARM is absent (disarmed: only Michael re-arms it, D13)" >&2; exit 3
+fi
+# Follow the destination's subscriptions, transitively, and refuse if any reaches a Rane client (the walk and why:
+# lib/rane-route.awk). For `raw`, the walk starts at every port of the card's kernel seq client. Fails closed.
+if [[ ! -f $ARM ]]; then
+  card=
+  if [[ $mode == raw ]]; then
+    [[ $dest =~ ^hw:([0-9]+)(,|$) ]] || { echo "refused: cannot tell the card of $dest" >&2; exit 3; }
+    card=$((10#${BASH_REMATCH[1]})) dest_start=
+  else dest_start=$dest
+  fi
+  conns=$(aconnect -l) || { echo "refused: aconnect -l failed, cannot rule out a route to the Rane One" >&2; exit 3; }
+  rane=$(awk -v start="$dest_start" -v card="$card" -f "$here/lib/rane-route.awk" <<< "$conns") || {
+    echo "refused: cannot parse aconnect -l, cannot rule out a route to the Rane One" >&2; exit 3; }
+  [[ -z $rane ]] || {
+    echo "refused: $dest is subscribed onward to '$rane' and $ARM is absent (aconnect -l)" >&2; exit 3; }
 fi
 case $mode in
   raw)  exec amidi -p "$dest" -S "$*" ;;
-  play) exec aplaymidi -p "$dest" "$@" ;;
+  play) exec aplaymidi -p "$dest" -- "$1" ;;
 esac

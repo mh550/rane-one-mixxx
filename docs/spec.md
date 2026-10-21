@@ -29,10 +29,10 @@ Nobody has done this before: Mixxx ships no Rane One mapping, and no motorized c
 
 | What | How it's measured | Target |
 |---|---|---|
-| Pitch stability, motor on, hands off | 1 kHz test tone through Mixxx, recorded, analyzed | wow & flutter ≤ 0.1 % |
-| Drift, motor on | 5 min: integrated platter position vs Mixxx `playposition` | < 10 ms |
-| Return to mark | cue, scratch routine, platter back to a tape mark | ≤ 1/50 revolution |
-| Switch-over | 20 touch/release cycles, recorded | no audible discontinuity; no sample jump > 1 ms |
+| Pitch stability, motor on, hands off | 1 kHz test tone through Mixxx (`tools/make-test-audio tone`), recorded (`tools/record-output`), analyzed (`tools/wow-flutter`, D12) | wow & flutter ≤ 0.1 % peak, `dropouts 0` |
+| Drift, motor on | 5 min: integrated platter position vs Mixxx `playposition` (`tools/drift` on the D11 telemetry log, M7) | max \|drift\| < 10 ms |
+| Return to mark | cue, scratch routine, platter back to a tape mark | ≤ 1/50 revolution (no M3 tool: by eye, M8) |
+| Switch-over | 20 touch/release cycles, recorded (`tools/record-output`) | no audible discontinuity; no sample jump > 1 ms (no M3 tool yet; `tools/make-test-audio clicks` is for M7/M8) |
 | Failure | unplug USB, garbage MIDI, a script exception | the music keeps playing at the fader rate |
 
 ## 4. Architecture
@@ -49,7 +49,8 @@ Nobody has done this before: Mixxx ships no Rane One mapping, and no motorized c
 
 ### Night 1 (queued 2026-10-19): M1–M4. No hardware output; Michael is asleep.
 
-**M1 · Dev loop.** A session can launch Mixxx safely, load the mapping, feed it MIDI and read the result.
+**M1 · Dev loop.** **Done 2026-10-19** (plan and evidence: `docs/plans/2026-10-19-M1-dev-loop.md`). A session can
+launch Mixxx safely, load the mapping, feed it MIDI and read the result.
 - `tools/mixxx-dev`: start/stop Flatpak Mixxx with the dev profile (`--settings-path
   ~/.var/app/org.mixxx.Mixxx/dev-profile/ --controller-debug --controller-abort-on-warning --developer`),
   tracking its pid; the dev profile's sound config is 48 kHz and outputs to a PipeWire null sink (a tool creates
@@ -61,7 +62,9 @@ Nobody has done this before: Mixxx ships no Rane One mapping, and no motorized c
 - A MIDI byte-stream parser (running status, SysEx, real-time bytes) with unit tests; it's the base for capture
   and replay.
 
-**M2 · Capture and replay.** Recording the controller is cheap, labelled and repeatable.
+**M2 · Capture and replay.** **Done 2026-10-21** (plan: `docs/plans/2026-10-19-M2-capture-replay.md`; review:
+`.harness/runs/rane-one-mixxx-2026-10-19/reviews/M2-findings.md`). Recording the controller is cheap, labelled
+and repeatable.
 - `tools/capture`: record from a port **by name** into `captures/<session>/<step>.jsonl` (one message per line:
   host time in µs, raw bytes, parsed form). Zero-dependency options to weigh: reading the rawmidi device
   (`/dev/snd/midiC<card>D0`) from Node with `process.hrtime`, or `arecordmidi`. It is read-only.
@@ -77,7 +80,9 @@ Nobody has done this before: Mixxx ships no Rane One mapping, and no motorized c
   what to have ready (tape mark on each platter), and how to commit the result. This is the night's handoff;
   give it `after` only on the capture-session feature so nothing else can block it.
 
-**M3 · Measurement tools.** Objective numbers for later milestones, all testable without hardware.
+**M3 · Measurement tools.** **Done 2026-10-21** (plan: `docs/plans/2026-10-19-M3-measurement.md`; review:
+`.harness/runs/rane-one-mixxx-2026-10-19/reviews/M3-findings.md`). Objective numbers for later milestones, all
+testable without hardware.
 - `tools/make-test-audio`: a 1 kHz sine and a click track (48 kHz WAV, written by Node).
 - `tools/wow-flutter`: WAV in → frequency-deviation stats (peak, RMS, weighted if feasible). Tests: synthetic
   tones with a known FM depth come back within tolerance.

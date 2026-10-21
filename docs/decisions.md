@@ -24,3 +24,125 @@ Newest last. `*default*` = taken as the simplest reversible default, waiting for
 - **D8 · `rea` and Serato reverse engineering are a later phase**, starting with a USB capture of Serato driving
   the One on Michael's Windows laptop; decompiling Serato only as a last resort, and only protocol facts (never
   code) go into this repo. (2026-10-19)
+- **D9 *default* · Dev-loop safety: null sink, routing, instance tracking, night-time port.** Mixxx's audio goes
+  to a PipeWire null sink named `mixxx-dev` (48 kHz, 2 ch, `pactl load-module module-null-sink`), created and
+  removed by `tools/null-sink`, which unloads only the module id it loaded and never changes the default sink.
+  `tools/null-sink down` refuses while a stream is on the sink (PipeWire would move it to the default sink, the
+  Rane One). Routing: `flatpak run --env=PULSE_SINK=mixxx-dev` (PortAudio ALSA `pulse` device, in a
+  `soundconfig.xml` the launcher rewrites before every start), the stream named `mixxx-dev` via
+  `PULSE_PROP_OVERRIDE`, checked after every launch with `pactl list sink-inputs`; on a mismatch the launcher
+  stops its Mixxx at once. A dev Mixxx is tracked by
+  the Flatpak instance id that `flatpak run --instance-id-fd` writes to `dev-profile/mixxx-dev.instance`, and
+  stopped with `flatpak kill <that id>`, never `flatpak kill org.mixxx.Mixxx` (this is how "stop it by its pid"
+  is met: the id maps to the wrapper pid in `flatpak ps`). The launch adds
+  `--log-flush-level debug` to the CLAUDE.md command, because the stop is a hard kill (Mixxx 2.5 has no
+  SIGTERM handler) and the log must not lose its tail. At night the dev profile binds the mapping only to
+  `Midi Through Port-0`; the real Rane ONE port stays unbound until Michael says otherwise, and the mapping
+  has no `<output>` and no `midi.send*`. Why: the system default sink is the Rane One, so unrouted audio would
+  play from the controller; an id from `--instance-id-fd` cannot be confused with a Mixxx Michael started.
+  Plan: `docs/plans/2026-10-19-M1-dev-loop.md`. (2026-10-19)
+- **D10 *default* · The dev launcher's "Mixxx started" check reads the version from Mixxx's stdout, not
+  `mixxx.log`.** Mixxx 2.5.6 logs its version only through `qDebug()` in the default category
+  (`src/util/versionstore.cpp`, `logBuildDetails`). Under `--controller-debug`, which the CLAUDE.md launch
+  command requires, `controllerDebugCategoryFilter` (`src/util/logging.cpp`) turns Debug off for every category
+  except `controller.*` and `js`, so no version line ever reaches `mixxx.log`. Seen live 2026-10-19 (M1-04): two
+  launches, one with `--log-level debug` added, and both logs held only Info and Warning lines. `tools/mixxx-dev
+  start` therefore treats Mixxx as started when two things hold: a new `mixxx.log` (new inode, non-empty), and the
+  exact line `Configuration file is at the current version "<flatpak info version>"` on this launch's stdout
+  (`dev-profile/mixxx-dev.stdout`, truncated at every launch). `src/preferences/upgrade.cpp` prints that line
+  with the running binary's `VersionStore::version()` once `mixxx.cfg`'s `Version` matches it, which the seed
+  makes sure of. That line never reaches `mixxx.log` either: the `CoreServices` constructor runs
+  `initializeSettings()` (the upgrade) before `initializeLogging()` (re-checked on the `2.5.6` tag, M1-04 retry). Why: it is the only place the running version shows, without dropping `--controller-debug`.
+  The same session also found that a new PipeWire stream briefly reports `Sink: 4294967295` (not linked yet).
+  The routing check counts such a stream as neither routed nor misrouted. (2026-10-19)
+- **D11 *default* · Telemetry format for drift.** One JSON object per line in `dev-profile/telemetry.jsonl`, with
+  the required keys `t_us` (host µs, non-decreasing), `ticks` (unwrapped encoder ticks), `timer` (unwrapped
+  controller timestamp counter), `playposition` (Mixxx's, nominally 0..1), `rate_ratio` (the platter speed
+  ratio the core estimated) and `mode` (`clock`|`platter`), plus the optional `deck` (1|2, default 1) and
+  `duration` (track seconds). Readers ignore unknown keys, reject a missing key naming the line, and clamp a
+  backward `t_us` (wall clock) with a warning. Mixxx scripts can't write
+  files (no file API in the 2.5 `engine-api.d.ts`), so M7 logs `RaneOne telemetry <json>` through
+  `console.log`, at most 20 Hz per deck, and a host step extracts those lines from `mixxx.log` into the file.
+  Why: `tools/drift` (M3) and the mapping (M7) can then be built independently; JSONL matches the M2 capture
+  files. Plan: `docs/plans/2026-10-19-M3-measurement.md` § Telemetry format. (2026-10-19)
+- **D12 *default* · How "wow & flutter" in spec §3 is measured.** Unweighted, in percent of the mean frequency, by
+  `tools/wow-flutter`: rising zero crossings with linear interpolation, per-cycle frequency, then a high-pass
+  with its passband from 0.5 Hz (a 2nd-order Butterworth with its corner at 0.2 Hz, run zero-phase; net gain 0.975
+  at 0.5 Hz). The target (≤ 0.1 %) applies to the **peak** deviation; RMS and the worst 1-s window are reported
+  too. Dropouts are counted separately, not as flutter, and a measurement for §3 needs `dropouts 0` (the peak
+  leaves them out; the tool warns). A run of ≥ 3 full-level cycles off the same way is a speed change, so it is
+  flutter, not a dropout; statistics skip 2 s at each end (filter ringing), down to 1 s for short tones (M3
+  review #1, #2, 2026-10-21). Why: a corner at 0.5 Hz itself halves a 0.5 Hz wow when
+  run zero-phase (prototype: 0.252 % for a 0.5 % tone), which would let slow motor wobble pass unseen and fails
+  M3-03's 0.5 Hz test. Plan: `docs/plans/2026-10-19-M3-measurement.md` § wow-flutter algorithm. (2026-10-19)
+- **D13 · Sending to the Rane One is allowed, armed standing (Michael, 2026-10-20).** Supersedes D4's "no
+  outbound MIDI" as a safety rule, and D9's night-time port rule: the One has nothing plugged into it and is not
+  in use, so a session may send to it through `tools/midi-send` and may bind the dev profile's mapping to the
+  real `Rane ONE` port as well as `Midi Through Port-0` when that helps a test. `~/.rane-armed` stays the switch:
+  Michael created it and leaves it in place; when it is gone, nothing is sent. Still out of scope (D4 scope part):
+  shipping motor/LED/display output in the mapping. Replays still go through `Midi Through` so they stay
+  repeatable. Guard: send only messages traceable to a capture, Mixxx's docs or the MK2 djay map, never SysEx,
+  and log every send in progress. Audio rules (D7, D9 null sink) are unchanged: the measurements read the null
+  sink. (2026-10-20)
+- **D14 *default* · Capture backend: `tools/capture` reads the rawmidi device read-only.** It resolves the port
+  by name from `amidi -l` (`--port 'Rane ONE MIDI 1'` → `hw:C,D,0` → `/dev/snd/midiC<C>D<D>`, resolved on every
+  run because card numbers change on replug). A child process opens the device with `fs.openSync(path, "r")`
+  (O_RDONLY) and stamps each `read()` with `process.hrtime`. The output is the M2 JSONL format (`t_us`, `bytes`,
+  `type`, `ch`, `d1`, `d2`, `value`). `--device <path>` skips the lookup, for tests (a FIFO). The manual fallback is
+  `arecordmidi -p 'Rane ONE' -b 60 -t 1000` (1 ms ticks, the header of `captures/2026-10-19-quick/platter.mid`)
+  plus `tools/capture-convert`. Why: zero dependencies, µs host stamps rather than arecordmidi's 1 ms ticks, and
+  a read-only fd can't send anything. The child exists because `process.exit()` hung while a worker thread was
+  blocked reading the One's rawmidi device, and a SIGTERM to a child ends a blocked read or open (seen
+  2026-10-20). A busy port (Mixxx, aseqdump) makes a blocking open wait indefinitely, so after 2 s capture exits 5
+  and says who to close. The feature list's M2-01 step 3 names this decision D10, which was already taken.
+  Plan: `docs/plans/2026-10-19-M2-capture-replay.md` § Capture backend. (2026-10-20)
+- **D15 *default* · The capture session keeps spec §6 whole and is timed honestly at ≈ 28 min**, over the 25 min
+  that M2-06 step 2 and M2-07 step 1 ask for. The plan's per-step estimates come to 28.15 min of recording plus
+  about 5 min of setup. Most of it is the census: every pad in every pad mode with and without Shift, and every
+  button held 1 s with and without Shift. Why: estimates squeezed to fit 25 would mislead Michael at the
+  controller, and dropping §6 content loses census rows M6 needs. If Michael wants 25: pads with Shift in one mode
+  only (−2 min), and the 45 step at 30 s (−1 min). Plan: `docs/plans/2026-10-19-M2-capture-replay.md` § Capture
+  session. (2026-10-20)
+  **Superseded in part by D17** (2026-10-21): the timing stays honest, but some recordings became optional extras.
+- **D16 *default* · `tools/capture-convert` accepts divided SysEx and refuses dropped bytes.** The M2 plan said an
+  F0 event must make exactly one message. SMF 1.0 lets a long SysEx be split into an F0 packet without F7 plus F7
+  continuations, and arecordmidi is believed to write long SysEx that way (UNVERIFIED: no SysEx from the One
+  seen yet). So only a channel event or a complete `F0 … F7` must end in its own message. An F0 packet or an F7
+  event may make any number, a SysEx still open at the end is written truncated, and `readSmf` flags F7 events
+  `escape: true`. Bytes the parser can't place in any message make the conversion fail (exit 1, no file) unless
+  `--allow-dropped`, because `bytes` is the ground truth and the JSONL can't show them. `--force` replaces the
+  output through a temp file and rename; without it, an existing output identical to the conversion is a no-op
+  (exit 0), so the step command re-runs on a committed file. Found by the M2-02 review. (2026-10-20)
+- **D17 *default* · The capture session is 24.75 min of §6 steps, plus 4.4 min of optional extras at the end.**
+  M2-06 step 2 (and M2-07 step 1) still say "under 25 minutes", and D15's two cuts only reach 25.15. Estimates are
+  kept honest (D15) and no §6 content is dropped. Eight recordings move to the end of the session as extras that
+  `tools/capture-session` offers after §6.7, each skippable with `s`: deck pads with Shift in every mode but the
+  first (deck 1 and 2, 1.1 min each), and deck 2's fast and other-mode hand turns, motor hold, backspin and both
+  Stop Time stops (2.2 min). Why these: deck 1 covers each behaviour in the main session, deck 2's channel and
+  rates are still in it (slow, ten turns, touch, 33, 45, pitch), and the Shift pattern on pads shows in one mode.
+  The main pad steps grew from 2.0 to 1.4 + 1.1 min, because 2.0 was under the 128 presses it asked for. `--list`
+  prints the 7 groups (24.75 min), then the extras (4.40 min). To undo it: set `extra: false` on those steps in
+  `tools/lib/capture-session.mjs` (the total goes to 29.15 min) and change the cap in the two steps. Plan:
+  `docs/plans/2026-10-19-M2-capture-replay.md` § Capture session. (2026-10-21)
+- **D18 *default* · `tools/null-sink` gives `mixxx-dev` the `object.path` `mixxx-dev.monitor`, so `tools/record-output`
+  calls `pw-record --target mixxx-dev.monitor --rate 48000 --format s32 --channels 2 -P stream.capture.sink=true`.**
+  WirePlumber 0.5.12 links the first input-direction node (a sink, or another capture stream) whose `node.name` or
+  `object.path` equals a named target (`find-defined-target.lua`), and `mixxx-dev.monitor` is otherwise a name only Pulse clients see. Seen live
+  2026-10-21: on a plain null sink, `pw-record --target mixxx-dev.monitor … -P node.dont-fallback=true` printed
+  "defined target not found", exited 1 and left a 44-byte header-only WAV. With `object.path=mixxx-dev.monitor` in
+  the module's `sink_properties` (default sink and source unchanged), the same `--target` plus
+  `-P stream.capture.sink=true` linked `mixxx-dev:monitor_FL/FR` to it, nothing from any `alsa_input`, and wrote
+  96000 frames for `--sample-count 96000` (COUNT is frames); a 1 kHz tone played into `mixxx-dev` read 1000.000 Hz,
+  peak 0.0000 %, -6.00 dBFS. `pw-record` 1.6.8 also exits 1 after a complete recording, so the tool judges the WAV
+  it wrote (exact frame count, 48000 Hz, 2 ch, pcm32), never the exit code. Because pw-record also reads `auto` as
+  the default sink and a number as an `object.serial` (looked up with no sink check), the sink name must be plain
+  (`[A-Za-z][A-Za-z0-9_-]*`, not `auto`, no `rane`/`alsa_`/`bluez_`); `pactl -f json list sinks` must show exactly
+  one sink by that name, as `support.null-audio-sink`, with `object.path` `<sink>.monitor`, and no other sink
+  named or pathed `<sink>.monitor`, nor any recording stream in `pactl -f json list source-outputs` (WirePlumber
+  could pick either first; one that appears between that check and the link isn't seen). A `mixxx-dev` made before this lacks the
+  path: the tool exits 1 and says to run `tools/null-sink down && tools/null-sink up`. The stream also gets
+  `node.dont-move=true`, so a later move can't relink it. This replaced the first form of D18 (same day), which
+  sent `--target mixxx-dev -P stream.capture.sink=true`; it recorded the same monitor but didn't match M3-05 step 1
+  (`--target mixxx-dev.monitor`), so the M3 verify failed it. To undo: drop `object.path` from `tools/null-sink`
+  and pass `--target <sink>` in `tools/record-output` (the first form). Plan: `docs/plans/2026-10-19-M3-measurement.md`
+  § record-output. (2026-10-21)
