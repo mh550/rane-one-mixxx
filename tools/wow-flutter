@@ -5,6 +5,7 @@
 // Spec: docs/plans/2026-10-19-M3-measurement.md, section "wow-flutter algorithm"; the analysis is tools/lib/wow-flutter.mjs.
 import { readWav } from "./lib/wav.mjs";
 import { analyze } from "./lib/wow-flutter.mjs";
+import { DECIMAL } from "./lib/numbers.mjs";
 
 const USAGE = "usage: tools/wow-flutter <file.wav> [--channel <n>] [--json] [--expect-hz <hz>]";
 const HELP = `${USAGE}
@@ -53,7 +54,7 @@ for (let i = 0; i < args.length; i++) {
     if (!/^\d{1,5}$/.test(v)) usage(`bad --channel ${v}`);
     channel = Number(v);
   } else if (a === "--expect-hz") {
-    if (!/^(\d+(\.\d*)?|\.\d+)$/.test(v) || !(Number(v) > 0)) usage(`bad --expect-hz ${v}`);
+    if (!DECIMAL.test(v) || !(Number(v) > 0)) usage(`bad --expect-hz ${v}`);
     expectHz = Number(v);
   } else usage(`unknown option ${a}`);
 }

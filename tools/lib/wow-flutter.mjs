@@ -3,6 +3,8 @@
 // Unweighted (D12). Pure: samples in, numbers out; tools/wow-flutter does the file and the printing.
 // Spec: docs/plans/2026-10-19-M3-measurement.md, section "wow-flutter algorithm" (steps 1–10 are numbered there).
 
+import { median } from "./numbers.mjs";
+
 const MIN_RMS = 1e-3; // -60 dBFS
 const BAD_PERIOD = 0.05; // a cycle more than 5 % off the median period is bad
 const BAD_PEAK = 0.5; // … or one whose peak is below half the median cycle peak
@@ -17,12 +19,6 @@ const WINDOW_S = 1;
 const HOP_S = 0.1;
 const HP_CORNER_HZ = 0.2; // -3 dB corner of one pass; run twice, 0.5 Hz keeps 97.5 % (D12)
 const PAD_S = 3;
-
-const median = (a) => {
-  const s = Float64Array.from(a).sort();
-  const m = s.length >> 1;
-  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
-};
 
 const noSignal = (reason) => ({ signal: false, reason });
 
@@ -43,8 +39,8 @@ export function analyze(x, rate) {
   if (level < MIN_RMS) return noSignal(`rms ${level ? (20 * Math.log10(level)).toFixed(1) : "-inf"} dBFS, below -60`);
 
   // 3. Rising crossings y[i] < 0 ≤ y[i+1], in samples. 4. Each cycle's peak |y| between its two crossings.
-  const cross = [];
-  const peaks = [];
+  let cross = [];
+  let peaks = [];
   let peak = 0;
   for (let i = 0; i + 1 < n; i++) {
     const a = x[i] - dc;
@@ -71,10 +67,8 @@ export function analyze(x, rate) {
   while (!loud(first)) first++;
   let last = peaks.length - 1;
   while (!loud(last)) last--;
-  cross.splice(last + 2);
-  cross.splice(0, first);
-  peaks.splice(last + 1);
-  peaks.splice(0, first);
+  cross = cross.slice(first, last + 2);
+  peaks = peaks.slice(first, last + 1);
   const cycles = peaks.length;
   if (cycles < 3) return noSignal(`${cycles} cycles above the noise`);
   const period = new Float64Array(cycles);
@@ -154,11 +148,11 @@ export function analyze(x, rate) {
     }
     return lo;
   };
-  const stats = (from, to) => {
+  const stats = (ws, we) => {
     let m = 0;
     let s2 = 0;
     let c = 0;
-    for (let k = firstFrom(from); k < cycles && start(k) < to; k++) {
+    for (let k = firstFrom(ws); k < cycles && start(k) < we; k++) {
       if (!used(k)) continue;
       m = Math.max(m, Math.abs(f[k]));
       s2 += f[k] * f[k];

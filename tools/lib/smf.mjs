@@ -1,8 +1,8 @@
 // Standard MIDI File read/write: arecordmidi's captures in (tools/capture-convert), files for aplaymidi out
 // (tools/replay). Pure apart from the two file wrappers at the end.
 // Spec: docs/plans/2026-10-19-M2-capture-replay.md, section "SMF library".
-import { readFileSync, writeFileSync, renameSync, rmSync } from "node:fs";
-import { dirname, basename, join } from "node:path";
+import { readFileSync } from "node:fs";
+import { writeFileAtomic } from "./atomic-write.mjs";
 import { CHANNEL_LEN, hexBytes as hex } from "./midi-parse.mjs";
 
 const DEFAULT_TEMPO = 500000; // µs per quarter note until the first tempo event (SMF 1.0)
@@ -185,13 +185,5 @@ export function readSmfFile(path) {
 
 // Writes to a temp file in the same directory, then renames it over `path`.
 export function writeSmfFile(path, opts) {
-  const buf = writeSmf(opts);
-  const tmp = join(dirname(path), `.${basename(path)}.${process.pid}.tmp`);
-  try {
-    writeFileSync(tmp, buf, { flag: "wx" });
-    renameSync(tmp, path);
-  } catch (err) {
-    rmSync(tmp, { force: true });
-    throw err;
-  }
+  writeFileAtomic(path, writeSmf(opts));
 }

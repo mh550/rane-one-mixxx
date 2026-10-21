@@ -2,8 +2,8 @@
 // Samples are numbers in [-1, 1], one array per channel (never interleaved). Decoded channels are Float64Array,
 // which holds every format exactly (float32 can't hold a 32-bit PCM sample).
 // Spec: docs/plans/2026-10-19-M3-measurement.md, section "WAV library".
-import { readFileSync, writeFileSync, renameSync, rmSync } from "node:fs";
-import { dirname, basename, join } from "node:path";
+import { readFileSync } from "node:fs";
+import { writeFileAtomic } from "./atomic-write.mjs";
 
 export const FORMATS = ["pcm16", "pcm24", "pcm32", "float32"];
 const BYTES = { pcm16: 2, pcm24: 3, pcm32: 4, float32: 4 };
@@ -174,15 +174,7 @@ function decodeData(buf, start, frames, { format, nch, sampleRate, blockAlign },
 
 // Writes to a temp file in the same directory, then renames it over `path`, so a failure leaves the old file.
 export function writeWav(path, opts) {
-  const buf = encodeWav(opts);
-  const tmp = join(dirname(path), `.${basename(path)}.${process.pid}.tmp`);
-  try {
-    writeFileSync(tmp, buf, { flag: "wx" });
-    renameSync(tmp, path);
-  } catch (err) {
-    rmSync(tmp, { force: true });
-    throw err;
-  }
+  writeFileAtomic(path, encodeWav(opts));
 }
 
 export function readWav(path, opts) {

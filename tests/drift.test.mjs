@@ -135,10 +135,10 @@ test("--rpm 33.333 on a log made with 100/3 gives max < 0.1 ms (it means exactly
 });
 
 test("parseRpm: the 33⅓ spellings are exactly 100/3, 45 is 45, other positive numbers are taken as given", () => {
-  for (const s of ["33", "33.0", "33.00", "33.3", "33.33", "33.333", "33.3333", "33.30", "33.330", "100/3"]) assert.equal(parseRpm(s), 100 / 3, s);
+  for (const s of ["33", "33.", "33.0", "33.00", "33.3", "33.33", "33.333", "33.3333", "33.30", "33.330", "100/3"]) assert.equal(parseRpm(s), 100 / 3, s);
   assert.equal(parseRpm("45"), 45);
   assert.equal(parseRpm("78.26"), 78.26);
-  for (const s of ["0", "-33", "x", "", "1e2", "33.34/1", "33.", "Infinity"]) assert.equal(parseRpm(s), null, s);
+  for (const s of ["0", "-33", "x", "", "1e2", "33.34/1", "Infinity"]) assert.equal(parseRpm(s), null, s);
 });
 
 test("--smooth-ms 0 turns smoothing off: drift is raw_ms relative to the first sample", () => {

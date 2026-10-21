@@ -5,6 +5,7 @@
 // Spec: docs/plans/2026-10-19-M3-measurement.md, section "drift"; the analysis is tools/lib/drift.mjs.
 import { readFileSync } from "node:fs";
 import { parseTelemetry, parseRpm, analyzeDrift } from "./lib/drift.mjs";
+import { DECIMAL } from "./lib/numbers.mjs";
 
 const USAGE = "usage: tools/drift <telemetry.jsonl> --track-seconds <n> [--ticks-per-rev 3600] [--rpm 33.333] " +
   "[--deck 1] [--jump-ms 20] [--smooth-ms 1000] [--csv | --json]";
@@ -36,7 +37,6 @@ const fail = (why) => {
   process.exit(1);
 };
 
-const DECIMAL = /^(\d+(\.\d*)?|\.\d+)$/;
 const args = process.argv.slice(2);
 if (args.length === 1 && args[0] === "--help") {
   process.stdout.write(HELP);
