@@ -14,6 +14,16 @@ Every session reads it at startup.
 
 ---
 
+### 2026-10-21 09:20 · M2-05 · passes
+
+- **Changed:** new `tools/census` (CLI) and `tools/lib/census.mjs` (pure rules: rows, CSV read/write, MK2 reader, diff). New synthetic `tests/fixtures/census-small.jsonl` (140 lines) and `tests/fixtures/README.md`. New `reference/rane-one-mk1-midi-map.csv` (3 rows, marked partial). New `tests/census.test.mjs` (20) and 13 usage cases. The plan's Census section gained an "As built" list. Tests 315 → 349; `check.sh` green.
+- **Verified:** the platter census gives `pb ch1` 0..16383, `note ch1 0` vel 127 with a release, and `cc ch1 6` 0..127. A separate node one-liner over the JSONL gave the same numbers (29323 pb, 29323 CC 6, notes `90007F 800000` ×2). `tools/census --diff reference/rane-one-mk2-djay-midi-map.csv` (step 3 as written; with no capture it reads the MK1 CSV) gives both 2, only-mk1 1, only-mk2 193. awk counts 195 distinct MK2 channel/data/type groups. Mutation checks: 7 of 7 sabotages caught.
+- **Finding:** at MK2 channel 0, data 0 is a CC (`libraryRotary`) and data 6 a note (`loadTrack`). The MK1 sent **note 0 and CC 6** there, so the MK2 map is wrong about the MK1's channel 1 kinds (D6 holds: it's a hint).
+- **Review:** an Opus reviewer found 2 Important and 5 Minor issues, all fixed test-first. Important: 14-bit values were mis-paired when a capture opens mid-pair or the LSB updates alone. Values now follow the stream's MSB/LSB order with the last other half. Pair decisions go to stderr, since an n+32 button during a sweep could pass the plan's 90 % rule. Minor: adjacency is now on the whole channel stream, a line break in `--comment` and duplicate inputs are refused, `Object.hasOwn` replaces `in` for the MK2 msgType, and CC alternation is judged per file.
+- **Sent:** nothing to any MIDI port. No Mixxx was started.
+- **Next session (M2-06):** after a capture session, run `tools/census captures/<session>/*.jsonl --shift 16:50 --out reference/rane-one-mk1-midi-map.csv --force` (Shift 16:50 is the MK2's, UNVERIFIED). Read the stderr pair lines.
+- **Questions for Michael:** none new. D9–D12 and D14–D16 are still open.
+
 ### 2026-10-20 09:40 · M2-04 · passes
 
 - **Changed:** new `tools/replay` (JSONL → SMF at 1 tick = 1 ms → `tools/midi-send play <client>:0`; never starts a player itself). It drops non-channel messages and counts them, has `--from/--to/--speed`, `--dry-run [--out [--force]] [--to-port]`, and exits 4 when two clients have the same name. The gate's route walk moved byte-identical into `tools/lib/rane-route.awk`; replay runs it armed or not. New `tests/replay.test.mjs` (22), 2 midi-send tests and 17 usage cases. Tests 274 → 315; `check.sh` green.

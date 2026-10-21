@@ -264,7 +264,7 @@ into its progress entry (CLAUDE.md: log what you sent).
 
 ```
 tools/census <file.jsonl>… [--out reference/rane-one-mk1-midi-map.csv] [--shift <ch>:<note>] [--comment <text>]
-tools/census --diff reference/rane-one-mk2-djay-midi-map.csv <file.jsonl>…
+tools/census --diff reference/rane-one-mk2-djay-midi-map.csv [<file.jsonl>…]
 ```
 
 One row per control-shaped message group. The CSV header row is exactly
@@ -309,6 +309,31 @@ and the columns mean:
   CC 9/41 and a pitch bend, on two channels. Only the pair is `sends_on_release` `true`. CC 9/41 is one row. The
   sweep is 0/127. The order is checked. Then a `--diff` run against a 3-row MK2 extract checks one row of each
   `diff` kind.
+
+**As built (M2-05, 2026-10-21).** The rules live in `tools/lib/census.mjs` (pure); `tools/census` does the files.
+Refinements of the rules above:
+- 14-bit pair: "next to" means the neighbouring message on that channel (a note in between breaks it). When both
+  CCs have the same count, *each* must meet the 90 % share. Each accepted pair is reported on stderr with its
+  counts and share, so a false pair (say, a button on CC n+32 pressed during a CC n sweep) can be seen. Values
+  follow the stream's order: MSB first unless LSB→MSB neighbours outnumber MSB→LSB ones. Then each LSB completes a
+  value with the last MSB (LSB-only updates count), and a half that comes before any of the other completes nothing
+  (a capture that opens mid-pair). A CC that is a pair in one file and plain in another gives two rows (7-bit and
+  14-bit values are never mixed).
+- A note seen only as releases has an empty `min`/`max`. `sends_on_release` is always `false` for a pair, `A0`,
+  `C0`, `D0` and `E0`.
+- A CC button's alternation is judged within each file (a file may start on either setting).
+- `--shift` judges each message by the Shift state before it (so the Shift note's own row is `both`). Shift counts
+  as up at the start of each file.
+- `source_file` is repo-relative; a file outside the repo keeps its absolute path.
+- `--out` refuses an existing file unless `--force`. `--diff` prints to stdout and takes only capture files. A
+  `--comment` with a line break, and the same capture given twice, are usage errors.
+- `--diff` with no capture file takes the MK1 side from `reference/rane-one-mk1-midi-map.csv` (M2-05 step 3 runs it
+  that way); it gives the same output as diffing the capture the file came from.
+- `--diff`: a pair row also matches an MK2 row at its LSB number. Each (MK1 row, MK2 group) match is one `both`
+  line, so a row can appear twice. `status` is the MK1 kind for `both` and `only-mk1`, the MK2 kind for `only-mk2`
+  (empty for type 0). Against the real map (595 rows, 195 groups) the quick capture gives `both` 2, `only-mk1` 1
+  (`pb ch1`), `only-mk2` 193. The 2 `both` lines have `same_kind` `false`: MK2 channel 0 data 0 is a CC
+  (`libraryRotary`) and data 6 a note (`loadTrack`), while the One MK1 sent note 0 and CC 6 there.
 
 ## Capture session
 

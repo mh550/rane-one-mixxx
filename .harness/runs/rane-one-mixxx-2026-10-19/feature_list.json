@@ -139,7 +139,7 @@
         "`tools/census` on captures/2026-10-19-quick/platter.jsonl produces a CSV with exactly three rows (CC 6 ch 1, pitch bend ch 1, note 0 ch 1) and the output is saved as reference/rane-one-mk1-midi-map.csv with a header comment saying it is partial until the census capture.",
         "npm test is green."
       ],
-      "passes": false
+      "passes": true
     },
     {
       "id": "M2-06", "milestone": "M2", "kind": "build", "model": "opus",

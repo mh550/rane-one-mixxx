@@ -1,0 +1,6 @@
+# rane-one-mk1-midi-map · tools/census captures/2026-10-19-quick/platter.jsonl --out reference/rane-one-mk1-midi-map.csv --comment 'partial: one quick platter capture; the full census comes from the capture session' · 2026-10-21
+# partial: one quick platter capture; the full census comes from the capture session
+control,status,channel,number,min,max,sends_on_release,pair_14bit_msb,pair_14bit_lsb,shift,source_file
+pb ch1,E0,1,,0,16383,false,,,,captures/2026-10-19-quick/platter.jsonl
+note ch1 0,90,1,0,127,127,true,,,,captures/2026-10-19-quick/platter.jsonl
+cc ch1 6,B0,1,6,0,127,false,,,,captures/2026-10-19-quick/platter.jsonl
