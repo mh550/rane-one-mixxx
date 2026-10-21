@@ -4,6 +4,7 @@
 // Spec: docs/plans/2026-10-19-M3-measurement.md, sections "Telemetry format" and "drift".
 
 import { DECIMAL, median } from "./numbers.mjs";
+export { parseRpm } from "./numbers.mjs"; // moved there; tools/drift and its tests import it from here
 
 const REQUIRED = ["t_us", "ticks", "timer", "playposition", "rate_ratio", "mode"];
 const isNumber = (v) => typeof v === "number" && Number.isFinite(v);
@@ -66,15 +67,6 @@ export function parseTelemetry(text, path) {
   return { samples, warnings };
 }
 
-// "33", "33.", "33.0", "33.3", "33.33", "33.333", … (trailing zeros too: "33.30") and "100/3" are exactly 100/3 (a literal
-// 33.333 is 1.0e-5 low: 3 ms of fake drift over 5 min; 33.0 is 1 % low, review M3 #4); any other positive decimal
-// is taken as given. → number, or null if it isn't one.
-export function parseRpm(s) {
-  if (s === "100/3" || /^33(\.(3+0*|0*))?$/.test(s)) return 100 / 3;
-  if (!DECIMAL.test(s)) return null;
-  const v = Number(s);
-  return v > 0 ? v : null;
-}
 
 // Medians of v over the index windows [lo[i], hi[i]), both non-decreasing in i; NaN for an empty window. One sorted
 // window slides along, so a 1 kHz log costs n · window, not n · window · log(window).

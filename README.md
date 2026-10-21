@@ -41,3 +41,8 @@ Recording the One is read-only; Michael's morning session is in [`HARDWARE-TESTS
 - `tools/wow-flutter <file.wav>`: mean Hz, peak and RMS deviation %, the worst 1 s window and dropouts (need 0).
 - `tools/drift telemetry.jsonl --track-seconds <n>`: platter versus playposition drift (max, final, slope, jumps).
 - `tools/record-output [--seconds 10] <out.wav>`: records a null sink's monitor (default `mixxx-dev.monitor`); refuses real devices.
+
+## Platter core (M4)
+
+- `tools/analyze-platter <file.jsonl> --phases 20-36,…`: per-phase CC 6 rate, tick and timestamp delta histograms,
+  net ticks and ticks/rev ([analysis of the quick capture](docs/research/2026-10-19-quick-capture-analysis.md)).

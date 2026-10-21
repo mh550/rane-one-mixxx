@@ -13,6 +13,10 @@ const TOOLS = join(dirname(fileURLToPath(import.meta.url)), "..", "tools");
 const STUBBED = ["flatpak", "pactl", "aplaymidi", "amidi", "aconnect", "pw-cli", "pw-dump", "aseqdump", "arecordmidi", "pw-record"];
 
 const BAD_ARGS = {
+  "analyze-platter": [[], ["a.jsonl", "b.jsonl"], ["--json"], ["a.jsonl", "--phases"], ["a.jsonl", "--phases", "8-2"],
+    ["a.jsonl", "--phases", "2-8,"], ["a.jsonl", "--phases", "x"], ["a.jsonl", "--rpm", "0"], ["a.jsonl", "--rpm", "fast"],
+    ["a.jsonl", "--top", "0"], ["a.jsonl", "--top", "1.5"], ["a.jsonl", "--json", "--json"],
+    ["a.jsonl", "--phases", "1-2", "--phases", "3-4"], ["a.jsonl", "--bogus"], ["-"], ["--help", "a.jsonl"]],
   "capture": [[], ["--out", "x.jsonl"], ["--port", "Rane ONE MIDI 1"], ["--port", "a", "--device", "b", "--out", "x.jsonl"],
     ["--device", "d", "--out", "x.jsonl", "--seconds", "0"], ["--device", "d", "--out", "x.jsonl", "--seconds", "ten"],
     ["--device", "d", "--out", "x.jsonl", "--wait", "-1"], ["--device", "d", "--out"], ["--device", "d", "--out", "x.jsonl", "extra"],

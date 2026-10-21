@@ -14,6 +14,16 @@ Every session reads it at startup.
 
 ---
 
+### 2026-10-21 13:05 · M4-01 · passes
+
+- **Changed:** new `tools/analyze-platter` + `tools/lib/platter-analysis.mjs` (per phase: CC-6 rate and per-second counts, signed CC-6 and timestamp delta histograms, net ticks, unsigned net timer with −1s counted apart, ticks/rev at `--rpm`; phases clipped to the data; `--json`, `--top`). `tests/analyze-platter.test.mjs` (200-line synthetic fixture plus edge cases), 16 bad-argument cases in `tests/tools-usage.test.mjs`. New `docs/research/2026-10-19-quick-capture-analysis.md`, decision **D19** (capture wins), prior-art §2 and §5 link to it, README "Platter core (M4)". `parseRpm` moved to `tools/lib/numbers.mjs` (drift.mjs re-exports it). Tests 624 → 654.
+- **Measured (real capture, 20–36 s):** 998–999 CC-6/s, +2 per message (15,679 of 15,972), timestamp 2819–2826 per message, 1411.9 per tick, **2,822,469 counts per host second**, 31,984 ticks in 16 s = **3598.2 ticks/rev at an exact 33⅓**. By hand ±1 per message. Note 0 ch 1 at 19.236 s (95 ms) and 44.670 s (110 ms), each just before the motor starts or stops. No touch message. Hold 38–41 s: 16.7/s, CC ±1, timestamp −1 ×49.
+- **New finding for M4-02/03/05:** the timestamp never shows a delta over 16,304 (5.777 ms). Every longer gap reads −1 (274×) or −2 (7×), so the counter seems to **saturate rather than wrap** (UNVERIFIED). Decode it unsigned, and read −1 as "≥ 5.8 ms". The timed-speed floor is therefore **0.086×** at 33⅓, not the 0.05 in M4-02's MIN_TIMED_SPEED_RATIO.
+- **Review (Opus):** 0 Critical, 2 Important, 6 Minor; all fixed test-first (red seen). Important: my first draft said hand-phase wraps were lost. That came from summing signed deltas; unsigned, the timer accounts for the data span. The draft also leaned on host gaps, which jitter by several ms (an 11 ms host gap held a 4.28 ms device interval).
+- **Sent:** nothing to any MIDI port. No Mixxx was run. `check.sh`: green, 654.
+- **Proposed changes:** M4-01 step 4 says `D12`, which is taken (wow & flutter), so the decision is **D19** and its text says so. Step 2's "29116 of 29325 pairs" is the initializer's preview; the capture gives **29,248 of 29,323** (29,323 CC 6 and 29,323 PB, all adjacent, CC first). The doc cites that and notes the preview. M4-05 step 2 names `D13 *default*`, also taken: the next free number is D20. M4-02 step 2: MIN_TIMED_SPEED_RATIO should default to ≥ 0.086, or be justified against the analysis.
+- **Questions for Michael:** none new.
+
 ### 2026-10-21 12:10 · verify M3
 
 Re-ran every step; scratch files under /tmp/harness/rane-one-mixxx/rane-one-mixxx-2026-10-19. All 6 features hold; no `passes` edited. Live step: null-sink up → record-output → wow-flutter → down, default sink/source diffed unchanged (Default Sink is the Rane One's ALSA sink, untouched; nothing sent to MIDI).

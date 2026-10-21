@@ -146,3 +146,28 @@ Newest last. `*default*` = taken as the simplest reversible default, waiting for
   (`--target mixxx-dev.monitor`), so the M3 verify failed it. To undo: drop `object.path` from `tools/null-sink`
   and pass `--target <sink>` in `tools/record-output` (the first form). Plan: `docs/plans/2026-10-19-M3-measurement.md`
   § record-output. (2026-10-21)
+- **D19 · Capture wins (D6): the One's platter format, from `captures/2026-10-19-quick/platter.jsonl`.** Where the
+  capture contradicts `docs/research/2026-10-19-prior-art.md` §2 (the Twelve/V7 hypothesis), the M4 core follows the
+  capture. Measured with `tools/analyze-platter`; every number, phase and the command are in
+  `docs/research/2026-10-19-quick-capture-analysis.md`.
+  - **CC 6 is a 7-bit running tick counter (mod 128), not sector + position.** It wraps 127 → 0 continuously (3600
+    is not a multiple of 128); there are no 28 sectors. It is signed by direction: +1 per message by hand forward
+    (3,536 of 3,552, 2–8 s), −1 backward (3,610 of 3,647, 9–15 s), and +2 per message with the motor on (15,679 of
+    15,972, 20–36 s), because the One sends at most about one CC 6 + pitch-bend pair per millisecond (998–999/s)
+    and folds the ticks in between into it (up to +4 seen).
+  - **The timestamp clock is 2,822,400 Hz and 3600 ticks/rev hold within 0.1 %, at an assumed exact 33⅓.** The
+    pitch bend is a 14-bit timestamp that rises even when the ticks fall (9–15 s). 20–36 s: 2,822,469 timer counts
+    per host second (+0.002 %; this needs no rpm), and 31,984 ticks in 16 s = 3598.2 ticks/rev if the motor turned
+    at exactly 33⅓ (−0.05 %; 1411.9 timer counts per tick against 1411.2 is the same figure restated). 3600 against
+    the hypothesis's 3584 (28 × 128, a motor 0.4 % fast) is UNVERIFIED until a mark-to-mark count (spec §6 step 3).
+    The counter spans 5.805 ms; a longer gap arrives as −1 (or −2), UNVERIFIED as a saturation marker. So the
+    timestamp can time ticks only above 1 / 5.805 ms = 172 ticks/s, 0.086 of 33⅓ at one tick per message: the
+    prior art's 0.05 × low-speed limit (§5 "Low speed") is too low for the One.
+  - **Note 0 on channel 1 is a button press (UNVERIFIED which), not a touch sensor.** It came twice (19.236 s for
+    95 ms, 44.670 s for 110 ms), each just before the motor started or stopped: Play is the guess.
+  - **No touch message was seen.** A 3 s hold (38–41 s) and the hand turns sent only CC 6 and pitch bend, so the
+    core infers a touch from speed. The hold sends ≈ 16 pairs/s with CC 6 dithering ±1 and the timestamp falling by
+    1 per pair; that pattern and its M5 checks are in the analysis document.
+  The feature list's M4-01 step 4 names this decision D12, which was already taken (D12 is the wow & flutter
+  measurement). Why: CLAUDE.md and D6, a capture beats the research notes. To undo: none needed; a later capture
+  that contradicts this one wins in turn and amends this entry. (2026-10-21)
