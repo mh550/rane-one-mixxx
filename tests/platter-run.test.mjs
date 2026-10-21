@@ -1,0 +1,248 @@
+// tools/platter-run runs a platter capture through the whole pure core (decoder → speed estimator → state machine,
+// a heartbeat every 20 ms of t_us) and prints the state timeline (M4-07). The real quick capture must give what
+// Michael did at the controller: hand turns forward (2-8 s) and back (9-15 s) with the motor off, note 0 ch 1 pressed
+// at 19.236 s (assumed Play, UNVERIFIED), untouched 20-36 s, the record held 38-41 s, released, pressed again at 44.670 s.
+// Spec: docs/plans/2026-10-19-M4-platter-core.md, Real-capture check; docs/research/2026-10-19-quick-capture-analysis.md.
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { readJsonl, formatLine, toRecord } from "../tools/lib/jsonl.mjs";
+import { loadPlatter } from "./helpers/load-platter.mjs";
+import { synthDir } from "./helpers/synth.mjs";
+import { runCore, timeline, glitches, parseExpected, HEARTBEAT_US } from "../tools/lib/platter-run.mjs";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const TOOL = join(ROOT, "tools", "platter-run");
+const CAPTURE = join(ROOT, "captures", "2026-10-19-quick", "platter.jsonl");
+const dir = mkdtempSync(join(tmpdir(), "platter-run-"));
+const synth = synthDir("platter-run-synth-");
+after(() => {
+  rmSync(dir, { recursive: true, force: true });
+  synth.cleanup();
+});
+
+const P = loadPlatter();
+const run = runCore(P, readJsonl(CAPTURE));
+const S = 1e6;
+const within = (from, to) => run.updates.filter((u) => u.t >= from * S && u.t < to * S);
+
+test("HEARTBEAT_US is the 20 ms the glue and run-core use", () => {
+  assert.equal(HEARTBEAT_US, 20000);
+});
+
+test("real capture: the decoder sees all 29,323 pairs and the note-0 presses at 19.236 s and 44.670 s", () => {
+  assert.equal(run.decoderStats.samples, 29323);
+  assert.equal(run.decoderStats.orphanPitchBends, 0);
+  assert.deepEqual(run.presses.map((p) => [p.t_us, p.ms]), [[19236000, 95], [44670000, 110]]);
+  assert.equal(run.stateStats.malformed, 0);
+});
+
+test("real capture: scratching with a positive ratio on every update in 3-7 s (hand forward, motor off)", () => {
+  const us = within(3, 7);
+  assert.ok(us.length > 1000, `${us.length} updates`);
+  for (const u of us) {
+    assert.equal(u.state, "scratching", `${u.t} µs`);
+    assert.ok(u.ratio > 0, `${u.t} µs: ratio ${u.ratio}`);
+    assert.equal(u.expectedRatio, 0);
+  }
+});
+
+test("real capture: scratching with a negative ratio on every update in 10-14 s (hand back, motor off)", () => {
+  const us = within(10, 14);
+  assert.ok(us.length > 1000, `${us.length} updates`);
+  for (const u of us) {
+    assert.equal(u.state, "scratching", `${u.t} µs`);
+    assert.ok(u.ratio < 0, `${u.t} µs: ratio ${u.ratio}`);
+  }
+});
+
+test("real capture: motor_at_speed from no later than 21 s to 36 s, ratio 1.00 ± 0.01, no control flip", () => {
+  const entry = run.updates.findIndex((u) => u.t >= 19236000 && u.state === "motor_at_speed");
+  assert.ok(entry >= 0 && run.updates[entry].t <= 21 * S, `entered at ${run.updates[entry]?.t} µs`);
+  const us = run.updates.slice(entry).filter((u) => u.t <= 36 * S);
+  assert.ok(us.length > 16000, `${us.length} updates`);
+  for (const u of us) {
+    assert.equal(u.state, "motor_at_speed", `${u.t} µs`);
+    assert.equal(u.control, "clock", `${u.t} µs`);
+    assert.ok(Math.abs(u.ratio - 1) <= 0.01, `${u.t} µs: ratio ${u.ratio}`);
+  }
+});
+
+test("real capture: held or stopped on every update in 38.5-40.5 s (the record held still, motor on)", () => {
+  const us = within(38.5, 40.5);
+  assert.ok(us.length >= 100, `${us.length} updates`); // heartbeats: the held record sends only ~16 samples/s
+  for (const u of us) assert.ok(u.state === "held" || u.state === "stopped", `${u.t} µs: ${u.state}`);
+});
+
+test("real capture: motor_at_speed again by 42.5 s after the release, through to the second press", () => {
+  const back = run.updates.find((u) => u.t > 40.5 * S && u.state === "motor_at_speed");
+  assert.ok(back && back.t <= 42.5 * S, `back at ${back?.t} µs`);
+  for (const u of run.updates.filter((x) => x.t >= back.t && x.t < 44670000)) {
+    assert.equal(u.state, "motor_at_speed", `${u.t} µs`);
+  }
+});
+
+test("real capture: stopped on every update after 46 s (motor stopped by the second press)", () => {
+  const us = run.updates.filter((u) => u.t > 46 * S);
+  assert.ok(us.length > 100, `${us.length} updates`);
+  for (const u of us) {
+    assert.equal(u.state, "stopped", `${u.t} µs`);
+    assert.equal(u.expectedRatio, 0);
+  }
+});
+
+test("real capture: no control flip lasting under 20 ms", () => {
+  assert.deepEqual(glitches(timeline(run)), []);
+});
+
+test("timeline: one entry per state change (the first update included) and one per expectedRatio change", () => {
+  const tl = timeline(run);
+  const states = tl.filter((c) => c.kind === "state");
+  assert.equal(states[0].from, null);
+  assert.equal(states[0].state, "stopped");
+  for (let i = 1; i < states.length; i++) assert.equal(states[i].from, states[i - 1].state);
+  // Every state change in the updates appears, at the update's time, with that update's ratio.
+  const changes = run.updates.filter((u, i) => i === 0 || u.state !== run.updates[i - 1].state);
+  assert.deepEqual(states.map((c) => [c.t_us, c.state, c.ratio]), changes.map((u) => [u.t, u.state, u.ratio]));
+  assert.deepEqual(tl.filter((c) => c.kind === "expected").map((c) => [c.t_us, c.expectedRatio]),
+    [[19236000, 1], [44670000, 0]]);
+  assert.deepEqual(tl.filter((c) => c.kind === "press").map((c) => [c.t_us, c.ms]), [[19236000, 95], [44670000, 110]]);
+  for (let i = 1; i < tl.length; i++) assert.ok(tl[i].t_us >= tl[i - 1].t_us, "in time order");
+});
+
+test("timeline: at one time the press comes first, then the expectedRatio change, then the state change", () => {
+  const u = { t: 5000, ticks: 0, ratio: 0, timed: false, state: "stopped", control: "clock" };
+  const tl = timeline({ updates: [u], presses: [{ t_us: 5000, ms: 95, at: 0 }],
+    expectedChanges: [{ t_us: 5000, e: 1, source: "press", at: 0 }] });
+  assert.deepEqual(tl.map((c) => c.kind), ["press", "expected", "state"]);
+});
+
+test("timeline: a sample before the press in the same millisecond keeps its place before the press", () => {
+  // The capture at 44.670 s: CC 6, pitch bend, then the note-on, all at 44670000 µs.
+  const u = (state) => ({ t: 5000, ticks: 0, ratio: 0, timed: false, state, control: "clock" });
+  const tl = timeline({ updates: [u("stopped"), u("motor_at_speed")], presses: [{ t_us: 5000, ms: 95, at: 1 }],
+    expectedChanges: [{ t_us: 5000, e: 1, source: "press", at: 1 }] });
+  assert.deepEqual(tl.map((c) => c.state ?? c.kind), ["stopped", "press", "expected", "motor_at_speed"]);
+});
+
+test("a change at a heartbeat's time applies after that heartbeat, from presses and from --expected alike", () => {
+  const pair = (t_us, cc, pb) => [formatLine(toRecord({ status: 0xb0, data: [6, cc] }, t_us)),
+    formatLine(toRecord({ status: 0xe0, data: [pb & 0x7f, pb >> 7] }, t_us))];
+  const base = [...pair(0, 0, 0), ...pair(30000, 1, 3000), ...pair(50000, 2, 6000)];
+  const press = formatLine(toRecord({ status: 0x90, data: [0, 127] }, 20000));
+  const parse = (lines) => lines.join("").trimEnd().split("\n").map((l) => JSON.parse(l));
+  const byPress = runCore(P, parse([...base.slice(0, 2), press, ...base.slice(2)]));
+  const byOption = runCore(P, parse(base), { expected: [{ t_us: 20000, e: 1 }] });
+  const es = (r) => r.updates.map((x) => [x.t, x.heartbeat, x.expectedRatio]);
+  assert.deepEqual(es(byPress), es(byOption));
+  assert.deepEqual(es(byPress).find((x) => x[0] === 20000), [20000, true, 0]);
+  assert.deepEqual(es(byPress).find((x) => x[0] === 40000), [40000, true, 1]);
+});
+
+test("glitches: a control flip that flips back within 20 ms is listed; a state change under one control is not", () => {
+  const s = (t_us, state, control) => ({ kind: "state", t_us, state, control, ratio: 0 });
+  const tl = [s(0, "stopped", "clock"), s(1000, "motor_at_speed", "clock"), s(50000, "scratching", "platter"),
+    s(55000, "held", "platter"), s(65000, "settling", "platter"), s(69999, "motor_at_speed", "clock"),
+    s(200000, "scratching", "platter"), { kind: "press", t_us: 210000 }, s(220000, "motor_at_speed", "clock")];
+  assert.deepEqual(glitches(tl), [{ t_us: 50000, ms: 19.999, from: "clock", to: "platter" }]);
+  assert.deepEqual(glitches(tl, 20001), [
+    { t_us: 50000, ms: 19.999, from: "clock", to: "platter" },
+    { t_us: 200000, ms: 20, from: "clock", to: "platter" },
+  ]);
+});
+
+test("parseExpected reads <seconds>:<ratio>,… in rising time, and refuses anything else", () => {
+  assert.deepEqual(parseExpected("0:0,19.236:1,44.67:0"),
+    [{ t_us: 0, e: 0 }, { t_us: 19236000, e: 1 }, { t_us: 44670000, e: 0 }]);
+  assert.deepEqual(parseExpected("1.5:1.08"), [{ t_us: 1500000, e: 1.08 }]);
+  for (const bad of ["", "1", "1:", ":1", "1:x", "x:1", "1:-1", "-1:1", "2:1,1:0", "1:1,1:0", "1:1,", "1e3:1",
+    "1:Infinity", "1:1:1"]) {
+    assert.equal(parseExpected(bad), null, bad);
+  }
+});
+
+test("--expected overrides the presses: with the motor never on, the untouched phase reads as scratching", () => {
+  const r = runCore(P, readJsonl(CAPTURE), { expected: [{ t_us: 0, e: 0 }] });
+  assert.ok(r.updates.every((u) => u.expectedRatio === 0));
+  assert.equal(r.updates.find((u) => u.t >= 30 * S).state, "scratching");
+  assert.ok(r.updates.every((u) => u.state !== "motor_at_speed"));
+});
+
+test("--expected changes apply at their time: the motor phase reads as motor_at_speed soon after 30 s", () => {
+  const r = runCore(P, readJsonl(CAPTURE), { expected: [{ t_us: 0, e: 0 }, { t_us: 30 * S, e: 1 }] });
+  assert.deepEqual(r.expectedChanges.map(({ t_us, e, source }) => ({ t_us, e, source })),
+    [{ t_us: 30 * S, e: 1, source: "option" }]); // 0 at 0 s changes nothing
+  assert.equal(r.updates.find((u) => u.t >= 29 * S).state, "scratching");
+  const back = r.updates.find((u) => u.t >= 30 * S && u.state === "motor_at_speed");
+  assert.ok(back && back.t <= 30.5 * S, `motor_at_speed at ${back?.t} µs`);
+});
+
+test("runCore passes the decoder's untrusted flag on (D24): an 80 ms host stall leaves the track on the clock", () => {
+  const recs = readJsonl(synth.generate({ rpm: 33.333, seed: 8, segments: [
+    { kind: "constant", ratio: 1, seconds: 1, jitterTicks: 1 },
+    { kind: "stall-burst", stallMs: 80, ratio: 1, seconds: 1, jitterTicks: 1 },
+    { kind: "constant", ratio: 1, seconds: 1, jitterTicks: 1 },
+  ] }));
+  const r = runCore(P, recs, { expected: [{ t_us: 0, e: 1 }] });
+  assert.equal(r.updates.filter((u) => u.untrusted).length, 1);
+  assert.equal(r.stateStats.transitions["motor_at_speed>held"], 1, "the stall takes over");
+  const first = r.updates.find((u) => u.state === "motor_at_speed");
+  const last = r.updates[r.updates.length - 1];
+  assert.equal(last.state, "motor_at_speed");
+  const off = last.position - first.position - ((last.t - first.t) / S) * P.DEFAULTS.TICKS_PER_REV * (100 / 3) / 60;
+  assert.ok(Math.abs(off) <= 3, `the track ends ${off} ticks off the clock`);
+});
+
+test("tools/platter-run prints the timeline; --json prints one object per change, the same entries", () => {
+  const text = spawnSync(TOOL, [CAPTURE], { encoding: "utf8" });
+  assert.equal(text.status, 0, text.stderr);
+  const tl = timeline(run);
+  const lines = text.stdout.split("\n");
+  for (const c of tl.filter((x) => x.kind === "state")) {
+    const re = new RegExp(`^ *${(c.t_us / S).toFixed(3)} s +${c.state} +${c.control} +ratio ${c.ratio >= 0 ? "\\+" : "-"}` +
+      `${Math.abs(c.ratio).toFixed(3)} `);
+    assert.ok(lines.some((l) => re.test(l)), `no line for ${c.state} at ${c.t_us}`);
+  }
+  assert.match(text.stdout, /^ *19\.236 s +press note 0 ch 1 \(95 ms\)/m);
+  assert.match(text.stdout, /^ *44\.670 s +expectedRatio 0\b/m);
+  assert.match(text.stdout, /^control flips under 20 ms: 0$/m);
+
+  const json = spawnSync(TOOL, [CAPTURE, "--json"], { encoding: "utf8" });
+  assert.equal(json.status, 0, json.stderr);
+  const objs = json.stdout.trimEnd().split("\n").map((l) => JSON.parse(l));
+  assert.deepEqual(objs, tl.map((c) => JSON.parse(JSON.stringify(c))));
+});
+
+test("tools/platter-run --expected sets expectedRatio instead of the presses", () => {
+  const r = spawnSync(TOOL, [CAPTURE, "--json", "--expected", "0:0"], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  const objs = r.stdout.trimEnd().split("\n").map((l) => JSON.parse(l));
+  assert.ok(objs.some((o) => o.kind === "press"), "presses are still marked");
+  assert.ok(!objs.some((o) => o.kind === "expected"), "0 from the start is no change");
+  assert.ok(!objs.some((o) => o.state === "motor_at_speed"));
+});
+
+test("tools/platter-run exits 1 on an unreadable file or a broken line", () => {
+  const broken = join(dir, "broken.jsonl");
+  writeFileSync(broken, "{not json}\n");
+  for (const f of [join(dir, "missing.jsonl"), broken]) {
+    const r = spawnSync(TOOL, [f], { encoding: "utf8" });
+    assert.equal(r.status, 1, r.stderr);
+    assert.match(r.stderr, /^platter-run: /);
+    assert.equal(r.stdout, "");
+  }
+});
+
+test("tools/platter-run on a capture with no platter messages marks the press and makes no update", () => {
+  const f = join(dir, "notes.jsonl");
+  writeFileSync(f, formatLine(toRecord({ status: 0x90, data: [0, 127] }, 1000)) +
+    formatLine(toRecord({ status: 0x80, data: [0, 0] }, 96000)));
+  const r = spawnSync(TOOL, [f, "--json"], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  const objs = r.stdout.trimEnd().split("\n").map((l) => JSON.parse(l));
+  assert.deepEqual(objs.map((o) => o.kind), ["press", "expected"]);
+});

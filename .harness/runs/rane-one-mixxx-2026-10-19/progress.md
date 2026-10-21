@@ -14,6 +14,30 @@ Every session reads it at startup.
 
 ---
 
+### 2026-10-21 13:34 · M4-07 · passes
+
+- **Changed:**
+  - New `tools/platter-run` (decoder → estimator → state machine, a heartbeat every 20 ms; text timeline, `--json` one object per change, `--expected <s>:<ratio>,…`). The loop is `tools/lib/platter-run.mjs`.
+  - `tests/helpers/run-core.mjs` now wraps that loop. The loader moved to `tools/lib/load-platter.mjs`, and the test helper re-exports it.
+  - New `tests/platter-run.test.mjs` (written first, red seen), plus 12 usage cases.
+  - Docs: the analysis doc gains "What the core sees", and the plan and README are updated. Tests 819 → 853.
+- **Verified on the real capture, every update checked:**
+  - 3–7 s: `scratching`, ratio +0.242…+0.537.
+  - 10–14 s: `scratching`, ratio −0.451…−0.232.
+  - `motor_at_speed` from 19.642 s through 36 s, ratio 0.9964–1.0040, control always `clock`.
+  - 38.5–40.5 s: `held`.
+  - `motor_at_speed` again at 42.004 s.
+  - `stopped` from 45.671 s.
+  - **Glitches (control flips under 20 ms): 0.** The 8 flips are at least 681 ms apart, none moves `position` beyond that update's own clock advance or tick change, and the count stays 0 with nearby tuning.
+- **Review (Opus):** 0 Critical/Important, 7 Minor.
+  - Fixed test-first: same-µs ordering around a press, heartbeat timing for presses and `--expected` alike.
+  - Fixed in the docs: Play now marked UNVERIFIED, heartbeat wording, a note on the markers added to the pasted output.
+  - Not changed: no glitch list in `--json`; the `runEstimator` field copy.
+- **Next (M4-08):**
+  - The capture never fires T1–T3, T5a or T6, and has no untrusted sample, so D24 is untested on real data.
+  - T8 and the Play button are still UNVERIFIED.
+- **Questions for Michael:** none new (D24 from M4-06 still open). **Sent:** nothing to MIDI, and no Mixxx was run.
+
 ### 2026-10-21 17:30 · M4-06 · passes
 
 - **Changed:**

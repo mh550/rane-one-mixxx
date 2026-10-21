@@ -513,6 +513,15 @@ while writing this plan:
   the plan expects none on this capture. If there are any, they are reported with their times, not tuned away
   silently.
 
+- **As built (M4-07):** `tools/platter-run` (loop in `tools/lib/platter-run.mjs`, which `tests/helpers/run-core.mjs`
+  now wraps) gives the timeline above with 0 glitches. The times it measured: `motor_at_speed` 19.642 s, `held`
+  37.791 s, `settling` 41.371 s, `motor_at_speed` 42.004 s, `stopped` 45.671 s. The timeline and the margins are
+  in the analysis document under "What the core sees". `--expected` takes `<seconds>:<ratio>` pairs in rising
+  time. A press is a note 0 ch 1 note-on with velocity > 0, and `expectedRatio` changes at the press, for the messages
+  after it in the file (at 44.670 s the CC 6 and pitch bend of that millisecond come before the note-on, so their
+  sample still has `expectedRatio` 1). A heartbeat at exactly a change's time comes before it, with `--expected`
+  as with presses. The timeline keeps that order.
+
 ## Order of work
 
 M4-03 decoder (tests first) → M4-04 synth-platter → M4-05 estimator and the filter choice (D22) → M4-06 state

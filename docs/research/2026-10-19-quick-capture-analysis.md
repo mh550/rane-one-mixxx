@@ -125,6 +125,71 @@ While Michael held the record still with the motor running, the One did not go q
   M4-02's MIN_TIMED_SPEED_RATIO 0.05 is under that limit and should be checked against it.
 - Touch has to be inferred from speed; the hold phase gives the held-still signature.
 
+## What the core sees
+
+- **Command:** `tools/platter-run captures/2026-10-19-quick/platter.jsonl` runs the capture through the whole
+  pure core in `mapping/rane-one-platter.js` with its defaults: decoder, speed estimator (1-Euro, D22) and state
+  machine, with a heartbeat every 20 ms of `t_us`, as the plan's heartbeat rule says (M7 checks the glue's real timing). `expectedRatio` is 0 at the start and
+  toggles 0 ↔ 1 at each note 0 ch 1 press, which assumes the button is Play (UNVERIFIED, D19).
+  `tests/platter-run.test.mjs` checks M4-07's windows (3–7, 10–14, 21–36, 38.5–40.5, by 42.5 and after 46 s) on
+  every update, samples and heartbeats alike, and that there are 0 glitches.
+- **The two note-0 presses** are the lines marked `<== note 0 press` (19.236 s for 95 ms, 44.670 s for 110 ms).
+  The markers are added here; the rest of the block is the tool's output as printed.
+  Each one changes `expectedRatio` at the press. The state follows 406 ms later (spin-up done, T4) and 1 ms
+  later (T8: the motor stops, so the spin-down runs under platter control).
+
+```
+captures/2026-10-19-quick/platter.jsonl: 58650 messages, 29323 samples, 31607 updates (heartbeat every 20 ms); expectedRatio: note 0 ch 1 presses toggle it 0 <-> 1 (assumed Play: UNVERIFIED)
+  2.651 s  stopped        clock   ratio +0.000 (host)
+  2.760 s  scratching     platter ratio +0.095 (timed)
+  8.490 s  stopped        clock   ratio +0.000 (host)
+  9.171 s  scratching     platter ratio -0.105 (timed)
+ 15.131 s  stopped        clock   ratio -0.007 (host)
+ 19.236 s  press note 0 ch 1 (95 ms)   <== note 0 press
+ 19.236 s  expectedRatio 1 (the press)
+ 19.642 s  motor_at_speed clock   ratio +1.002 (timed)
+ 37.654 s  scratching     platter ratio +0.843 (timed)
+ 37.791 s  held           platter ratio +0.007 (host)
+ 41.321 s  scratching     platter ratio +0.216 (timed)
+ 41.371 s  settling       platter ratio +0.995 (timed)
+ 42.004 s  motor_at_speed clock   ratio +1.005 (timed)
+ 44.670 s  press note 0 ch 1 (110 ms)   <== note 0 press
+ 44.670 s  expectedRatio 0 (the press)
+ 44.671 s  scratching     platter ratio +0.998 (timed)
+ 45.671 s  stopped        clock   ratio +0.007 (host)
+control flips under 20 ms: 0
+```
+
+| What Michael did (s) | What the core says | Ratio on every update in the span (min to max) |
+|---|---|---|
+| hand forward, motor off (2–8) | `scratching` 2.760–8.490, `stopped` 8.490–9.171 at the turn | 3–7 s: +0.242 to +0.537 (3229 updates) |
+| hand back, motor off (9–15) | `scratching` 9.171–15.131 | 10–14 s: −0.451 to −0.232 (2913 updates) |
+| note 0 press (assumed Play), motor on, untouched (19.236–37.6) | `motor_at_speed` from 19.642 (T4) to 37.654, no control flip | 19.642–36 s: 0.9964 to 1.0040 (17,147 updates) |
+| hand lands, record held (37.7–41.3) | `scratching` at 37.654 (T7), `held` from 37.791 (T10) | 38.5–40.5 s: −0.0116 to +0.0225 (133 updates) |
+| release (≈ 41.3) | `scratching` 41.321 (T9), `settling` 41.371 (T11), `motor_at_speed` 42.004 (T13) | 42.004–44.67 s: 0.9972 to 1.0056 |
+| note 0 press again, spin-down (44.670) | `scratching` 44.671 (T8), `stopped` from 45.671 (T12) | after 46 s: −0.0179 to +0.0054 (145 updates) |
+
+- **Against the plan's expected timeline** (M4 plan, Real-capture check): every state is where the plan put it.
+  `motor_at_speed` came at 19.642 s, not ≈ 19.75 s. `held` came at 37.791 s, ahead of the ≈ 37.9 s estimate.
+  `stopped` came at 45.671 s, ahead of ≈ 45.9 s, so M4-07's "stopped after 46 s" holds with 0.33 s to spare.
+  After 46 s the motor-off wander peaks at 0.0179, against a `STOPPED_RATIO` of 0.03.
+- **The turn at 8.49–9.17 s** reads as `stopped`: the hand paused for longer than `STOP_MS` (250 ms) before it
+  went back. With `expectedRatio` 0 the clock plays at 0 there, so it changes nothing audible.
+- **No jump at any control change:** at all 8 control flips (2.760, 8.490, 9.171, 15.131, 37.654, 42.004, 44.671
+  and 45.671 s), `position` moves by exactly that update's clock advance (takeover) or tick change (handback),
+  0–2 ticks. The capture has no decoder-`untrusted` sample, so D24 never absorbs here.
+- **Glitches (control flips lasting under 20 ms): 0.** The tool prints `control flips under 20 ms: 0`. The
+  shortest span between two control flips is 681 ms (the clock span at the 8.49 s turn). The result doesn't
+  depend on the tuning near the defaults: `TAKEOVER_MS` 0 or 5, `SETTLE_MS` 50 and `HANDBACK_TOL` 0.005 give the
+  same 8 flips and 0 glitches. A `TAKEOVER_TOL` of 0.01 adds a `settling` → `scratching` → `settling` round at
+  41.417–41.854 s (the release overshoot of +1 %), but it stays under platter control, so there are still 0
+  glitches. So M5 has no glitch to revisit from this capture. It should re-run this on the full session captures,
+  both decks, 45 rpm and torque LOW, where none of this is verified yet.
+- **What this doesn't show:** `backspin` (T1–T3) and T5a/T6 never fire, because the capture has no backspin and
+  no record held through Play. The state machine tests cover them on synthetic data only (`tests/platter-state.test.mjs`).
+  Whether note 0 ch 1 is Play, and whether the spin-down should run under platter control (T8), are still
+  UNVERIFIED (M5 check 5 above; M7 for T8).
+
 ## Output
 
 ```

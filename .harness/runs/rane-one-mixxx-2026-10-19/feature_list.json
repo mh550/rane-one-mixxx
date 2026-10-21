@@ -332,7 +332,7 @@
         "Any sample that produces a control flip lasting under 20 ms is listed in the document as a glitch to revisit in M5 (count given).",
         "npm test is green."
       ],
-      "passes": false
+      "passes": true
     },
     {
       "id": "M4-08", "milestone": "M4", "kind": "review", "model": "opus",
