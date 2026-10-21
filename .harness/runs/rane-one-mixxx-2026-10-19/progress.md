@@ -14,6 +14,54 @@ Every session reads it at startup.
 
 ---
 
+### 2026-10-21 10:05 · verify M2
+
+All 8 features hold (39 steps). Check.sh green, 392 tests. Step 3 of M2-04 was run live: null sink up, `tools/mixxx-dev start` (id 1908187295), replay, `tools/mixxx-dev stop`, null sink down; nothing was sent to the One (replay went to `Midi Through` 14:0 via `tools/midi-send play`). A probe `tools/capture-session --label vtest --device /dev/null` made `captures/2026-10-21-vtest/`; I deleted it again.
+Note on M2-01 step 3: the plan's capture-backend decision is recorded as **D14** (D10 was already taken, which D14's text says); the content the step asks for is there.
+
+| Feature | Step | What you ran or read | What you saw | Holds |
+|---|---|---|---|---|
+| M2-01 | 1 | `grep -n '^##'` on docs/plans/2026-10-19-M2-capture-replay.md | sections JSONL format, SMF library, Capture backend, Replay, Census, Capture session, HARDWARE-TESTS outline all present | yes |
+| M2-01 | 2 | read plan § JSONL format; `head -3 captures/2026-10-19-quick/platter.jsonl` | seven keys in order, three example lines; the real file's first 3 lines are identical to them | yes |
+| M2-01 | 3 | read docs/decisions.md D14 (and D10) | D14 *default* holds: amidi -l name resolution, `fs.openSync(path,"r")`, process.hrtime, `--device`, arecordmidi + capture-convert fallback. Number is D14 not D10 (D10 taken; D14 says so) | yes |
+| M2-01 | 4 | read plan § Replay | JSONL -> SMF format 0, division 1000, tempo 1000000, 1 tick = 1 ms -> `tools/midi-send play`; never aplaymidi | yes |
+| M2-01 | 5 | read plan § Census | header row control,status,channel,number,min,max,sends_on_release,pair_14bit_msb,pair_14bit_lsb,shift,source_file | yes |
+| M2-01 | 6 | read plan § Capture session tables vs `tools/capture-session --list` | each §6 step has prompt, nn-file name and expected minutes; --list matches the files | yes |
+| M2-01 | 7 | `/home/mh550/projects/agent-harness/lib/check.sh` | green, 392 tests | yes |
+| M2-02 | 1 | `node --test tests/smf.test.mjs` | 15/15 pass in that file's 28 with capture-convert; round-trip, VLQ 1/2/3 bytes read+write, "division 1000 + tempo 1000000 gives 1000 µs per tick" | yes |
+| M2-02 | 2 | `tools/capture-convert captures/2026-10-19-quick/platter.mid`; `wc -l`, `tail -1`, grep | "already up to date: 58650 messages"; 58650 lines; last t_us 48390000; 29323 lines of cc d1 6; `git ls-files` lists platter.jsonl | yes |
+| M2-02 | 3 | `node --test tests/capture-convert.test.mjs` | pass; asserts 58650 lines, last t_us 48.38–48.40 s, 29323 CC 6, non-decreasing t_us | yes |
+| M2-02 | 4 | `grep -n jsonl captures/2026-10-19-quick/README.md` | line 2 names platter.jsonl and the conversion command | yes |
+| M2-02 | 5 | check.sh | green | yes |
+| M2-03 | 1 | `node --test tests/capture.test.mjs` | 15/15; "three chunks from a FIFO (a split pitch bend, a SysEx, running status)" and "--seconds 1 ends the capture by itself ... exit 0" pass | yes |
+| M2-03 | 2 | same test file; `tools/capture --port 'Nope X' --out ...` | "--port resolves the name exactly through amidi -l to <snd dir>/midiC<card>D<dev>" (stubbed amidi) passes; real run with absent name prints the listed ports, exit 4 | yes |
+| M2-03 | 3 | `grep -n openSync tools/capture`; test "the source opens only the device, read-only" | single `fs.openSync(path, "r")` (line 55); only `amidi -l` is called; test passes | yes |
+| M2-03 | 4 | `tools/capture --help` | documents --port, --device, --out, --seconds, --wait and the Ctrl-C stop | yes |
+| M2-03 | 5 | check.sh | green | yes |
+| M2-04 | 1 | `node --test tests/replay.test.mjs` | 22/22; dry-run SMF within 1 ms, `--speed 2` halves gaps, `--from 20 --to 37` keeps range | yes |
+| M2-04 | 2 | tests "--to-port 'Midi Through' resolves the client by name and runs tools/midi-send play 14:0" and "never names the player itself (source grep)" | both pass; asserts only `aplaymidi -p 14:0 -- <file>` comes from the stub via midi-send | yes |
+| M2-04 | 3 | null-sink up, `tools/mixxx-dev start`, `tools/replay --to-port 'Midi Through' --from 19 --to 21 captures/2026-10-19-quick/platter.jsonl`, grep of new mixxx.log lines, `tools/mixxx-dev stop`, null-sink down | 3396 events sent to 14:0; log got 1697 lines `status 0xB0 ... ctrl 0x06`; 0 lines matching warn/error/critical; Mixxx stopped, status `stopped` | yes |
+| M2-04 | 4 | check.sh | green | yes |
+| M2-05 | 1 | `ls tests/fixtures`; read tests/fixtures/README.md | census-small.jsonl documented as synthetic; 140 lines: note pair, unreleased note, swept CC 7, CC 9/41 pair, pitch bend, two channels | yes |
+| M2-05 | 2 | `node --test tests/census.test.mjs`; `tools/census tests/fixtures/census-small.jsonl` | 21/21; header as planned; sends_on_release true only for the on/off note; pair on one row (9,41); CC 7 min 0 max 127; sorted by channel then number | yes |
+| M2-05 | 3 | `tools/census --diff reference/rane-one-mk2-djay-midi-map.csv`; test "--diff prints rows only in the MK1 capture, only in the MK2 map, and in both" | output has only-mk1, only-mk2 and both rows; test covers one of each | yes |
+| M2-05 | 4 | `tools/census captures/2026-10-19-quick/platter.jsonl`; `cat reference/rane-one-mk1-midi-map.csv` | exactly 3 rows (cc ch1 6, pb ch1, note ch1 0); saved CSV has a `# partial: ...` header comment (differs from a fresh run only in the first comment line's --out text) | yes |
+| M2-05 | 5 | check.sh | green | yes |
+| M2-06 | 1 | `node --test tests/capture-session.test.mjs` | 25/25; "a full scripted session: one file per step, r re-records and overwrites, s skips, one README line per step" passes | yes |
+| M2-06 | 2 | `tools/capture-session --list` | 7 groups, 26 recordings, total 24.75 min (< 25), then 8 extras | yes |
+| M2-06 | 3 | read tools/lib/capture-session.mjs lines 26–28, 69; test "platter prompts say to align the tape marks and count ten turns mark to mark; power-on is off, Enter, on" | prompts say align tape mark, "counting each one mark to mark"; power-on says OFF, press Enter, then ON; test passes | yes |
+| M2-06 | 4 | tests "--label names the session dir <YYYY-MM-DD>-<label>" and "an existing session is refused without --resume" | both pass; real probe made `captures/2026-10-21-vtest/` (date-label form), since removed | yes |
+| M2-06 | 5 | check.sh | green | yes |
+| M2-07 | 1 | read HARDWARE-TESTS.md | has Before you start, Run (capture-session + tools/capture + arecordmidi fallback), Time needed (per group, 24.75 min), Commit (git add + message), Report back (INBOX.md) | yes |
+| M2-07 | 2 | ran `tools/capture-session --list`, `--help`, `tools/capture --help`, `tools/capture-convert --help`, `arecordmidi -l` | all exist and exit 0 | yes |
+| M2-07 | 3 | read file head | "Nothing is sent to the controller during the session ... `~/.rane-armed` is not needed" | yes |
+| M2-07 | 4 | check.sh | green | yes |
+| M2-08 | 1 | `ls .harness/runs/.../reviews`; read M2-findings.md; `git cat-file -t` on 5b4809d 1169eb9 68ad766; `git show --stat` | M2.diff (283 KB) and M2-findings.md exist; 0 Critical, 2 Important; each has a named fixing commit that adds a test (jsonl.test.mjs, capture-session.test.mjs); red-first results are quoted, not re-provable now | yes |
+| M2-08 | 2 | grep JSON.parse/stringify/t_us in tools/capture, replay, census, capture-session, lib/census.mjs | only jsonl.mjs builds/parses lines; the other hits are IPC in capture and census's CSV errors; capture/replay/census import midi-parse/jsonl | yes |
+| M2-08 | 3 | `git diff ea48c15 HEAD --numstat -- README.md`; grep HARDWARE-TESTS README.md; spec §5 | +10 lines, link on line 30; spec M2 "Done 2026-10-21" | yes |
+| M2-08 | 4 | check.sh | green | yes |
+
+
 ### 2026-10-21 11:05 · M2-08 · passes
 
 - **Changed:** `reviews/M2.diff` (from ea48c15, "M1 verified": 5154 lines) and `reviews/M2-findings.md`. One Opus review found 0 Critical, 2 Important, 2 Minor, 4 duplication and 3 simplification issues. Fixed: #1 a short or failed write in the JSONL writer is cut back to whole lines (5b4809d). #2 capture-session reads takes with `readJsonl`; a damaged take goes to `.part.damaged` instead of crashing `--resume` or being kept (1169eb9). #3 SIGTERM/SIGHUP stop the session's capture, exit 143/129 (1169eb9). #4 census breaks a tie in pair order by time gap (68ad766). Shared now: `hexBytes`, `CHANNEL_LEN` and the type tables in midi-parse.mjs, `formatMessages` in jsonl.mjs, and the new `tools/lib/local-date.mjs`. README +10 lines (M2 tools, links HARDWARE-TESTS.md); spec §5 M2 is marked done 2026-10-21. Tests 387 → 392.
