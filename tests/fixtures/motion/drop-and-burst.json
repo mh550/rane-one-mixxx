@@ -1,0 +1,10 @@
+{
+  "rpm": 33.333,
+  "seed": 7,
+  "segments": [
+    { "kind": "constant", "ratio": 1.0, "seconds": 1, "jitterTicks": 1 },
+    { "kind": "drop", "percent": 10, "ratio": 1.0, "seconds": 4, "jitterTicks": 1 },
+    { "kind": "stall-burst", "stallMs": 40, "ratio": 1.0, "seconds": 1, "jitterTicks": 1 },
+    { "kind": "constant", "ratio": 1.0, "seconds": 1, "jitterTicks": 1 }
+  ]
+}

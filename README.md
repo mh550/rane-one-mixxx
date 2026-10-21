@@ -46,6 +46,10 @@ Recording the One is read-only; Michael's morning session is in [`HARDWARE-TESTS
 
 - `tools/analyze-platter <file.jsonl> --phases 20-36,…`: per-phase CC 6 rate, tick and timestamp delta histograms,
   net ticks and ticks/rev ([analysis of the quick capture](docs/research/2026-10-19-quick-capture-analysis.md)).
+- `tools/synth-platter --script tests/fixtures/motion/<name>.json --out x.jsonl [--seed N]`: the messages a motion
+  script (constant, scratch, backspin, slow, drop, stall-burst segments) would make the One send, as M2 JSONL.
+  Tests generate the fixtures with `tests/helpers/synth.mjs`; `tools/lib/synth-platter.mjs` also gives the true
+  ratio at any time (`createMotion`).
 - `mapping/rane-one-platter.js` (pure, global `RaneOnePlatter`): `createDecoder()` turns CC 6 + pitch-bend pairs
   into `{ticks, timer, hostTimeUs}` samples (unwraps mod 128 and mod 16384, 16382/16383 as markers). Tests load it
   with `tests/helpers/load-platter.mjs`; the [M4 plan](docs/plans/2026-10-19-M4-platter-core.md) has the rules.

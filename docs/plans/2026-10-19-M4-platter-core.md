@@ -209,7 +209,10 @@ Derived values. They aren't configured separately, but each estimator and state 
   `jitterTicks: 1`), `constant45` (with `rpm: RPM_45`), `step` (1.0 for 2 s, then 0.5 for 2 s), `scratch`
   (sinusoid, 200 ticks amplitude, 0.5 s period), `backspin`, `slow` (0.02), `drop-and-burst` (10 % drop, a 40 ms
   host-side stall then a burst). The constant segments use the capture-fitted timer jitter (`timerJitterCounts`
-  4.5, see synth-platter), so the filters are tuned against the One's real noise, not exact timestamps. Each
+  4.5, see synth-platter), so the filters are tuned against noise as large as the One's, not exact timestamps.
+  That noise is white on each timestamp, though. The One's is mostly slow wow (see synth-platter, As built), so
+  the synth's fast noise is about 4.8 times the real fast part, and the synth has no wow. M4-05 should report its
+  real-capture 50 ms jitter beside the synthetic one. Each
   filter's parameters are tuned by a small grid search on `constant33` + `step` only. The other scripts then test
   them unseen.
 - **Measured per filter:** steady-state peak |ratio − 1| after 50 ms (constant33, constant45); settle time to
@@ -351,6 +354,42 @@ JSONL, the same lines `tools/capture-convert` writes (`t_us`, `bytes`, `type`, `
 - **Determinism:** a seeded PRNG (mulberry32), so the same script and seed give byte-identical output. Each
   generated file's expected net ticks is exactly `round(∫ ratio · NOMINAL_TICKS_PER_S dt)` over the segments,
   and M4-04 step 4 checks the decoder against it.
+- **As built (M4-04),** where the build pins down what the plan left open. The code is
+  `tools/lib/synth-platter.mjs`, and `tests/synth-platter.test.mjs` tests each point:
+  - **Ticks:** the record starts half a tick in (x = 0.5), so n = floor(x) ends at round(∫). The first poll (t = 0)
+    always sends, and so does a last poll at the script's end, so the decoder's net ticks equal the scripted ones
+    exactly. Its reference timestamp is the tick half a tick before t = 0 at the starting speed, so the first
+    delta is whole ticks too. A poll whose n is unchanged sends nothing (the capture has 0 CC deltas of 0).
+  - **Poll phase:** the polls after the first run from a seeded phase. With the polls on whole ms and x = 0.5,
+    every tick at 1.0 sits exactly half a tick period from a poll, the one alignment where a ± half-period shift
+    never moves a tick. The share of messages that jitter moves depends on that phase: `constant33` has 568 of
+    8000 (7 %) in 1–9 s, against the capture's 292 of 15,971 (1.8 %).
+  - **After a marker** the next delta counts from the marker message's real time, not from absolute device time.
+    The pitch bend works as an accumulator: it adds each delta, or adds −1 at saturation. Capture: all 4
+    marker → real transitions read 9740–15075 counts (3.5–5.3 ms) after 4–5 ms of host time (2.750, 9.160, 19.275,
+    41.317 s). An absolute clock would put them anywhere in 0–16383. The 7 markers of −2 aren't modelled.
+  - **Timer noise** goes on each timestamp with sd `timerJitterCounts / √2`, so a delta has sd 4.5 and the timer
+    doesn't random-walk (5 s total within 30 counts, tested). **For M4-05:** in the capture most of that 4.5 is
+    slow motor wow, not per-message noise. In 20–36 s the 50-message means of a 2-tick delta range 2814–2831
+    (sd 3.6), the sd of successive differences is only 1.63, and the lag-1 autocorrelation is +0.93. The synth's
+    white noise is an upper bound on the fast part and doesn't model the wow. That wow is why the real capture
+    gets 1.00 ± 0.01 and not ± 0.002.
+  - **"|delta| > 8192" (M4-04 step 2)** holds as the unsigned marker 16383 (the default `saturate: true`). A
+    signed 14-bit delta never exceeds 8192. With `saturate: false` at 0.02, a 25 ms tick is 70,560 counts, which
+    reads as 5024 every time: the counter wraps 4 times per tick, and nothing in the stream shows it.
+  - **Host time** is the nominal poll time rounded to the ms: the send jitter picks which ticks a message carries,
+    but the host sees messages a whole period apart. Interior polls stay a whole period from the first and the
+    last, so no two messages share a ms outside a stall burst, for any seed (tested). The final message can span up
+    to two periods. The capture's host gaps also vary by ±1 ms in 5.4 % of 20–36 s. That isn't modelled.
+  - **Limits:** |ratio| ≤ 10, and the peak ticks per message (from rpm, ticksPerRev, ratio or the scratch's peak,
+    and `messagePeriodUs`) must be ≤ 48, so CC 6 can't alias. A drop that would leave 64 or more ticks between two
+    messages the host gets is refused, and nothing is written. `stall-burst`'s stall sits in the middle of its segment unless `atSeconds` says otherwise. The burst
+    arrives at the stall's end, rounded to the ms. `drop` removes exactly round(percent · messages) of its
+    segment's messages, never the file's first or last. A twin with `percent: 0` and the same seed differs only
+    by the removed messages.
+  - **For M4-05:** `drop-and-burst`'s 40 ms stall is under `STALL_MS` but over the decoder's `TIMER_GAP_MAX_US`
+    (20 ms), so the burst's first sample is untimed (`untrustedTimers` 1, tested). The stall acceptance has to
+    allow that sample.
 
 ## Real-capture check
 

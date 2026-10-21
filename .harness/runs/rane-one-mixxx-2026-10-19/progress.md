@@ -14,6 +14,27 @@ Every session reads it at startup.
 
 ---
 
+### 2026-10-21 12:40 · M4-04 · passes
+
+- **Changed:** new `tools/synth-platter` (CLI) + `tools/lib/synth-platter.mjs`: device model, `parseScript`, `createMotion` (true `posAt`/`ratioAt` labels for M4-05/06) and `synthesize`, using seeded mulberry32. Also new: 7 scripts in `tests/fixtures/motion/` (constant33, constant45, step, scratch, backspin, slow, drop-and-burst), `tests/helpers/synth.mjs` (generates them into a temp dir; nothing generated is committed), `tests/synth-platter.test.mjs` (written first, red seen), tools-usage cases, README, fixtures README and the plan's synth-platter "As built" notes. Tests 689 → 724.
+- **Verified:**
+  - constant33 decodes to exactly 20000 ticks at 1000.0 msg/s, with most messages advancing 2.
+  - A 2-tick timer delta has mean 2822.4 and sd 4.5.
+  - slow: every delta is the unsigned marker 16383.
+  - The drop share is 10 % ± 1 %.
+  - The M4-03 decoder gives each fixture's net ticks, computed by the test from the script.
+  - `analyze-platter` reads constant33 back as 1411.2 counts per tick and 3600.0 ticks/rev.
+- **Review (Opus):** 0 Critical, 0 Important, 9 Minor findings, all fixed test-first: ticks-per-message bound, aliasing drops refused, temp-file cleanup, host t_us that no longer swings with the seed, the 1 kHz cap at the ends, whole-ms startUs, `Object.hasOwn`, and two plan notes.
+- **Capture facts found (in the plan):**
+  - After a marker, the pitch bend counts on from the marker message (4 of 4 transitions): it works as an accumulator.
+  - The 4.5-count timer sd is mostly slow motor wow (50-message means 2814–2831, lag-1 autocorrelation +0.93); the synth noise is white.
+- **Next session (M4-05):**
+  - Synth fast noise is about 4.8× the real fast part, and the synth has no wow.
+  - drop-and-burst's 40 ms stall exceeds `TIMER_GAP_MAX_US`, so its first burst sample is untimed.
+  - Use `synthDir()` + `createMotion` for labels.
+- **Proposed change:** M4-04 step 2's "|delta| > 8192" is only possible as an unsigned delta (a signed 14-bit delta never exceeds 8192); suggest "unsigned delta 16383".
+- **Sent:** nothing to MIDI. No Mixxx was run.
+
 ### 2026-10-21 11:58 · M4-03 · passes
 
 - **Changed:** `mapping/rane-one-platter.js` is now `var RaneOnePlatter = (function() {…})()` with frozen `DEFAULTS` (every plan constant) and `createDecoder()` (`feed`/`flush`/`pending`/`stats`). New `tests/helpers/load-platter.mjs` (`vm.runInNewContext`, empty context), `tests/platter-pure.test.mjs` (greps the raw source, comments included, for engine/midi/print/require/import/export/module; the mutation `// print me` turns it red), `tests/platter-decoder.test.mjs` (written first, red seen). Plan Decoder section and README updated. **D21 *default*** recorded. Tests 654 → 689.

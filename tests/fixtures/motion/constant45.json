@@ -1,0 +1,7 @@
+{
+  "rpm": 45,
+  "seed": 2,
+  "segments": [
+    { "kind": "constant", "ratio": 1.0, "seconds": 10, "jitterTicks": 1 }
+  ]
+}

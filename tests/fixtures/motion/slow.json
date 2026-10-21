@@ -1,0 +1,7 @@
+{
+  "rpm": 33.333,
+  "seed": 6,
+  "segments": [
+    { "kind": "slow", "ratio": 0.02, "seconds": 5 }
+  ]
+}

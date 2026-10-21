@@ -296,7 +296,7 @@
         "Running the M4-03 decoder on each generated file yields the scripted net ticks (test included).",
         "npm test is green."
       ],
-      "passes": false
+      "passes": true
     },
     {
       "id": "M4-05", "milestone": "M4", "kind": "build", "model": "opus",
