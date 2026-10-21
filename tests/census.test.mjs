@@ -167,6 +167,18 @@ test("pair values follow the stream's order: an orphan LSB at the start and LSB-
   assert.deepEqual([row.min, row.max], [9, 260]);
 });
 
+test("a capture stopped mid-pair ties the neighbour counts; the halves sent together still set the order (M2 review #4)", () => {
+  // Each pair's two halves arrive in one read (same t_us), 10 ms after the previous pair.
+  const timed = (...pairs) => pairs.flat().map(([n, v], i) => toRecord({ status: 0xb0, data: [n, v] }, Math.floor(i / 2) * 10000));
+  const pair = (records) => one(records)[0];
+  // LSB first, then one more LSB as the capture stops: true values 100, 120, 1<<7|10 = 138.
+  let row = pair(timed([[41, 100], [9, 0]], [[41, 120], [9, 0]], [[41, 10], [9, 1]], [[41, 20]]));
+  assert.deepEqual([row.control, row.min, row.max], ["cc ch1 9", 100, 138]);
+  // MSB first, then one more MSB as the capture stops: true values 1<<7|5 = 133, 2<<7|0 = 256.
+  row = pair(timed([[9, 1], [41, 5]], [[9, 2], [41, 0]], [[9, 3]]));
+  assert.deepEqual([row.min, row.max], [133, 256]);
+});
+
 test("each accepted pair is reported through opts.log with its counts and share", () => {
   const lines = [];
   one(recs([0xb1, 9, 1], [0xb1, 41, 0], [0xb1, 9, 2], [0xb1, 41, 0], [0xb1, 41, 1]), { log: (m) => lines.push(m) });

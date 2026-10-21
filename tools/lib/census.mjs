@@ -25,9 +25,10 @@ function byPlace(a, b) {
 // Finds the 14-bit pairs of one channel's message stream (one file): CC n (0–31) and CC n+32 count as a pair when
 // ≥ 90 % of the rarer one's messages sit directly next to one of the other on that channel (on a tie, of each).
 // Returns, per pair MSB number, { lsb, counts, adjacent, values }. The values msb << 7 | lsb follow the stream's
-// order: MSB first, unless LSB→MSB neighbours outnumber MSB→LSB ones. In MSB-first order each LSB completes a value
-// with the last MSB (so LSB-only updates count), in LSB-first order each MSB with the last LSB; a half that comes
-// before any of the other completes nothing (a capture opening mid-pair).
+// order: MSB first, unless LSB→MSB neighbours outnumber MSB→LSB ones or, on a tie (a capture stopped mid-pair), are
+// closer in time, as the two halves of one value are. In MSB-first order each LSB completes a value with the last MSB
+// (so LSB-only updates count), in LSB-first order each MSB with the last LSB; a half that comes before any of the
+// other completes nothing (a capture opening mid-pair).
 function findPairs(stream) {
   const count = new Map();
   for (const r of stream) if (r.type === "cc") count.set(r.d1, (count.get(r.d1) ?? 0) + 1);
@@ -43,12 +44,20 @@ function findPairs(stream) {
       return stream.filter((r, i) => is(r, n) && (is(stream[i - 1], other) || is(stream[i + 1], other))).length;
     };
     if (!rarer.every((n) => adjacent(n) >= PAIR_SHARE * count.get(n))) continue;
-    let msbFirst = 0, lsbFirst = 0;
+    let msbFirst = 0, lsbFirst = 0, msbGap = 0, lsbGap = 0;
     for (let i = 1; i < stream.length; i++) {
-      if (is(stream[i - 1], msb) && is(stream[i], lsb)) msbFirst++;
-      if (is(stream[i - 1], lsb) && is(stream[i], msb)) lsbFirst++;
+      const gap = stream[i].t_us - stream[i - 1].t_us;
+      if (is(stream[i - 1], msb) && is(stream[i], lsb)) {
+        msbFirst++;
+        msbGap += gap;
+      }
+      if (is(stream[i - 1], lsb) && is(stream[i], msb)) {
+        lsbFirst++;
+        lsbGap += gap;
+      }
     }
-    const [lead, last] = lsbFirst > msbFirst ? [lsb, msb] : [msb, lsb];
+    const lsbLeads = lsbFirst !== msbFirst ? lsbFirst > msbFirst : lsbGap < msbGap;
+    const [lead, last] = lsbLeads ? [lsb, msb] : [msb, lsb];
     const values = [];
     let held = null;
     for (const r of stream) {
