@@ -245,7 +245,7 @@
         "docs/spec.md §5 M3 is marked done with the date.",
         "npm test is green."
       ],
-      "passes": false
+      "passes": true
     },
 
     {

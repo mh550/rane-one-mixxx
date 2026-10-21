@@ -14,6 +14,15 @@ Every session reads it at startup.
 
 ---
 
+### 2026-10-21 16:30 · M3-06 · passes
+
+- **Changed:** `reviews/M3.diff` (3311 lines: the M3-01 plan commit plus `cadb770..2b59a39`) and `reviews/M3-findings.md`. One Opus review found 1 Critical, 1 Important, 4 Minor, 4 duplication, 3 simplification and 4 docs issues. **Critical #1:** wow-flutter counted a full-level speed step over 5 % as a "dropout" and cut it out, so 8 % for 50 ms read `peak 0.0000 %`, exit 0. Now a run of ≥ 3 full-level cycles off the same way is flutter (7.8065 %), and the tool warns when `dropouts > 0`. **Important #2:** the 1 s filter edge read 0.1 % of 0.5 Hz wow as 0.1055 %; the edge is now 2 s, down to 1 s for short tones. Both fixes are in 0d6f840. Minors in 3b04e6b: drift checks each deck's clock separately; `--rpm 33.0` means 100/3; `RECORD_OUTPUT_GRACE_MS` must be 0..600000. Dedupe in 7a4f64c: `tools/lib/atomic-write.mjs` and `tools/lib/numbers.mjs` (median, DECIMAL). Docs in 2136806: spec §3 names the tools, spec §5 M3 is done 2026-10-21, D12 is amended, the plan has inline "superseded" marks. Tests 611 → 617.
+- **Verified:** I ran each fix's test red first (red output quoted in the findings), then green. I reproduced the Critical myself before fixing it (8 %/50 ms and 20 %/100 ms: `peak 0.0000 %  dropouts 1`, exit 0). A dropped or repeated 256-sample block is still `dropouts 1`. `make-test-audio tone --seconds 5` still measures (edge 1.9 s). All M3-03 tolerance tests pass unchanged. `check.sh`: green, 617 tests.
+- **Deferred:** #6, noise above 200 Hz counts as flutter (unweighted to 500 Hz). It is harmless on the digital null-sink path, but an analog loopback in M8 would need a low-pass. #9, a shared `tools/lib/cli.mjs` for 6 tools (for M9).
+- **Sent:** nothing to any MIDI port. No Mixxx was run, and no audio was played or recorded.
+- **Next session (M4):** `median` and `DECIMAL` are in `tools/lib/numbers.mjs`, and `writeFileAtomic` is in `tools/lib/atomic-write.mjs`.
+- **Questions for Michael:** D12 amended: is "a §3 wow & flutter measurement needs `dropouts 0`" the rule you want? Spec §3 now says "≤ 0.1 % peak" and "max |drift| < 10 ms" explicitly.
+
 ### 2026-10-21 15:40 · M3-05 · passes
 
 - **Changed:** new `tools/record-output` (records a null sink's monitor into a temp WAV next to `<out.wav>`, renamed into place only if it is exactly `seconds·48000` frames at 48000 Hz, 2 ch, pcm32). New `tests/record-output.test.mjs` (39, with stubbed `pw-record` and `pactl`) and 18 bad-argument cases. `D18 *default*`, the plan's "As built" and Evidence, and a 7-line README "Measurement (M3)" listing the four tools. Tests 554 → 611.
