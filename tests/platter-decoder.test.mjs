@@ -1,0 +1,347 @@
+// The platter decoder (M4-03): unwraps the CC-6 tick counter (mod 128) and the 14-bit pitch-bend timestamp
+// (mod 16384, unsigned, with 16382/16383 as saturation markers) and pairs each CC with its pitch bend into one
+// sample. Spec: docs/plans/2026-10-19-M4-platter-core.md, Decoder. Capture: captures/2026-10-19-quick/platter.jsonl.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+import { readJsonl } from "../tools/lib/jsonl.mjs";
+import { loadPlatter } from "./helpers/load-platter.mjs";
+
+const P = loadPlatter();
+const CAPTURE = fileURLToPath(new URL("../captures/2026-10-19-quick/platter.jsonl", import.meta.url));
+
+const CC = (d2) => [0xb0, 6, d2];
+const PB = (value) => [0xe0, value & 0x7f, value >> 7];
+// vm objects come from another realm, so compare them as plain JSON.
+const plain = (x) => JSON.parse(JSON.stringify(x));
+
+// Feeds a CC and its pitch bend at the same host time; returns the sample the pitch bend completes.
+function pair(dec, ccValue, pbValue, t) {
+  assert.equal(dec.feed(...CC(ccValue), t), null, "a CC alone is held as pending");
+  return plain(dec.feed(...PB(pbValue), t));
+}
+
+// The tick delta a CC step adds, starting a fresh decoder at `from` and stepping to `to`.
+function tickStep(from, to) {
+  const dec = P.createDecoder();
+  assert.deepEqual(pair(dec, from, 0, 0), { ticks: 0, timer: 0, hostTimeUs: 0 });
+  return pair(dec, to, 1411, 1000).ticks;
+}
+
+// The timer delta a pitch-bend step adds.
+function timerStep(from, to) {
+  const dec = P.createDecoder();
+  pair(dec, 0, from, 0);
+  return { timer: pair(dec, 2, to, 1000).timer, stats: plain(dec.stats()) };
+}
+
+test("CC 6 unwraps mod 128: 127 → 0 is +1, 0 → 127 is -1, 126 → 1 is +3, 1 → 126 is -3", () => {
+  assert.equal(tickStep(127, 0), 1);
+  assert.equal(tickStep(0, 127), -1);
+  assert.equal(tickStep(126, 1), 3);
+  assert.equal(tickStep(1, 126), -3);
+});
+
+test("a CC step is signed in [-64, 63]: +63 stays +63, +64 reads as -64", () => {
+  assert.equal(tickStep(0, 63), 63);
+  assert.equal(tickStep(0, 64), -64);
+  assert.equal(tickStep(10, 10), 0);
+});
+
+test("ticks accumulate from the first CC, which reads 0", () => {
+  const dec = P.createDecoder();
+  assert.equal(pair(dec, 100, 0, 0).ticks, 0);
+  assert.equal(pair(dec, 102, 2822, 1000).ticks, 2);
+  assert.equal(pair(dec, 126, 5644, 2000).ticks, 26);
+  assert.equal(pair(dec, 2, 8466, 3000).ticks, 30);
+  assert.equal(pair(dec, 127, 11288, 4000).ticks, 27);
+});
+
+test("the timestamp unwraps unsigned mod 16384: 16383 → 0 is +1, and wraps keep counting up", () => {
+  assert.equal(timerStep(16383, 0).timer, 1);
+  assert.equal(timerStep(15000, 2000).timer, 3384);
+  assert.equal(timerStep(0, 16381).timer, 16381, "16381 is the largest real delta");
+});
+
+test("0 → 16383 is -1 and 16382 is -2: saturation markers, counted", () => {
+  const minusOne = timerStep(0, 16383);
+  assert.equal(minusOne.timer, -1);
+  assert.equal(minusOne.stats.markers, 1);
+  const minusTwo = timerStep(5, 3);
+  assert.equal(minusTwo.timer, -2);
+  assert.equal(minusTwo.stats.markers, 1);
+  assert.equal(minusTwo.stats.timerErrors, 0);
+});
+
+test("the first pitch bend is the reference (timer 0) and the timer is a plain cumulative counter", () => {
+  const dec = P.createDecoder();
+  assert.equal(pair(dec, 0, 9000, 0).timer, 0);
+  assert.equal(pair(dec, 2, 9000 + 2822, 1000).timer, 2822);
+  assert.equal(pair(dec, 3, 9000 + 2822 - 1, 7000).timer, 2821, "a marker adds -1 to the running count");
+  assert.equal(pair(dec, 5, 9000 + 2822 - 1 + 2822, 8000).timer, 5643);
+});
+
+test("a timestamp that did not advance is an unwrap error: counted, and it adds the -1 marker", () => {
+  const { timer, stats } = timerStep(7000, 7000);
+  assert.equal(timer, -1);
+  assert.equal(stats.timerErrors, 1);
+  assert.equal(stats.markers, 0);
+});
+
+test("a pitch bend with no preceding CC is dropped and counted", () => {
+  const dec = P.createDecoder();
+  assert.equal(dec.feed(...PB(1000), 0), null);
+  assert.equal(dec.stats().orphanPitchBends, 1);
+  assert.equal(dec.stats().samples, 0);
+  pair(dec, 0, 2411, 500);
+  assert.equal(dec.feed(...PB(3822), 1000), null, "a second pitch bend after a pair has no CC either");
+  assert.equal(dec.stats().orphanPitchBends, 2);
+  assert.equal(dec.stats().samples, 1);
+});
+
+test("a pitch bend more than 2 ms after its CC is dropped; the CC comes out with timer null", () => {
+  const dec = P.createDecoder();
+  pair(dec, 0, 0, 0);
+  assert.equal(dec.feed(...CC(2), 10_000), null);
+  assert.deepEqual(plain(dec.feed(...PB(2822), 12_001)), { ticks: 2, timer: null, hostTimeUs: 10_000 });
+  assert.equal(dec.stats().orphanPitchBends, 1);
+  assert.equal(dec.stats().nullTimers, 1);
+  assert.equal(dec.pending(), false);
+});
+
+test("a pitch bend exactly 2 ms after its CC still pairs", () => {
+  const dec = P.createDecoder();
+  pair(dec, 0, 0, 0);
+  dec.feed(...CC(2), 10_000);
+  assert.deepEqual(plain(dec.feed(...PB(2822), 12_000)), { ticks: 2, timer: 2822, hostTimeUs: 10_000 });
+  assert.equal(dec.stats().orphanPitchBends, 0);
+});
+
+test("a dropped pitch bend still moves the device clock on, so later timers keep the device's time", () => {
+  const dec = P.createDecoder();
+  pair(dec, 0, 0, 0);
+  dec.feed(...CC(2), 1000);
+  dec.feed(...PB(10_000), 4000); // late: CC emitted with timer null, pitch bend dropped
+  assert.equal(pair(dec, 4, 12_000, 5000).timer, 12_000);
+  assert.equal(dec.feed(...PB(14_000), 5500), null); // orphan
+  assert.equal(pair(dec, 6, 16_000, 6000).timer, 16_000);
+});
+
+test("two CCs without a pitch bend give two samples with timer null", () => {
+  const dec = P.createDecoder();
+  assert.equal(dec.feed(...CC(10), 0), null);
+  assert.deepEqual(plain(dec.feed(...CC(12), 1000)), { ticks: 0, timer: null, hostTimeUs: 0 });
+  assert.equal(dec.pending(), true);
+  assert.deepEqual(plain(dec.flush(5000)), { ticks: 2, timer: null, hostTimeUs: 1000 });
+  assert.equal(dec.pending(), false);
+  assert.equal(dec.stats().samples, 2);
+  assert.equal(dec.stats().nullTimers, 2);
+});
+
+test("after a null-timer sample the next pair's delta is taken from the last pitch bend seen", () => {
+  const dec = P.createDecoder();
+  pair(dec, 0, 16000, 0);
+  dec.feed(...CC(2), 1000);
+  dec.feed(...CC(4), 2000); // the CC at 1000 had no pitch bend
+  assert.deepEqual(plain(dec.feed(...PB((16000 + 5644) % 16384), 2000)), { ticks: 4, timer: 5644, hostTimeUs: 2000 });
+});
+
+test("flush emits a pending CC only once it is older than the pair window; pending() tracks it", () => {
+  const dec = P.createDecoder();
+  assert.equal(dec.pending(), false);
+  assert.equal(dec.flush(0), null);
+  dec.feed(...CC(5), 1000);
+  assert.equal(dec.pending(), true);
+  assert.equal(dec.flush(3000), null, "exactly 2 ms: its pitch bend may still come");
+  assert.equal(dec.pending(), true);
+  assert.deepEqual(plain(dec.flush(3001)), { ticks: 0, timer: null, hostTimeUs: 1000 });
+  assert.equal(dec.pending(), false);
+  assert.equal(dec.flush(9000), null);
+  assert.equal(dec.feed(...PB(100), 9000), null, "its pitch bend after the flush is an orphan");
+  assert.equal(dec.stats().orphanPitchBends, 1);
+});
+
+test("a real delta after a host gap over 20 ms is untrusted: counted, adds -1, keeps the raw reference", () => {
+  const dec = P.createDecoder();
+  pair(dec, 0, 0, 0);
+  const late = pair(dec, 2, 3000, 20_001);
+  assert.equal(late.timer, -1);
+  assert.equal(dec.stats().untrustedTimers, 1);
+  assert.equal(dec.stats().markers, 0);
+  assert.equal(pair(dec, 4, 3000 + 2822, 21_001).timer, 2821);
+  assert.equal(pair(dec, 6, 3000 + 2822 + 2822, 41_001).timer, 5643, "exactly 20 ms is still trusted");
+  assert.equal(dec.stats().untrustedTimers, 1);
+});
+
+test("config selects the deck's channel and CC and overrides the windows; config is not mutated", () => {
+  const config = Object.freeze({ ccStatus: 0xb1, cc: 7, pbStatus: 0xe1, PAIR_WINDOW_US: 500, unknownKey: 1 });
+  const dec = P.createDecoder(config);
+  assert.equal(dec.feed(...CC(1), 0), null);
+  assert.equal(dec.feed(...PB(0), 0), null);
+  assert.equal(dec.stats().malformed, 2, "deck 1's messages are not this decoder's");
+  assert.equal(dec.feed(0xb1, 7, 3, 0), null);
+  assert.deepEqual(plain(dec.feed(0xe1, 0, 0, 0)), { ticks: 0, timer: 0, hostTimeUs: 0 });
+  dec.feed(0xb1, 7, 5, 1000);
+  assert.deepEqual(plain(dec.feed(0xe1, 1, 0, 1501)), { ticks: 2, timer: null, hostTimeUs: 1000 });
+});
+
+test("a bad config falls back to the defaults", () => {
+  for (const config of [undefined, null, "x", 5, [], { cc: 300, ccStatus: "B0", PAIR_WINDOW_US: -1 }]) {
+    const dec = P.createDecoder(config);
+    assert.equal(dec.feed(...CC(0), 0), null);
+    assert.deepEqual(plain(dec.feed(...PB(0), 2000)), { ticks: 0, timer: 0, hostTimeUs: 0 }, JSON.stringify(config));
+  }
+});
+
+test("malformed input returns null without throwing, is counted, and leaves the state untouched", () => {
+  const dec = P.createDecoder();
+  pair(dec, 10, 100, 1000);
+  dec.feed(...CC(12), 2000);
+  const evil = { valueOf() { throw new Error("boom"); } };
+  const bad = [
+    [],
+    [undefined, undefined, undefined, undefined],
+    [NaN, 6, 12, 2000],
+    [0xb0, NaN, 12, 2000],
+    [0xb0, 6, NaN, 2000],
+    [0xb0, 6, 12, NaN],
+    [0xb0, 6, 12, Infinity],
+    [0x90, 0, 127, 2000], // note on: not a configured status
+    [0x90, 0, 127, 9000], // a later rejected message must not move the host clock on either
+    [0xb0, 7, 12, 2000], // another CC
+    [0xb0, 6, 128, 2000],
+    [0xb0, 6, -1, 2000],
+    [0xb0, 6, 1.5, 2000],
+    [0xe0, 128, 0, 2000],
+    [0x1b0, 6, 12, 2000],
+    ["176", "6", "12", "2000"],
+    [evil, evil, evil, evil],
+    [0xb0n, 6n, 12n, 2000n],
+  ];
+  for (const args of bad) assert.equal(dec.feed(...args), null, String(args));
+  assert.equal(dec.flush(NaN), null);
+  assert.equal(dec.flush("2000"), null);
+  assert.equal(dec.stats().malformed, bad.length + 2);
+  assert.equal(dec.stats().clockSteps, 0);
+  assert.equal(dec.pending(), true);
+  assert.deepEqual(plain(dec.feed(...PB(100 + 1411), 2000)), { ticks: 2, timer: 1411, hostTimeUs: 2000 });
+  assert.equal(dec.stats().samples, 2);
+});
+
+test("stats() is a copy with every counter", () => {
+  const dec = P.createDecoder();
+  const s = plain(dec.stats());
+  assert.deepEqual(s, {
+    samples: 0, orphanPitchBends: 0, nullTimers: 0, markers: 0, timerErrors: 0, untrustedTimers: 0, malformed: 0,
+    clockSteps: 0,
+  });
+  dec.stats().samples = 99;
+  assert.equal(dec.stats().samples, 0);
+});
+
+test("a marker or untrusted delta on a dropped pitch bend leaves the next sample untimed", () => {
+  // Orphan marker: the device said "5.8 ms or more", so the next pair must not look cleanly timed.
+  const a = P.createDecoder();
+  pair(a, 0, 0, 0);
+  assert.equal(a.feed(...PB(16383), 1000), null);
+  const s = pair(a, 20, 1411, 7000);
+  assert.ok(s.timer <= 0, `timer ${s.timer} must not rise above the previous sample's 0`);
+  assert.equal(pair(a, 22, 1411 + 2822, 8000).timer, s.timer + 2822, "the pair after that is timed again");
+  // Late pitch bend after an untrusted host gap.
+  const b = P.createDecoder();
+  pair(b, 0, 0, 0);
+  b.feed(...CC(2), 50_000);
+  b.feed(...PB(3000), 53_000); // late (3 ms) and 53 ms after the previous pitch bend: untrusted
+  assert.equal(b.stats().untrustedTimers, 1);
+  const t = pair(b, 4, 4411, 54_000);
+  assert.ok(t.timer <= 0, `timer ${t.timer} must not rise above the previous timed sample's 0`);
+  // A real delta on a dropped pitch bend taints nothing.
+  const c = P.createDecoder();
+  pair(c, 0, 0, 0);
+  c.feed(...PB(1411), 1000);
+  assert.equal(pair(c, 4, 2822, 2000).timer, 2822);
+});
+
+test("a zero timestamp delta after a host gap over 20 ms is untrusted, not an unwrap error", () => {
+  const dec = P.createDecoder();
+  pair(dec, 0, 500, 0);
+  assert.equal(pair(dec, 2, 500, 1_000_000).timer, -1);
+  assert.equal(dec.stats().timerErrors, 0);
+  assert.equal(dec.stats().untrustedTimers, 1);
+});
+
+test("a host clock stepping backwards is absorbed: counted, and time carries on from where it was (D21)", () => {
+  const dec = P.createDecoder();
+  pair(dec, 0, 0, 5_000_000);
+  // The wall clock steps back 1 s; the next 3 pairs are 1 ms apart in the new clock.
+  assert.deepEqual(pair(dec, 2, 2822, 4_000_000), { ticks: 2, timer: 2822, hostTimeUs: 5_000_000 });
+  assert.deepEqual(pair(dec, 4, 5644, 4_001_000), { ticks: 4, timer: 5644, hostTimeUs: 5_001_000 });
+  assert.equal(dec.stats().clockSteps, 1);
+  dec.feed(...CC(6), 4_002_000);
+  assert.equal(dec.flush(4_002_500), null, "the pair window runs on the absorbed clock");
+  assert.deepEqual(plain(dec.flush(4_004_001)), { ticks: 6, timer: null, hostTimeUs: 5_002_000 });
+  assert.equal(dec.flush(3_000_000), null, "a flush can step the clock too");
+  assert.equal(dec.stats().clockSteps, 2);
+  assert.equal(dec.stats().malformed, 0);
+  assert.equal(pair(dec, 8, 8466, 3_001_000).hostTimeUs, 5_005_001);
+});
+
+test("a config whose getters throw falls back to the defaults instead of throwing", () => {
+  const evil = new Proxy({}, { get() { throw new Error("boom"); } });
+  const dec = P.createDecoder(evil);
+  assert.equal(dec.feed(...CC(0), 0), null);
+  assert.deepEqual(plain(dec.feed(...PB(0), 0)), { ticks: 0, timer: 0, hostTimeUs: 0 });
+});
+
+test("two decoders share no state", () => {
+  const a = P.createDecoder();
+  const b = P.createDecoder();
+  pair(a, 0, 0, 0);
+  pair(a, 2, 2822, 1000);
+  assert.equal(b.pending(), false);
+  assert.equal(b.stats().samples, 0);
+  assert.equal(pair(b, 50, 7, 0).ticks, 0);
+});
+
+test("the quick capture decodes to 29323 samples, its net ticks and zero timer unwrap errors", () => {
+  const records = readJsonl(CAPTURE);
+  // Independent reference: the signed CC-6 deltas and the unsigned timestamp deltas (16382/16383 = -2/-1).
+  let lastCc = null, lastPb = null, netTicks = 0, netTimer = 0, markers = 0;
+  for (const r of records) {
+    if (r.type === "cc" && r.d1 === 6) {
+      if (lastCc !== null) netTicks += ((r.value - lastCc + 64) % 128 + 128) % 128 - 64;
+      lastCc = r.value;
+    } else if (r.type === "pb") {
+      if (lastPb !== null) {
+        const u = (r.value - lastPb + 16384) % 16384;
+        netTimer += u >= 16382 ? u - 16384 : u;
+        if (u >= 16382) markers++;
+      }
+      lastPb = r.value;
+    }
+  }
+  assert.equal(netTicks, 43547, "docs/plans/2026-10-19-M4-platter-core.md, Real-capture check");
+
+  const dec = P.createDecoder();
+  const samples = [];
+  for (const r of records) {
+    const bytes = Buffer.from(r.bytes, "hex");
+    const s = dec.feed(bytes[0], bytes[1], bytes[2], r.t_us);
+    if (s !== null) samples.push(plain(s));
+  }
+  const tail = dec.flush(records.at(-1).t_us + 1_000_000);
+  if (tail !== null) samples.push(plain(tail));
+
+  assert.equal(samples.length, 29323);
+  assert.equal(samples.at(-1).ticks, netTicks);
+  assert.equal(samples.at(-1).timer, netTimer);
+  assert.ok(samples.every((s) => Number.isInteger(s.ticks) && Number.isInteger(s.timer)));
+  assert.deepEqual(plain(dec.stats()), {
+    samples: 29323, orphanPitchBends: 0, nullTimers: 0, markers, timerErrors: 0, untrustedTimers: 0,
+    malformed: 4, // the two note-0 presses (on + off), which are not platter messages
+    clockSteps: 0,
+  });
+  assert.equal(markers, 281);
+  const ccTimes = records.filter((r) => r.type === "cc").map((r) => r.t_us);
+  assert.deepEqual(samples.map((s) => s.hostTimeUs), ccTimes);
+});

@@ -284,7 +284,7 @@
         "Any malformed input (undefined, NaN, wrong status) makes `feed` return null without throwing (test included).",
         "npm test is green."
       ],
-      "passes": false
+      "passes": true
     },
     {
       "id": "M4-04", "milestone": "M4", "kind": "build", "model": "opus",

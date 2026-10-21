@@ -14,6 +14,23 @@ Every session reads it at startup.
 
 ---
 
+### 2026-10-21 11:58 · M4-03 · passes
+
+- **Changed:** `mapping/rane-one-platter.js` is now `var RaneOnePlatter = (function() {…})()` with frozen `DEFAULTS` (every plan constant) and `createDecoder()` (`feed`/`flush`/`pending`/`stats`). New `tests/helpers/load-platter.mjs` (`vm.runInNewContext`, empty context), `tests/platter-pure.test.mjs` (greps the raw source, comments included, for engine/midi/print/require/import/export/module; the mutation `// print me` turns it red), `tests/platter-decoder.test.mjs` (written first, red seen). Plan Decoder section and README updated. **D21 *default*** recorded. Tests 654 → 689.
+- **Verified:** on the real capture the decoder gives 29,323 samples, net ticks 43,547 (= the sum of the signed CC deltas, computed separately in the test), 281 markers, 0 timer errors, 0 orphans and 4 malformed (the note-0 on/off). Undefined, NaN and wrong-status input return null. `node --check` OK. `check.sh` green, 689.
+- **Review (Opus):** 0 Critical, 2 Important and 6 Minor findings; fixed test-first:
+  - A marker or untrusted delta on a dropped pitch bend now makes the next sample untimed.
+  - A host clock stepping back is absorbed and counted in `clockSteps` (D21), instead of every message being rejected.
+  - A `u = 0` after a gap counts as untrusted, not as an error.
+  - A config that throws falls back to the defaults.
+  - Tighter tests.
+  - More than 63 lost ticks wrapping is documented as accepted and UNVERIFIED.
+- **Deviation from the plan, recorded in it:** a dropped pitch bend still advances the cumulative timer. Ticks are a running counter, so this keeps ticks and timer over the same span.
+- **Next session (M4-04/05):** the estimator must take its tick and timer deltas from the last *timed* sample: after a late pitch bend, a null-timer sample's ticks fall inside the next timed span. **M4-05's filter decision is now D22** (D21 is the clock-step rule).
+- **Question for Michael:** D21: OK to absorb backward steps of `Date.now()` in the decoder?
+- **Proposed changes:** M4-05 step 2 should say D22, not D13.
+- **Sent:** nothing to MIDI. No Mixxx was run.
+
 ### 2026-10-21 14:20 · M4-02 · passes
 
 - **Changed:** new `docs/plans/2026-10-19-M4-platter-core.md`, with the sections Loading, Constants, Decoder, Speed estimator, State machine (T1–T14 + T5a, each with its condition, tolerance and ms), Switch-over, synth-platter and Real-capture check. Also **D20 *default*** in `docs/decisions.md`. No code. Tests 654 → 654.

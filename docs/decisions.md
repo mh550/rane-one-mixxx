@@ -192,6 +192,15 @@ Newest last. `*default*` = taken as the simplest reversible default, waiting for
   - `TIMER_GAP_MAX_US` is 20 ms, `STOPPED_RATIO` 0.03 and `MOVE_RATIO` 0.05.
 
   Every tuning value is UNVERIFIED and listed with its source in the plan's Constants table. M4-05's filter choice
-  becomes D21, because its step 2 names D13, which is taken. To undo: set `MIN_TIMED_SPEED_RATIO: 0.05` in
+  becomes D22, because its step 2 names D13, which is taken (D21 went to M4-03's host-clock rule). To undo: set `MIN_TIMED_SPEED_RATIO: 0.05` in
   `RaneOnePlatter.DEFAULTS` (the estimator then simply sees markers between 0.05 and 0.086 and falls back to host time
   for them), or edit the plan's table. Michael: is 0.1 acceptable, or do you want the step's 0.05 kept? (2026-10-21)
+
+- **D21 *default* · The platter decoder absorbs a host clock that steps backwards instead of rejecting messages.**
+  The M4 plan had a decreasing `hostTimeUs` count as malformed. M7's glue passes `Date.now() * 1000`, a wall clock
+  that can step back (NTP, suspend/resume, a manual change), and the M4-03 review showed that a 1 s step back then
+  drops every platter message for 1 s, live. `createDecoder` now adds the step to an internal offset, so its host
+  time carries on from the last value, and counts it in `stats().clockSteps` (test: "a host clock stepping
+  backwards is absorbed" in `tests/platter-decoder.test.mjs`). No capture involved; host-side only. To undo:
+  make `hostTime()` in `mapping/rane-one-platter.js` return null when `t < lastHostUs`. Michael: OK, or would you
+  rather the glue find a monotonic clock in Mixxx's QJSEngine (UNVERIFIED that one exists)? (2026-10-21)

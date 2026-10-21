@@ -131,17 +131,38 @@ Derived values. They aren't configured separately, but each estimator and state 
   CC and its pitch bend and run ahead of that sample's time (75 capture pairs are 1 ms apart).
 - **The timer reference after a null-timer sample:** the next paired sample's `u` is still taken from the last
   pitch bend seen. The device's counter runs on, so the delta covers the gap.
-- **Unwrap errors** (`stats().timerErrors`, which M4-03 step 3 requires to be 0 on the capture): a paired delta
-  `u = 0`, i.e. a clock that didn't advance between two pairs. The capture has none. Such a sample's timer adds the
+- **A dropped pitch bend still moves the clock on** (decided while building M4-03): an orphan or late pitch bend
+  makes no sample, but its delta is added to the cumulative `timer` and its value becomes the reference, with the
+  same marker, error and untrusted rules as a paired one. CC 6 is a running counter, so the next sample's `ticks`
+  already covers a lost CC's ticks; adding the orphan's time keeps `timer` covering the same interval, and if the
+  timestamp really saturates per message (UNVERIFIED) skipping it would sum two deltas the device never sent as
+  one. The host gap for `TIMER_GAP_MAX_US` is therefore measured from the previous pitch bend, paired or not.
+  If a dropped pitch bend's delta was not timed (a marker, an unwrap error or untrusted), the next paired pitch
+  bend adds −1 instead of its `u`, so that sample's timer doesn't rise and it reads as untimed (M4-03 review).
+  For M4-05: after a late pitch bend, the null-timer sample's ticks fall inside the next timed sample's timer span,
+  so the estimator takes both its tick and its timer deltas from the last *timed* sample.
+- **Unwrap errors** (`stats().timerErrors`, which M4-03 step 3 requires to be 0 on the capture): a delta `u = 0`
+  between two pitch bends no more than `TIMER_GAP_MAX_US` apart, i.e. a clock that didn't advance while the host
+  saw continuous traffic (after a longer gap it counts as untrusted instead). The capture has none. Such a sample's timer adds the
   −1 marker instead, so it is never used for timing.
 - **Untrusted timers** (`stats().untrustedTimers`, not an error): a non-marker `u` whose host gap since the
-  previous paired sample exceeds `TIMER_GAP_MAX_US`. The timer adds the −1 marker instead of `u`. The decoder
+  previous pitch bend (paired or not) exceeds `TIMER_GAP_MAX_US`. The timer adds the −1 marker instead of `u`. The decoder
   still keeps the raw pitch-bend value as the reference for the next delta, so the cumulative `timer` is never
   re-based. The capture has none (its largest such gap is 11 ms).
 - **Malformed input** (any byte not an integer in range, a status other than the two configured, a CC number other
-  than `config.cc`, a non-finite or decreasing `hostTimeUs`): `feed` returns `null`, counts `stats().malformed`
-  and leaves the state untouched.
-- **Stats:** `{ samples, orphanPitchBends, nullTimers, markers, timerErrors, untrustedTimers, malformed }`.
+  than `config.cc`, a non-finite `hostTimeUs`): `feed` returns `null`, counts `stats().malformed` and leaves the
+  state untouched. A config that is not an object, has invalid values or throws on read falls back to `DEFAULTS`
+  key by key.
+- **Host clock steps** (D21, changed in M4-03): a `hostTimeUs` earlier than the last one is not malformed. The
+  glue's `Date.now()` is a wall clock and can step back (NTP, resume), and rejecting every message until it caught
+  up would leave the platter dead for as long as the step. The decoder adds the step to an offset, so its host
+  time carries on from the last value, and counts it in `stats().clockSteps`. Emitted `hostTimeUs` values are on
+  that absorbed clock (equal to the input until the first step).
+- **Lost CCs** (accepted, UNVERIFIED): a CC delta is read in [−64, 63], so more than 63 ticks lost in a row
+  (about 31 ms of messages at 33⅓, 21 ms in a −1.5× backspin) wraps into the wrong direction. The decoder can't see
+  it; M7 checks Mixxx's real delivery gaps.
+- **Stats:** `{ samples, orphanPitchBends, nullTimers, markers, timerErrors, untrustedTimers, malformed,
+  clockSteps }`.
 
 ## Speed estimator
 

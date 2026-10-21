@@ -1,0 +1,39 @@
+// The platter core must stay pure (CLAUDE.md, Code rules): no Mixxx global and no module syntax, so Mixxx's
+// QJSEngine and Node's vm load the same file. Unlike mapping-xml.test.mjs this greps the raw source, comments
+// included (docs/plans/2026-10-19-M4-platter-core.md, Loading: "not even in comments").
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+import { loadPlatter, PLATTER_JS } from "./helpers/load-platter.mjs";
+
+const src = readFileSync(PLATTER_JS, "utf8");
+
+for (const word of ["engine", "midi", "print", "require", "import", "export", "module"]) {
+  test(`rane-one-platter.js never says \`${word}\``, () => {
+    const hits = src.split("\n").flatMap((line, i) => (new RegExp(`\\b${word}\\b`).test(line) ? [`${i + 1}: ${line}`] : []));
+    assert.deepEqual(hits, []);
+  });
+}
+
+test("it loads in a vm context with no globals and defines only RaneOnePlatter", () => {
+  const context = {};
+  vm.runInNewContext(src, context);
+  assert.deepEqual(Object.keys(context), ["RaneOnePlatter"]);
+});
+
+test("loadPlatter returns the core with frozen DEFAULTS and createDecoder", () => {
+  const P = loadPlatter();
+  assert.equal(typeof P.createDecoder, "function");
+  assert.ok(Object.isFrozen(P.DEFAULTS));
+  assert.equal(P.DEFAULTS.TICK_MOD, 128);
+  assert.equal(P.DEFAULTS.TIMER_MOD, 16384);
+});
+
+test("two loads share no state", () => {
+  const a = loadPlatter();
+  const b = loadPlatter();
+  assert.notEqual(a, b);
+  assert.notEqual(a.DEFAULTS, b.DEFAULTS);
+  assert.notEqual(a.createDecoder, b.createDecoder);
+});
