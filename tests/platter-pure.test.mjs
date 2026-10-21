@@ -37,3 +37,34 @@ test("two loads share no state", () => {
   assert.notEqual(a.DEFAULTS, b.DEFAULTS);
   assert.notEqual(a.createDecoder, b.createDecoder);
 });
+
+// M4-08 step 2: the header comment lists every constant with its capture citation or UNVERIFIED.
+function headerConstants(source) {
+  const header = source.slice(0, source.indexOf("var RaneOnePlatter"));
+  const entries = new Map();
+  let key = null;
+  for (const line of header.split("\n")) {
+    const named = /^\/\/ {3}([A-Z][A-Z0-9_]+)\b(.*)/.exec(line);
+    if (named) {
+      // "EURO_MIN_CUTOFF_HZ 1, EURO_BETA 10, …" names several constants on one line.
+      const names = [...line.matchAll(/\b([A-Z][A-Z0-9_]{2,})\b(?= [-"0-9])/g)].map((m) => m[1]);
+      key = names;
+      for (const n of names) entries.set(n, line);
+    } else if (key && /^\/\/ {20,}/.test(line)) {
+      for (const n of key) entries.set(n, entries.get(n) + "\n" + line);
+    } else {
+      key = null;
+    }
+  }
+  return entries;
+}
+
+test("the header lists every DEFAULTS constant with a capture citation, a decision or UNVERIFIED", () => {
+  const P = loadPlatter();
+  const entries = headerConstants(src);
+  const missing = Object.keys(P.DEFAULTS).filter((k) => !entries.has(k));
+  assert.deepEqual(missing, []);
+  const uncited = [...entries].filter(([, text]) => !/capture|UNVERIFIED|\bD\d+\b/.test(text)).map(([k]) => k);
+  assert.deepEqual(uncited, []);
+  assert.match(src.slice(0, 2000), /captures\/2026-10-19-quick\/platter\.jsonl/);
+});

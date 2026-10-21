@@ -1,7 +1,7 @@
 // Rane One (MK1) platter core (docs/spec.md §4, docs/plans/2026-10-19-M4-platter-core.md): decoding and wrap
 // handling (M4-03), the speed estimator (M4-05), and the platter state machine with the hybrid switch-over decision
-// (M4-06; D24 for a takeover after a host-side stall). Pure: it uses no Mixxx global and no loader syntax, so Node tests load this file as is
-// (tests/helpers/load-platter.mjs) and tests/platter-pure.test.mjs keeps it that way.
+// (M4-06; D24 for a takeover after a host-side stall). Pure: it uses no Mixxx global and no loader syntax, so Node
+// tests load this file as is (tests/helpers/load-platter.mjs) and tests/platter-pure.test.mjs keeps it that way.
 //
 // "Capture" below is captures/2026-10-19-quick/platter.jsonl (one deck, analysed in
 // docs/research/2026-10-19-quick-capture-analysis.md, decision D19). Constants in RaneOnePlatter.DEFAULTS:
@@ -15,7 +15,7 @@
 //   TIMER_MARKER_MIN 16382      capture: unsigned deltas 16383 (274x) and 16382 (7x) read as "5.8 ms or more", a
 //                               saturating counter. UNVERIFIED (M5 check 2).
 //   PAIR_WINDOW_US 2000         capture: every CC 6 is followed by its pitch bend within 1 ms (29,248 of 29,323 in
-//                               the same host millisecond).
+//                               the same host millisecond). Also D24's burst window.
 //   TIMER_GAP_MAX_US 20000      plan choice, UNVERIFIED: the capture's largest host gap before a real delta is 11 ms.
 //   FILTER "one-euro"           D22: the plan's pick rule (smaller scratch lag) on tests/helpers/filter-bench.mjs.
 //   EURO_MIN_CUTOFF_HZ 1, EURO_BETA 10, EURO_D_CUTOFF_HZ 20, and the alternative AB_ALPHA 0.5, AB_BETA 0.1:
@@ -23,9 +23,30 @@
 //                               reads 0.9964-1.0027. UNVERIFIED on other decks, speeds and torque settings.
 // There is no speed limit for timing: a valid timer delta is timed however slow (D23), because below 0.086 of
 // 33 1/3 every delta is a saturation marker anyway (capture, D20).
-// The state-machine and estimator constants below are the plan's (M4-05/M4-06 use them); each is a plan choice or
-// a plan one-liner over the capture, and all of them are UNVERIFIED tuning until M4-07 and M5. STALL_MS also sets
-// which takeovers count as a host-side stall for the switch-over (D24).
+// The estimator and state-machine constants are the plan's (Constants table). Each is a plan choice or a plan
+// one-liner over the capture, and all of them are UNVERIFIED tuning until M5. M4-07 ran the capture through them
+// (tools/platter-run: the timeline Michael played, 0 control flips under 20 ms); that is one deck at one speed.
+//   HOST_WINDOW_MS 200          UNVERIFIED. Capture 38.5-40.5 s (held) reads <= 0.0225 and the stopped tail
+//                               <= 0.018 over 200 ms windows; 0.02x needs >= 8 ticks per window.
+//   TAKEOVER_TOL 0.03           UNVERIFIED. Capture 20-36 s: the timed per-message ratio stays 0.9945-1.0041.
+//   HANDBACK_TOL 0.01           UNVERIFIED. Capture 20-36 s: timed 50 ms windows stay within +-0.31 %.
+//   TAKEOVER_MS 10              UNVERIFIED plan choice: how long a deviation lasts before control leaves the clock.
+//   SETTLE_MS 150               UNVERIFIED. Capture: after the 41 s release the ratio is back at 1.0 within 0.1 s.
+//   SPINUP_MS 1000              UNVERIFIED (torque HIGH/LOW). Capture: at speed ~0.4 s after the 19.236 s press.
+//   HELD_RATIO 0.1              UNVERIFIED. Capture 38.5-40.5 s (held) stays <= 0.0225 over 200 ms windows.
+//   HELD_EXIT_RATIO 0.2         UNVERIFIED plan choice: hysteresis above HELD_RATIO.
+//   BACKSPIN_RATIO -0.5         UNVERIFIED: no backspin in the capture (M4-06 step 1's threshold).
+//   BACKSPIN_EXIT_RATIO -0.4    UNVERIFIED plan choice: hysteresis above BACKSPIN_RATIO.
+//   STALL_MS 50                 UNVERIFIED plan choice: how long the estimator holds its ratio through silence (a
+//                               held record still sends ~16 samples/s, capture 38-41 s), and which takeovers count
+//                               as a host-side stall for the switch-over (D24).
+//   HELD_START_MS 150           UNVERIFIED (torque LOW). Capture: a free spin-up passes 0.10 within 50 ms of the
+//                               19.236 s press.
+//   STOPPED_RATIO 0.03          UNVERIFIED. Capture from 45.7 s: the motor-off platter wanders <= 0.018 over 200 ms
+//                               windows; real motion or encoder noise is M5 check 3.
+//   STOP_MS 250                 UNVERIFIED plan choice: how long |ratio| <= STOPPED_RATIO lasts for `stopped`.
+//   MOVE_RATIO 0.05             UNVERIFIED. Capture: above the 0.018 wander, below the 0.1-0.45 hand turns (2-15 s).
+//   RETARGET_MS 0 (off)         UNVERIFIED: only for a motor that follows the pitch fader with lag (spec §6 step 5).
 
 var RaneOnePlatter = (function() {
     "use strict";
