@@ -37,3 +37,4 @@
 - 2026-10-21 11:03 · verify M3: M3-05 failed the re-check, back in the queue (one more attempt)
 - 2026-10-21 11:15 · M3-05 · claude-opus-5-5 · passes=true · 11 min · 20/28 passing
 - 2026-10-21 11:17 · M3 verified and tagged run/rane-one-mixxx-2026-10-19/M3
+- 2026-10-21 11:18 · M3 merged into main · https://github.com/mh550/rane-one-mixxx/pull/2
