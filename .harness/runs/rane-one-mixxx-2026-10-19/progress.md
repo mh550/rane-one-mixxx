@@ -14,6 +14,40 @@ Every session reads it at startup.
 
 ---
 
+### 2026-10-21 12:10 · verify M3
+
+Re-ran every step; scratch files under /tmp/harness/rane-one-mixxx/rane-one-mixxx-2026-10-19. All 6 features hold; no `passes` edited. Live step: null-sink up → record-output → wow-flutter → down, default sink/source diffed unchanged (Default Sink is the Rane One's ALSA sink, untouched; nothing sent to MIDI).
+
+| Feature | Step | What you ran or read | What you saw | Holds |
+|---|---|---|---|---|
+| M3-01 | 1 | `grep '^## ' docs/plans/2026-10-19-M3-measurement.md` | has WAV library, make-test-audio, wow-flutter algorithm, Telemetry format, drift, record-output (+ Evidence) | yes |
+| M3-01 | 2 | read plan lines 99-130 | names zero-crossing + linear interpolation, per-cycle frequency, 0.5 Hz high-pass, peak/RMS %; ±15 % tolerance named | yes |
+| M3-01 | 3 | read plan 188-232; `grep D11 docs/decisions.md` | one JSON object/line, keys t_us, ticks, timer, playposition, rate_ratio, mode (clock/platter), dev-profile/telemetry.jsonl; line 58 `D11 *default*` | yes |
+| M3-01 | 4 | `grep 'pw-record --target' plan` | line 301 gives the exact command; target confirmation described via null-sink/pactl path check | yes |
+| M3-01 | 5 | `npm test` | 624 tests, 624 pass, 0 fail | yes |
+| M3-02 | 1 | `node --test tests/wav.test.mjs` (with the other M3 tests: 143 tests, 0 fail) | round-trip tests pass | yes |
+| M3-02 | 2 | `tools/make-test-audio tone --seconds 5`, `clicks --bpm 120 --seconds 5`, `tone --fm-depth 0.1 --fm-rate 4`; readWav | 240000 frames, 48000 Hz, pcm32, 2 ch; peak -6.000 dBFS; 10 clicks; FM file measures peak 0.1009 % | yes |
+| M3-02 | 3 | `tests/make-test-audio.test.mjs` run | passes; plus my own counts above agree with 240000 / -6 dBFS / 10 clicks | yes |
+| M3-02 | 4 | `git check-ignore -v x.wav`; no stray wav in tree | `.gitignore:4:*.wav` | yes |
+| M3-02 | 5 | `npm test` | 624 pass | yes |
+| M3-03 | 1 | `node --test tests/wow-flutter.test.mjs`; CLI on 12 s tones | tests pass; CLI: clean tone 1000.000 Hz peak 0.0000 %, 0.1 %@4 Hz reads 0.1005 % | yes |
+| M3-03 | 2 | `tools/wow-flutter tone.wav` and `--json` | prints mean Hz, peak %, rms %, worst 1 s window; JSON has same fields as one object | yes |
+| M3-03 | 3 | zeroed 48 samples (1 ms) of a 12 s tone, ran wow-flutter | `peak 0.0000 % dropouts 1` with stderr warning | yes |
+| M3-03 | 4 | `npm test` | 624 pass | yes |
+| M3-04 | 1 | `tests/drift.test.mjs` pass; my own 5 min logs via `tools/drift` | zero: max 0.000 ms; 10 ms linear: final 9.974 ms, slope 2.000 ms/min; 50 ms jump: reported "jump @ 120.05 s" (injected at 120) | yes |
+| M3-04 | 2 | `tools/drift d10.jsonl --track-seconds 300 --ticks-per-rev 3600 --rpm 33.333 [--csv]` | prints max, final, slope; `--csv` writes `t_us,drift_ms` rows to stdout (flag, no file arg) | yes |
+| M3-04 | 3 | log with line 2 lacking `ticks` | `drift: bad.jsonl:2: missing "ticks"`, exit 1 | yes |
+| M3-04 | 4 | `npm test` | 624 pass | yes |
+| M3-05 | 1 | read tests/record-output.test.mjs lines 91-160 | asserts argv contains `--target mixxx-dev.monitor --rate 48000 --format s32 --channels 2`; `--target other.monitor` override; Rane targets refused exit 3; stubbed pw-record, all pass | yes |
+| M3-05 | 2 | live: `null-sink up`, `record-output --seconds 2 /tmp/silence.wav`, `wow-flutter /tmp/silence.wav`, `null-sink down`, diff `pactl info` defaults | 96000 frames 48 kHz WAV; `no signal` exit 1 (no crash); defaults unchanged; sink absent after, no pw-record left | yes |
+| M3-05 | 3 | `git show --numstat` of M3 README commits; read README "Measurement (M3)" | section is heading + 4 tool bullets (7 lines added in 9921a22; later commits 1/1 modifications) ≤ 8 | yes |
+| M3-05 | 4 | `npm test` | 624 pass | yes |
+| M3-06 | 1 | read reviews/M3-findings.md; `git cat-file -t 0d6f840` | M3.diff (3311 lines) and findings exist; Critical #1 and Important #2 name fixing commit 0d6f840 and quote the red test first | yes |
+| M3-06 | 2 | wow-flutter tests (all pass, run above); spec.md lines 32-35, 86-89 | tolerance tests green; spec §3 rows name `tools/wow-flutter`, `tools/drift`, `tools/record-output`, `tools/make-test-audio` | yes |
+| M3-06 | 3 | `grep M3 docs/spec.md` | line 83: "**Done 2026-10-21**" | yes |
+| M3-06 | 4 | `npm test` | 624 pass | yes |
+
+
 ### 2026-10-21 11:40 · M3-05 · passes
 
 - **Changed (fixes the verify-M3 failure on step 1):** pw-record now really gets `--target mixxx-dev.monitor --rate 48000 --format s32 --channels 2` (plus `-P stream.capture.sink=true`, dont-fallback, dont-move). It resolves because `tools/null-sink up` now loads the sink with `sink_properties="device.description=mixxx-dev object.path=mixxx-dev.monitor"`, and WirePlumber matches a target by `node.name` or `object.path`. Before running pw-record, `tools/record-output` checks that the sink's `object.path` is the target (if not: exit 1, "re-create it"), and that no other sink and no recording stream (`pactl -f json list source-outputs`, read-only) answers to it (exit 3). D18 is amended in place, along with the M3 plan (As built, Evidence), an M1 plan pointer and the README bullet. Tests 617 → 624.
