@@ -200,7 +200,7 @@
         "*.wav stays gitignored and the tests write only under a temp dir.",
         "npm test is green."
       ],
-      "passes": false
+      "passes": true
     },
     {
       "id": "M3-03", "milestone": "M3", "kind": "build", "model": "opus",

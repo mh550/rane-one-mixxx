@@ -14,6 +14,15 @@ Every session reads it at startup.
 
 ---
 
+### 2026-10-21 12:10 · M3-02 · passes
+
+- **Changed:** new `tools/lib/wav.mjs` (encode/decode/read/write: pcm16/24/32 and float32, extensible headers, LIST/PEAK skipped with pad bytes, streamed headers read to EOF, `{ channel }`), `tools/lib/test-audio.mjs` (`tone` with integrated-phase FM, `clicks`), `tools/make-test-audio`. New `tests/wav.test.mjs` (20) and `tests/make-test-audio.test.mjs` (11), 35 bad-argument cases. Plan § make-test-audio got an "As built" list. Tests 392 → 458.
+- **Verified:** CLI run as the steps say: tone.wav and fm.wav are 240000 frames, 48000 Hz, pcm32, 2 ch, peak -6.0000 dBFS, 4999 rising crossings each; FM per-cycle frequency +0.1002 % / -0.1002 %, peaking every 0.25 s; clicks.wav has 10 clicks of 48 samples. Header bytes: byte rate 384000, block align 8. `git check-ignore` matches `*.wav`; tests write and remove their own temp dirs. Mutation checks: 13 of 13 sabotages caught. `check.sh` green, 458 tests.
+- **Review (Opus):** 0 Critical, 0 Important, 7 Minor, all fixed test-first (red seen): an empty data chunk read as streamed (and a chunk after it decoded as audio), a round-trip bound loose enough to pass truncation, float32 ±Inf from out-of-range values, a RangeError for huge rates, EPIPE on `--out -` crashing after claiming "wrote", no `--fm-rate` cap (now ≤ 200), and `tests/tools-usage.test.mjs` leaking a temp dir per case (now removed; ~2770 old `/tmp/tools-usage-*` dirs from earlier runs are left alone).
+- **Sent:** nothing to any MIDI port. No Mixxx, no audio played or recorded.
+- **Next session (M3-03):** build test tones with `tone()` from `tools/lib/test-audio.mjs`; `readWav(path, { channel })` returns Float64Array channels and `sizeFromEof`.
+- **Questions for Michael:** none new.
+
 ### 2026-10-21 10:05 · verify M2
 
 All 8 features hold (39 steps). Check.sh green, 392 tests. Step 3 of M2-04 was run live: null sink up, `tools/mixxx-dev start` (id 1908187295), replay, `tools/mixxx-dev stop`, null sink down; nothing was sent to the One (replay went to `Midi Through` 14:0 via `tools/midi-send play`). A probe `tools/capture-session --label vtest --device /dev/null` made `captures/2026-10-21-vtest/`; I deleted it again.

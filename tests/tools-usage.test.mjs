@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, readdirSync, statSync, existsSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readdirSync, statSync, existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -27,6 +27,14 @@ const BAD_ARGS = {
     ["a.jsonl", "--shift", "17:50"], ["a.jsonl", "--shift", "1:128"], ["a.jsonl", "--shift", "x"], ["a.jsonl", "--comment", ""],
     ["a.jsonl", "--bogus"], ["--help", "a.jsonl"]],
   "install-mapping": [["now"], ["--force"]],
+  "make-test-audio": [[], ["sine"], ["--seconds", "5"], ["tone", "extra"], ["tone", "--seconds"], ["tone", "--seconds", "0"],
+    ["tone", "--seconds", "ten"], ["tone", "--seconds", "1e1"], ["tone", "--seconds", "601"], ["tone", "--seconds", "0.00001"],
+    ["tone", "--seconds", "1", "--seconds", "2"], ["tone", "--bpm", "120"], ["clicks", "--freq", "440"],
+    ["clicks", "--fm-depth", "0.1"], ["clicks", "--fm-rate", "4"], ["tone", "--level-db", "1"], ["tone", "--freq", "24000"],
+    ["tone", "--freq", "23990", "--fm-depth", "0.1"], ["tone", "--format", "pcm8"], ["tone", "--channels", "3"],
+    ["tone", "--rate", "0"], ["tone", "--rate", "44100.5"], ["tone", "--out"], ["tone", "--out", ""], ["tone", "--out", "--seconds"],
+    ["tone", "--fm-rate", "0"], ["tone", "--fm-rate", "201"], ["tone", "--fm-depth", "-1"], ["tone", "--fm-depth", "100"], ["clicks", "--bpm", "0"],
+    ["clicks", "--bpm", "1001"], ["tone", "--bogus", "1"], ["tone", "-"], ["--help", "tone"], ["tone", "--help"]],
   "midi-send": [[], ["play", "14:0"], ["send", "14:0", "x.mid"], ["play", "14:0", "-p", "24:0"],
     ["play", "fourteen", "x.mid"], ["play", "14:0", "a.mid", "b.mid"]],
   "mixxx-dev": [[], ["restart"], ["start", "now"], ["stop", "x"], ["log", "0"], ["log", "ten"], ["log", "5", "6"]],
@@ -66,12 +74,16 @@ for (const tool of tools) {
   for (const args of BAD_ARGS[tool] ?? []) {
     test(`${tool} ${JSON.stringify(args)} prints usage and exits 2, running nothing`, () => {
       const t = setup();
-      const r = spawnSync(join(TOOLS, tool), args, { encoding: "utf8", env: t.env, cwd: t.dir });
-      assert.equal(r.status, 2, r.stderr);
-      assert.match(r.stderr, new RegExp(`^usage: tools/${tool}( |$)`, "m"), r.stderr);
-      assert.equal(r.stdout, "");
-      assert.equal(existsSync(t.calls), false, "an external command ran");
-      assert.equal(existsSync(join(t.dir, "profile")), false, "the dev profile was touched");
+      try {
+        const r = spawnSync(join(TOOLS, tool), args, { encoding: "utf8", env: t.env, cwd: t.dir });
+        assert.equal(r.status, 2, r.stderr);
+        assert.match(r.stderr, new RegExp(`^usage: tools/${tool}( |$)`, "m"), r.stderr);
+        assert.equal(r.stdout, "");
+        assert.equal(existsSync(t.calls), false, "an external command ran");
+        assert.equal(existsSync(join(t.dir, "profile")), false, "the dev profile was touched");
+      } finally {
+        rmSync(t.dir, { recursive: true, force: true });
+      }
     });
   }
 }

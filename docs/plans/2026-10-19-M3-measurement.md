@@ -81,6 +81,21 @@ export function readWav(path, opts)                          // readFileSync + d
   so a count that ignores it finds 9); the FM tone's rising zero-crossing count within 0.2 % of the plain
   tone's.
 
+**As built (M3-02, 2026-10-21):**
+- `decodeWav` also returns `channelCount` (the file's, even with `{ channel }`). A data size of 0 counts as streamed
+  only when bytes follow it that the RIFF size doesn't cover (RIFF size 0, 0xFFFFFFFF or ending at the data chunk);
+  a genuinely empty data chunk is 0 frames with `sizeFromEof: false`, and a chunk after it is never read as audio.
+- `encodeWav` also refuses a byte rate over 32 bits and, for `float32`, values beyond float32's range (they would
+  be written as ±Inf).
+- The signals live in `tools/lib/test-audio.mjs` (`tone`, `clicks`, `dbToAmplitude`), so M3-03's tests can make
+  their tones without spawning the tool. The tone's phase is offset so φ(0) = 0 (`+ (f0 D/fm)(1 − cos …)`): same
+  instantaneous frequency as above, and the file starts at a zero crossing.
+- Limits (usage error, exit 2): `--seconds` ≤ 600, `--rate` 8000..384000, `--level-db` ≤ 0, `--fm-depth` < 100,
+  `--fm-rate` ≤ 200 (flutter's upper band edge), `--bpm` ≤ 1000, and `--freq · (1 + depth)` below half the rate.
+  `--out` replaces an existing file (temp file + rename). Options for the other signal are refused.
+- Measured on the built files: tone and FM tone peak -6.0000 dBFS, 4999 rising crossings each in 5 s; the FM
+  tone's per-cycle frequency spans +0.1002 % / -0.1002 %; clicks: 10 pulses of 48 samples at 0, 0.5 … 4.5 s.
+
 ## wow-flutter algorithm
 
 `tools/wow-flutter <file.wav> [--channel 0] [--json] [--expect-hz <f>]`. Method: **zero-crossing period

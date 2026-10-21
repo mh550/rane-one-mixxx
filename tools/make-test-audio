@@ -1,0 +1,105 @@
+#!/usr/bin/env node
+// Writes a WAV test signal: a sine tone (optionally FM-modulated, for wow-and-flutter) or a click track.
+// Exit: 0 written · 1 I/O failure · 2 usage
+// Spec: docs/plans/2026-10-19-M3-measurement.md, section "make-test-audio"; signals in tools/lib/test-audio.mjs.
+import { FORMATS, encodeWav, writeWav } from "./lib/wav.mjs";
+import { tone, clicks, dbToAmplitude } from "./lib/test-audio.mjs";
+
+const USAGE = "usage: tools/make-test-audio <tone|clicks> [--seconds <s>] [--out <file.wav>|-] [options]";
+const HELP = `${USAGE}
+Both:
+  --seconds <s>        length, frames = round(s · rate), at most 600 s (default 5)
+  --out <file>|-       output (default ./<kind>.wav; - writes the WAV to stdout); replaced if it exists
+  --rate <hz>          sample rate, 8000..384000 (default 48000: the Rane One and the null sink)
+  --format <f>         ${FORMATS.join(", ")} (default pcm32)
+  --channels <n>       1 or 2, both channels identical (default 2)
+  --level-db <dBFS>    peak level, at most 0 (default -6, amplitude 0.5012)
+tone:
+  --freq <hz>          tone frequency (default 1000)
+  --fm-depth <percent> frequency modulation, peak deviation in percent of --freq (default 0)
+  --fm-rate <hz>       modulation rate, at most 200 (flutter's upper band edge; default 4)
+clicks:
+  --bpm <n>            one 1 ms click per beat from t = 0, 1..1000 (default 120)
+Exit: 0 written · 1 I/O failure · 2 usage
+`;
+
+function usage(why) {
+  if (why) process.stderr.write(`make-test-audio: ${why}\n`);
+  process.stderr.write(USAGE + "\n");
+  process.exit(2);
+}
+
+const args = process.argv.slice(2);
+if (args.length === 1 && args[0] === "--help") {
+  process.stdout.write(HELP);
+  process.exit(0);
+}
+const kind = args[0];
+if (kind !== "tone" && kind !== "clicks") usage(kind === undefined ? undefined : `unknown signal ${kind}`);
+
+const NUMBER = /^-?(\d+(\.\d*)?|\.\d+)$/;
+// Option → [signal it belongs to (null: both), check]. Values are parsed as plain decimals.
+const OPTIONS = {
+  "--seconds": [null, (v) => v > 0 && v <= 600],
+  "--rate": [null, (v) => Number.isInteger(v) && v >= 8000 && v <= 384000],
+  "--channels": [null, (v) => v === 1 || v === 2],
+  "--level-db": [null, (v) => v <= 0],
+  "--freq": ["tone", (v) => v > 0],
+  "--fm-depth": ["tone", (v) => v >= 0 && v < 100],
+  "--fm-rate": ["tone", (v) => v > 0 && v <= 200],
+  "--bpm": ["clicks", (v) => v > 0 && v <= 1000],
+};
+const opt = { "--seconds": 5, "--rate": 48000, "--channels": 2, "--level-db": -6, "--freq": 1000, "--fm-depth": 0, "--fm-rate": 4, "--bpm": 120 };
+let format = "pcm32";
+let out = null;
+const seen = new Set();
+for (let i = 1; i < args.length; i++) {
+  const a = args[i];
+  if (!a.startsWith("-") || a === "-") usage(`unexpected argument ${a}`);
+  if (seen.has(a)) usage(`${a} given twice`);
+  seen.add(a);
+  const v = args[++i];
+  if (v === undefined) usage(`${a} needs a value`);
+  if (a === "--out") {
+    if (v === "" || (v.startsWith("-") && v !== "-")) usage("--out needs a file or -");
+    out = v;
+  } else if (a === "--format") {
+    if (!FORMATS.includes(v)) usage(`--format must be one of ${FORMATS.join(", ")}`);
+    format = v;
+  } else if (Object.hasOwn(OPTIONS, a)) {
+    const [only, ok] = OPTIONS[a];
+    if (only && only !== kind) usage(`${a} is for ${only} only`);
+    if (!NUMBER.test(v) || !ok(Number(v))) usage(`bad ${a} ${v}`);
+    opt[a] = Number(v);
+  } else usage(`unknown option ${a}`);
+}
+const rate = opt["--rate"];
+const frames = Math.round(opt["--seconds"] * rate);
+if (frames < 1) usage(`--seconds ${opt["--seconds"]} is less than one frame`);
+if (kind === "tone" && opt["--freq"] * (1 + opt["--fm-depth"] / 100) >= rate / 2) {
+  usage(`--freq ${opt["--freq"]} (with --fm-depth) must stay below half of --rate ${rate}`);
+}
+if (out === null) out = `./${kind}.wav`;
+
+const amplitude = dbToAmplitude(opt["--level-db"]);
+const x = kind === "tone"
+  ? tone({ rate, frames, freq: opt["--freq"], amplitude, fmDepth: opt["--fm-depth"], fmRate: opt["--fm-rate"] })
+  : clicks({ rate, frames, bpm: opt["--bpm"], amplitude });
+const wav = { sampleRate: rate, format, channels: Array(opt["--channels"]).fill(x) };
+
+const failed = (err) => {
+  process.stderr.write(`make-test-audio: writing ${out}: ${err.message}\n`);
+  process.exit(1);
+};
+const wrote = () => process.stderr.write(`wrote ${out}: ${frames} frames, ${rate} Hz, ${format}, ${opt["--channels"]} ch\n`);
+if (out === "-") {
+  process.stdout.on("error", failed); // a reader that goes away early: EPIPE
+  process.stdout.write(encodeWav(wav), (err) => (err ? failed(err) : wrote()));
+} else {
+  try {
+    writeWav(out, wav);
+  } catch (err) {
+    failed(err);
+  }
+  wrote();
+}
