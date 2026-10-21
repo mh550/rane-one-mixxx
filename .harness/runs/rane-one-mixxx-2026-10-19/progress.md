@@ -14,6 +14,32 @@ Every session reads it at startup.
 
 ---
 
+### 2026-10-21 14:20 · M4-02 · passes
+
+- **Changed:** new `docs/plans/2026-10-19-M4-platter-core.md`, with the sections Loading, Constants, Decoder, Speed estimator, State machine (T1–T14 + T5a, each with its condition, tolerance and ms), Switch-over, synth-platter and Real-capture check. Also **D20 *default*** in `docs/decisions.md`. No code. Tests 654 → 654.
+- **Built from the capture, not the hypothesis:**
+  - The timestamp is read unsigned, and deltas of 16382/16383 are saturation markers adding −1/−2 (so M4-03's 0 → 16383 = −1 still holds).
+  - Multi-tick messages carry their last tick's time (1/2/3/4-tick median deltas 1413/2823/4234/5661).
+  - The real 20–36 s per-message ratio runs 0.9945–1.0041. The decoder targets are 29,323 samples, net +43,547 and 281 markers.
+- **Verified:** I grepped every step-1–5 item in the plan and checked each number with Node one-liners over `captures/2026-10-19-quick/platter.jsonl`. An Opus review found 1 Critical and 5 Important problems, all fixed in the plan:
+  - The hand turn back reaches −0.6 at 9.4–9.8 s, so `backspin` now needs the motor on.
+  - T2 couldn't fire.
+  - The switch-over is now keyed to the change in `control`.
+  - The new `STALL_MS` keeps a host MIDI stall from taking control.
+  - A heartbeat can no longer get between a CC and its pitch bend.
+  - synth-platter gets `timerJitterCounts` 4.5, fitted to the capture.
+  - A record held through Play is caught by T5a.
+  `check.sh` green, 654.
+- **Next session (M4-03):** the extras beyond step 3 are `flush`/`pending` on the decoder, `ticks`/`playRatio` in and `position` out of `update`, and stats on every object. M4-05's filter decision is **D21** (its step names D13, which is taken).
+- **Question for Michael:** D20 sets `MIN_TIMED_SPEED_RATIO` to **0.1**, not the 0.05 in M4-02 step 2. The capture's timer can't time anything below 0.086, and at 0.05 the 1.25× re-entry point sits under that floor. OK to keep 0.1?
+- **Proposed changes:**
+  - M4-02 step 2: MIN_TIMED_SPEED_RATIO 0.1.
+  - M4-02 step 3: add `ticks` (and `playRatio`) to `update` and `position` to its result, as M4-06 step 3 needs.
+  - M4-04 step 2: "|delta| > 8192" should say unsigned delta, because the slow script gives 16383 markers.
+  - M4-05 step 2: D21, not D13.
+  - M4-07 step 2: "stopped after 46 s" has a narrow margin (the plan expects stopped at about 45.9 s).
+- **Sent:** nothing to MIDI. No Mixxx was run.
+
 ### 2026-10-21 13:05 · M4-01 · passes
 
 - **Changed:** new `tools/analyze-platter` + `tools/lib/platter-analysis.mjs` (per phase: CC-6 rate and per-second counts, signed CC-6 and timestamp delta histograms, net ticks, unsigned net timer with −1s counted apart, ticks/rev at `--rpm`; phases clipped to the data; `--json`, `--top`). `tests/analyze-platter.test.mjs` (200-line synthetic fixture plus edge cases), 16 bad-argument cases in `tests/tools-usage.test.mjs`. New `docs/research/2026-10-19-quick-capture-analysis.md`, decision **D19** (capture wins), prior-art §2 and §5 link to it, README "Platter core (M4)". `parseRpm` moved to `tools/lib/numbers.mjs` (drift.mjs re-exports it). Tests 624 → 654.

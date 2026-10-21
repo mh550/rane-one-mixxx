@@ -272,7 +272,7 @@
         "The Speed estimator section names the two candidate filters (1-Euro, α-β), the synthetic data used to pick one, and the acceptance: 33⅓ with ±1 tick jitter gives ratio 1.000 ± 0.002 after 50 ms; a step to 0.5 settles within 100 ms.",
         "npm test is green."
       ],
-      "passes": false
+      "passes": true
     },
     {
       "id": "M4-03", "milestone": "M4", "kind": "build", "model": "opus",

@@ -171,3 +171,27 @@ Newest last. `*default*` = taken as the simplest reversible default, waiting for
   The feature list's M4-01 step 4 names this decision D12, which was already taken (D12 is the wow & flutter
   measurement). Why: CLAUDE.md and D6, a capture beats the research notes. To undo: none needed; a later capture
   that contradicts this one wins in turn and amends this entry. (2026-10-21)
+- **D20 *default* · The M4 platter core's API, constants and rules are those of `docs/plans/2026-10-19-M4-platter-core.md`,
+  with `MIN_TIMED_SPEED_RATIO` 0.1 rather than the 0.05 in M4-02 step 2.** Why 0.1: D19 shows the One's timestamp
+  covers only 5.805 ms (16384 / 2,822,400 Hz) and sends −1/−2 for any longer gap, so a tick can be timed only above
+  172.3 ticks/s, which is 0.086 of 33⅓ (0.064 of 45) at one tick per message (`captures/2026-10-19-quick/platter.jsonl`,
+  analysis document). The estimator re-enters timed mode only at 1.25 × the limit. At 0.05 that re-entry point
+  (0.0625) is itself under the 0.086 floor, so the hysteresis does nothing, and the estimator would flap between
+  timed and host-time speed anywhere from 0.086 to about 0.11. At 0.1 the band is 0.1–0.125, all of it timeable,
+  with a 16 % margin above the floor (the margin is UNVERIFIED). The rest of the plan's defaults:
+  - The decoder reads the timestamp unsigned, and unsigned deltas ≥ 16382 count as saturation markers adding −1/−2,
+    so 0 → 16383 still adds −1 as M4-03 step 2 asks.
+  - `update` takes `ticks` and returns `position`, which M4-06 step 3 needs.
+  - Control leaves the clock beyond ±3 % for 10 ms and returns within ±1 % held for 150 ms.
+  - A motor stop (expectedRatio → 0) spins down under platter control.
+  - `backspin` needs the motor on. With it off, a fast backward hand turn stays `scratching`: the capture reaches
+    −0.6 by hand at 9.4–9.8 s.
+  - A heartbeat moves the ratio only after `STALL_MS` 50 of silence, so a host-side MIDI stall can't take control
+    from the clock.
+  - The switch-over snapshot is keyed to the change in `control`, not to particular transitions.
+  - `TIMER_GAP_MAX_US` is 20 ms, `STOPPED_RATIO` 0.03 and `MOVE_RATIO` 0.05.
+
+  Every tuning value is UNVERIFIED and listed with its source in the plan's Constants table. M4-05's filter choice
+  becomes D21, because its step 2 names D13, which is taken. To undo: set `MIN_TIMED_SPEED_RATIO: 0.05` in
+  `RaneOnePlatter.DEFAULTS` (the estimator then simply sees markers between 0.05 and 0.086 and falls back to host time
+  for them), or edit the plan's table. Michael: is 0.1 acceptable, or do you want the step's 0.05 kept? (2026-10-21)

@@ -1,0 +1,370 @@
+# M4 plan · Platter core (2026-10-19, written 2026-10-21)
+
+Goal (spec §5 M4): the pure platter core in `mapping/rane-one-platter.js`: decoder, speed estimator, state machine
+and the hybrid switch-over decision, plus `tools/synth-platter` to feed them labelled data. This plan fixes the API,
+the constants, every transition and the switch-over rule, so M4-03..M4-07 only build and measure.
+
+The spec calls M4 the "hypothesis edition". It isn't quite: `captures/2026-10-19-quick/platter.jsonl` holds real
+platter data from one deck, analysed in M4-01 (`docs/research/2026-10-19-quick-capture-analysis.md`, decision D19).
+The core follows that capture where it contradicts the Twelve/V7 hypothesis (prior art §2), and says so. Everything
+that one capture can't show is marked UNVERIFIED here and must be marked the same way in the code. New defaults
+from this plan are **D20 *default*** in `docs/decisions.md`. The numbers that aren't in the analysis document come
+from short Node one-liners over the same capture, run while writing this plan. Their results are under Real-capture
+check, and M4-07 re-measures them with the core itself.
+
+Build-only: everything here is pure code tested in Node. No MIDI is sent and no Mixxx runs in M4.
+
+## Loading
+
+- `mapping/rane-one-platter.js` is a **plain script**. It has no `import`, `export`, `require` or `module`, and
+  doesn't use the identifiers `engine`, `midi` or `print`, not even in comments, because M4-03's purity test greps
+  for them. It defines exactly one global:
+
+  ```js
+  var RaneOnePlatter = (function() {
+      "use strict";
+      // ... constants, helpers ...
+      return { DEFAULTS, createDecoder, createSpeedEstimator, createStateMachine };
+  })();
+  ```
+
+  It has to be `var`, not `const`. A top-level `var` becomes a property of the global object both in Mixxx's
+  QJSEngine and in a Node `vm` context, but a top-level `const` does neither.
+- **Mixxx** loads it first (`Rane-One.midi.xml` already lists `rane-one-platter.js` with `functionprefix=""` before
+  `Rane-One-scripts.js`). The glue reads `RaneOnePlatter`. The language level is what Mixxx 2.5's QJSEngine (Qt 6)
+  accepts: `const`/`let`, arrow functions, template strings, `Object.freeze`. No classes with private fields, no
+  optional chaining (keep to what Mixxx's ESLint config allows).
+- **Node** loads it with `tests/helpers/load-platter.mjs` (M4-03):
+
+  ```js
+  import fs from "node:fs"; import vm from "node:vm";
+  export function loadPlatter() {
+      const src = fs.readFileSync(new URL("../../mapping/rane-one-platter.js", import.meta.url), "utf8");
+      const context = {};                       // no engine, midi, print, console, require
+      vm.runInNewContext(src, context, { filename: "rane-one-platter.js" });
+      return context.RaneOnePlatter;
+  }
+  ```
+
+  With no `engine`, `midi` or `print` in the context, any stray call throws a ReferenceError in a test.
+  `tests/platter-pure.test.mjs` also greps the source for `\b(engine|midi|print|require|import)\b`.
+- **Factories, no shared state.** Each `create*` returns a fresh object holding its own state, so two decks get two
+  decoders, and tests never leak state into each other. `config` is optional. Missing keys come from `DEFAULTS`,
+  and unknown keys are ignored. The factories copy what they need and never mutate `config`.
+- **Never throws.** Every public function catches internally. Malformed input returns `null` (`feed`) or the
+  previous result (`push`, `update`), and the factory counts it in `stats().malformed`. Each object has a
+  `stats()` method that returns a plain object of counters. The glue's fallback (CLAUDE.md: play at the pitch
+  fader's rate) is M7's job. The core never forces the clock on its own.
+
+## Constants
+
+All of them live in `RaneOnePlatter.DEFAULTS` (frozen). Any of them can be overridden through `config`, and the
+source header lists each with the citation or UNVERIFIED given here (M4-08 step 2). "Capture" below means
+`captures/2026-10-19-quick/platter.jsonl`, and phases and numbers are from the analysis document unless marked
+"plan one-liner".
+
+| Name | Default | Source |
+|---|---|---|
+| `TICKS_PER_REV` | 3600 | Capture 20–36 s: 31,984 ticks in 16 s, 3598.2 per rev **if** the motor ran at exactly 33⅓. 3600 vs 3584 (28 × 128, a motor 0.4 % fast) is **UNVERIFIED** until a mark-to-mark count (spec §6 step 3, M5). |
+| `TIMER_HZ` | 2822400 | Capture 20–36 s: 2,822,469 timer counts per host second (+0.002 %, needs no rpm). |
+| `TICK_MOD` | 128 | Capture: CC 6 is a 7-bit running counter that wraps 127 → 0 (D19). |
+| `TIMER_MOD` | 16384 | Capture: the pitch bend is a 14-bit timestamp (values 0–16383), rising even when ticks fall (9–15 s). |
+| `RPM_33` | 100/3 | Capture 20–36 s is consistent with 33⅓ at 3600 ticks/rev (−0.05 %). That the One's "33" is exactly 100/3 is **UNVERIFIED** (no reference clock in the capture). |
+| `RPM_45` | 45 | **UNVERIFIED**: no 45 rpm capture yet (spec §6 step 4). |
+| `MIN_TIMED_SPEED_RATIO` | **0.1** (step 2 of M4-02 says 0.05) | Capture: no timer delta above 16,304 (5.777 ms). Longer gaps arrive as −1/−2, so the timer can time a tick only above TIMER_HZ / TIMER_MOD = 172.3 ticks/s, which is **0.086 of 33⅓** (0.064 of 45) at one tick per message. 0.05 is under that floor, where every timer value is a marker. 0.1 gives a 16 % margin. The margin itself is **UNVERIFIED** (D20). |
+| `TIMER_MARKER_MIN` | 16382 | Capture: unsigned deltas 16383 (−1, 274×) and 16382 (−2, 7×) are saturation markers, "5.8 ms or more" (hypothesis, **UNVERIFIED**, M5 check 2). |
+| `PAIR_WINDOW_US` | 2000 | Capture: every CC 6 is directly followed by its pitch bend. 29,248 of 29,323 pairs fall in the same host millisecond and the other 75 are 1 ms apart. In Mixxx both arrive in the same 5 ms poll. |
+| `HOST_WINDOW_MS` | 200 | Plan one-liner: the hold phase gives ≤ 0.0225 and the stopped tail ≤ 0.018 over 200 ms windows, while the ±20 % target at 0.02× needs ≥ 8 ticks per window (M4-05). Tuning, **UNVERIFIED**. |
+| `TIMER_GAP_MAX_US` | 20000 | Sanity limit: a paired sample more than 20 ms of host time after the previous one is not trusted for timing, because host-side message loss could hide a wrap. Plan one-liner: the largest host gap before a non-marker delta in the capture is 11 ms (37.716 s, device 4.28 ms). Host jitter puts any tighter limit at risk. Plan choice, **UNVERIFIED**. |
+| `TAKEOVER_TOL` | 0.03 | M4-06 step 2 (enter platter control at ±3 %). Plan one-liner: the timed per-message ratio in 20–36 s stays within 0.9945–1.0041. |
+| `HANDBACK_TOL` | 0.01 | M4-06 step 2 (back to the clock within ±1 %). Plan one-liner: the timed 50 ms windows in 20–36 s stay within ±0.31 %. |
+| `TAKEOVER_MS` | 10 | The "hold time" of M4-06 step 1: how long a deviation must last before control leaves the clock. Plan choice, **UNVERIFIED**, tuned against M4-07's glitch count. |
+| `SETTLE_MS` | 150 | How long the ratio must stay within `HANDBACK_TOL` before handback. Plan one-liner: after the 41 s release the ratio was back at 1.0 within 0.1 s. **UNVERIFIED**. |
+| `SPINUP_MS` | 1000 | How long after `expectedRatio` rises from 0 a slow platter still counts as spinning up. Capture: at speed ≈ 0.4 s after the 19.236 s press. **UNVERIFIED** for torque HIGH/LOW. |
+| `HELD_RATIO` / `HELD_EXIT_RATIO` | 0.1 / 0.2 | Held still means \|ratio\| ≤ 0.1, and it takes 0.2 to count as moving again. Plan one-liner: the hold phase (38.5–40.5 s) stays ≤ 0.0225 over 200 ms windows. |
+| `BACKSPIN_RATIO` / `BACKSPIN_EXIT_RATIO` | −0.5 / −0.4 | M4-06 step 1 (any → backspin below −0.5). The exit hysteresis is a plan choice. No backspin in the capture: **UNVERIFIED**. |
+| `STALL_MS` | 50 | How long the estimator holds its last ratio through heartbeats with no real sample (a host-side MIDI stall). A held record keeps sending about 16 samples/s (capture, 38–41 s), so a hand stop never relies on silence. Plan choice, **UNVERIFIED** against Mixxx's real delivery gaps (M7). |
+| `HELD_START_MS` | 150 | T5a: \|ratio\| ≤ `HELD_RATIO` this long after Play means the record is held, not spinning up. Plan one-liner: a free spin-up passes 0.10 within 50 ms. **UNVERIFIED** at torque LOW. |
+| `STOPPED_RATIO` | 0.03 | Plan one-liner: after the spin-down (from 45.7 s) the motor-off platter wanders by up to 0.018 over 200 ms windows. **UNVERIFIED** whether that is real motion or encoder noise (M5 check 3). |
+| `STOP_MS` | 250 | How long \|ratio\| ≤ `STOPPED_RATIO` must last for `stopped`. Plan choice. |
+| `MOVE_RATIO` | 0.05 | With the motor off, \|ratio\| above this leaves `stopped`. Above the 0.018 wander, and the slow hand turns (2–8 s, 9–15 s) run at 0.1–0.45. |
+| `RETARGET_MS` | 0 (off) | After an `expectedRatio` change, how long the at-speed band also covers the old value. Use it only if the motor turns out to follow the pitch fader with lag (spec §6 step 5, **UNVERIFIED**). |
+
+Derived values. They aren't configured separately, but each estimator and state machine computes them from its config:
+
+- `NOMINAL_TICKS_PER_S = TICKS_PER_REV · rpm / 60`: 2000 at 33⅓ and 2700 at 45, where `rpm` is `config.rpm`
+  (default `RPM_33`).
+- `TIMER_PER_TICK = TIMER_HZ / NOMINAL_TICKS_PER_S`: 1411.2 counts per tick at ratio 1.0 and 33⅓. The capture
+  measured 1411.9.
+
+## Decoder
+
+`createDecoder(config)` returns `{ feed(status, d1, d2, hostTimeUs), flush(hostTimeUs), pending(), stats() }`.
+
+- **Inputs:** raw MIDI bytes as Mixxx hands them to a script handler (`status`, `d1`, `d2`), plus the host time in
+  µs. Mixxx gives scripts no host timestamp, so in M7 the glue passes `Date.now() * 1000`. In Node, tools pass the
+  capture's `t_us`. The decoder listens to one deck. `config.ccStatus` (default `0xB0`), `config.cc` (default 6)
+  and `config.pbStatus` (default `0xE0`) select it. These are deck 1 in the capture. Deck 2's channel is
+  **UNVERIFIED** (spec §6 step 3).
+- **Returns** `null` or one sample `{ ticks, timer, hostTimeUs }`:
+  - `ticks`: the cumulative unwrapped tick count since the first CC, an integer. Each CC adds
+    `signed((d2 − prevD2) mod TICK_MOD)` in [−64, 63]. So 127 → 0 adds +1, 0 → 127 adds −1, 126 → 1 adds +3 and
+    1 → 126 adds −3. One message carries up to 63 ticks, which is 63,000 ticks/s at the 1 kHz message cap (31×);
+    the capture's maximum is 4.
+  - `timer`: the cumulative unwrapped device time in timer counts, or `null` when the CC had no pitch bend. The PB
+    value is `d1 | d2 << 7` (14-bit). Let `u = (value − prevValue) mod TIMER_MOD`, unsigned, because the timestamp
+    is a clock and never runs backwards. If `u ≥ TIMER_MARKER_MIN`, the delta is a **saturation marker**, and the
+    timer adds `u − TIMER_MOD` (−1 or −2) instead of `u`. Otherwise the timer adds `u`. So 16383 → 0 adds +1 and
+    0 → 16383 adds −1 (M4-03 step 2). A sample whose timer did not increase therefore means "≥ 5.8 ms since the
+    previous sample, untimed", and the estimator reads it that way. `timer` is always a plain counter that the
+    decoder never re-bases. The first pitch bend sets the reference and its sample gets `timer: 0`.
+  - `hostTimeUs`: the CC's host time.
+- **Pairing:** a CC is held as *pending*. It is emitted when its pitch bend arrives within `PAIR_WINDOW_US` (sample
+  with `timer`), or when the next CC arrives first (the pending one is emitted with `timer: null`, and the new one
+  becomes pending). A pitch bend with no pending CC, or arriving more than `PAIR_WINDOW_US` after it, is dropped and
+  counted (`stats().orphanPitchBends`, and the late CC is emitted with `timer: null`). Two CCs with no pitch bend
+  between them give two samples with `timer: null` (M4-03 step 2). Because pairing holds the CC back, a sample
+  normally comes out on the pitch bend's `feed`. `flush(hostTimeUs)` emits a pending CC older than
+  `PAIR_WINDOW_US` (as `timer: null`) and otherwise returns `null`. `pending()` returns `true` while a CC is held.
+  The glue and the tools call `flush` before each heartbeat (the estimator holds no decoder), so a lone last CC is
+  not lost, and they skip the heartbeat while `pending()` is still `true`. Otherwise a heartbeat could come between a
+  CC and its pitch bend and run ahead of that sample's time (75 capture pairs are 1 ms apart).
+- **The timer reference after a null-timer sample:** the next paired sample's `u` is still taken from the last
+  pitch bend seen. The device's counter runs on, so the delta covers the gap.
+- **Unwrap errors** (`stats().timerErrors`, which M4-03 step 3 requires to be 0 on the capture): a paired delta
+  `u = 0`, i.e. a clock that didn't advance between two pairs. The capture has none. Such a sample's timer adds the
+  −1 marker instead, so it is never used for timing.
+- **Untrusted timers** (`stats().untrustedTimers`, not an error): a non-marker `u` whose host gap since the
+  previous paired sample exceeds `TIMER_GAP_MAX_US`. The timer adds the −1 marker instead of `u`. The decoder
+  still keeps the raw pitch-bend value as the reference for the next delta, so the cumulative `timer` is never
+  re-based. The capture has none (its largest such gap is 11 ms).
+- **Malformed input** (any byte not an integer in range, a status other than the two configured, a CC number other
+  than `config.cc`, a non-finite or decreasing `hostTimeUs`): `feed` returns `null`, counts `stats().malformed`
+  and leaves the state untouched.
+- **Stats:** `{ samples, orphanPitchBends, nullTimers, markers, timerErrors, untrustedTimers, malformed }`.
+
+## Speed estimator
+
+`createSpeedEstimator(config)` returns `{ push(sample), stats() }`, and `push` returns `{ ratio, timed }`.
+
+- **ratio** is the platter's speed relative to `NOMINAL_TICKS_PER_S` at `config.rpm`, signed: 1.0 is 33⅓ forward
+  (or 45 when `rpm: RPM_45`), and negative is backwards. **timed** is `true` when the ratio comes from device
+  timestamps and `false` when it comes from host time.
+- **Timed path.** For a sample with a valid timer delta (`dTimer > 0`, not a marker), the instantaneous ratio is
+  `dTicks · TIMER_PER_TICK / dTimer`. The timestamp is that of the message's last tick (plan one-liner: in 20–36 s,
+  1-tick messages have a median delta of 1413, 2-tick 2823, 3-tick 4234, 4-tick 5661), so multi-tick messages need
+  no special case. The filter (below) runs in device time (`dTimer / TIMER_HZ` seconds). Host batching does not
+  touch it.
+- **Untimed path.** The ratio is `(ticks − ticks at hostTimeUs − HOST_WINDOW_MS) / window seconds /
+  NOMINAL_TICKS_PER_S`. The estimator keeps a short ring of `(hostTimeUs, ticks)`, and the window shrinks to the
+  data it has. It is used when the sample's timer is `null`, a marker or untrusted, or when the filtered |ratio|
+  falls below `MIN_TIMED_SPEED_RATIO`. Timing resumes when a valid timer delta gives an instantaneous |ratio|
+  ≥ 1.25 · `MIN_TIMED_SPEED_RATIO`, with the filter re-seeded from that value (hysteresis, so the estimator
+  doesn't flap at the floor).
+- **Heartbeat.** A still platter sends nothing, so without new samples the ratio would stay at its last value.
+  The glue (M7, from an `engine.beginTimer` every 20 ms) and the tools push a heartbeat
+  `{ ticks: <last ticks>, timer: null, hostTimeUs: <now> }`. It goes through the untimed path and decays the ratio
+  to 0 within `HOST_WINDOW_MS`.
+- **Stalls vs a stopped hand.** A heartbeat changes the ratio only after `STALL_MS` (default 50, **UNVERIFIED**)
+  with no real sample. Before that it returns the previous result. Without this, a 20–40 ms gap in Mixxx's MIDI
+  delivery at motor speed would read as about 0.9 over the 200 ms window, and T7 would take control mid-track. A
+  real hand on a motor-driven record doesn't go silent: the capture's hold phase keeps sending about 16 marker
+  samples per second (38–41 s). Those go through the untimed path at once, so a hand stop is still seen within one
+  sample. A host stall longer than `STALL_MS` does decay the ratio. That is a known limitation: the burst that
+  follows then drives `position` under platter control by the ticks the platter really turned.
+- **Repeats and time order.** A sample identical to the previous one (same `ticks`, `timer` and `hostTimeUs`) is
+  a no-op that returns the previous result (`stats().repeats`). A real sample whose `hostTimeUs` is earlier than
+  the last push is not dropped: its host time is clamped to the last one (`stats().clampedTimes`), because its
+  ticks are real. Only a non-finite time, or a non-integer `ticks`, is malformed.
+- **Candidate filters** (M4-05 measures both and picks one, recorded as `D21 *default*`; its step 2 says
+  `D13 *default*`, but D13 is taken):
+  - **α-β** on position against device time: predict `x̂ += v̂·Δt`, residual `r = x − x̂`, `x̂ += α·r`,
+    `v̂ += (β/Δt)·r`, and `ratio = v̂ / NOMINAL_TICKS_PER_S`. Two parameters (α, β). It is what Mixxx's own
+    `scratch2` filter is, so reviewers know it.
+  - **1-Euro** (Casiez et al. 2012) on the instantaneous ratio: a low-pass whose cutoff rises with speed of change,
+    `fc = minCutoff + beta·|dx̂|`, with derivative cutoff `dCutoff`. Three parameters. It filters hard at steady
+    speed and lightly during a scratch.
+- **Synthetic data used to pick** (all from `tools/synth-platter`, M4-04, fixed seeds): `constant33` (ratio 1.0,
+  `jitterTicks: 1`), `constant45` (with `rpm: RPM_45`), `step` (1.0 for 2 s, then 0.5 for 2 s), `scratch`
+  (sinusoid, 200 ticks amplitude, 0.5 s period), `backspin`, `slow` (0.02), `drop-and-burst` (10 % drop, a 40 ms
+  host-side stall then a burst). The constant segments use the capture-fitted timer jitter (`timerJitterCounts`
+  4.5, see synth-platter), so the filters are tuned against the One's real noise, not exact timestamps. Each
+  filter's parameters are tuned by a small grid search on `constant33` + `step` only. The other scripts then test
+  them unseen.
+- **Measured per filter:** steady-state peak |ratio − 1| after 50 ms (constant33, constant45); settle time to
+  0.5 ± 0.02 after the step; scratch lag (time shift of best fit, ms) and peak error; max |Δratio| between
+  `drop-and-burst` and its undropped twin.
+- **Acceptance** (both filters must reach it, and failing it rules a filter out): 33⅓ with ±1 tick jitter gives
+  ratio **1.000 ± 0.002 for every sample after the first 50 ms**; the same on constant45 with `RPM_45`; a step to
+  0.5 is within **0.5 ± 0.02 within 100 ms**; dropped messages change the ratio by **< 0.01**; on `slow`, `timed`
+  is false and the ratio is within **±20 %** of 0.02; on `backspin` it goes negative. Separately, on the
+  `drop-and-burst` stall (40 ms, under `STALL_MS`), the ratio changes by **< 0.01** and returns no ratio below
+  `1 − TAKEOVER_TOL`. **Pick rule:** the smaller
+  scratch lag, and on a tie (within 1 ms) α-β, for fewer parameters and familiarity upstream.
+- **Seeding:** the first valid timed sample seeds the filter with its instantaneous ratio (α-β: `v̂` from it,
+  `x̂ = x`). A cold start therefore doesn't sit at 0 for the first 50 ms.
+- **Stats:** `{ pushed, timed, untimed, reseeds, repeats, clampedTimes, heldOverStall, malformed }`.
+
+## State machine
+
+`createStateMachine(config)` returns `{ update(input), stats() }`, with
+`update({ ratio, hostTimeUs, expectedRatio, ticks, playRatio })` returning `{ state, control, position }`.
+
+M4-02 step 3 fixes `update({ratio, hostTimeUs, expectedRatio})` returning `{state, control}`. The plan adds
+`ticks` (the decoder's cumulative ticks) to the input and `position` to the result, because M4-06 step 3 tests a
+returned `position` against the integrated platter position. Integrating `ratio` over host time instead would
+drift from the real ticks. It also adds an optional `playRatio`: the rate Mixxx's clock plays at (the pitch
+fader's `rate_ratio`, 0 while the deck is paused), which defaults to `expectedRatio`. The two differ if the One's
+motor ignores the pitch fader.
+
+- **state** is one of `stopped`, `motor_at_speed`, `held`, `scratching`, `backspin`, `settling`. **control** is
+  `clock` in `stopped` and `motor_at_speed`, and `platter` in the other four (M4-06 step 2).
+- **expectedRatio** `e` is the speed the platter should turn at untouched, relative to `config.rpm`. The glue
+  sets it: 0 while the motor is off (or the deck isn't expected to turn), otherwise 1.0, or the pitch fader's
+  `rate_ratio` if the One's motor follows the fader. Which of those holds is **UNVERIFIED** (spec §6 step 5). In
+  the capture the motor toggles with note 0 ch 1 (Play is the guess), so `tools/platter-run` derives `e` from
+  those presses (Real-capture check).
+- **Notation:** `r` = ratio, `dev = r/e − 1` when `e > 0`. "For T ms" means the condition held on every update for
+  the last T ms of `hostTimeUs`. Each condition has its own timer, which starts when the condition first holds and
+  resets when it breaks. The initial state is `stopped`. "Since `e` rose" counts from the last update where `e`
+  went from 0 to > 0. If `e > 0` on the very first update, that update counts as the rise.
+- **Transitions,** checked in this order on each update; the first that matches wins, otherwise the state stays:
+
+| # | From | To | Condition |
+|---|---|---|---|
+| T1 | motor_at_speed, held, scratching, settling | backspin | `e > 0` and `r < BACKSPIN_RATIO` (−0.5), immediately. With the motor off, a fast backward turn is a hand turn and stays `scratching`: the capture's backward hand turn reaches −0.6 at 9.4–9.8 s (358 per-message ratios below −0.5, plan one-liner) |
+| T2 | backspin | stopped | `e = 0` and \|r\| ≤ `STOPPED_RATIO` for `STOP_MS` |
+| T3 | backspin | scratching | `e > 0` and `r ≥ BACKSPIN_EXIT_RATIO` (−0.4): the motor pulls the record forward again. With `e = 0` a backspin stays `backspin` until T2, so the decay ends in `stopped` |
+| T4 | stopped | motor_at_speed | `e > 0` and \|dev\| ≤ `HANDBACK_TOL` for `SETTLE_MS` |
+| T5 | stopped | scratching | `e = 0` and \|r\| > `MOVE_RATIO` for `TAKEOVER_MS` |
+| T5a | stopped | held | `e > 0` and \|r\| ≤ `HELD_RATIO` for `HELD_START_MS` (150) since `e` rose: a record held through Play. Plan one-liner: a free spin-up passes 0.10 within 50 ms of the 19.236 s press (25 ms windows: 0.00, 0.10, 0.26, 0.38, …), so 150 ms is 3× that (**UNVERIFIED** at torque LOW) |
+| T6 | stopped | held / scratching | `e > 0`, more than `SPINUP_MS` since `e` rose, and \|dev\| > `HANDBACK_TOL`: held if \|r\| ≤ `HELD_RATIO`, else scratching |
+| T7 | motor_at_speed | held / scratching | \|dev\| > `TAKEOVER_TOL` for `TAKEOVER_MS`: held if \|r\| ≤ `HELD_RATIO`, else scratching |
+| T8 | motor_at_speed, settling | scratching | `e` becomes 0 (motor stopped: the spin-down runs under platter control, like a turntable; **UNVERIFIED** choice, M7 checks it in Mixxx) |
+| T9 | held | scratching | \|r\| > `HELD_EXIT_RATIO` (0.2) |
+| T10 | scratching | held | `e > 0` and \|r\| ≤ `HELD_RATIO` for `TAKEOVER_MS` |
+| T11 | scratching, held | settling | `e > 0` and \|dev\| ≤ `HANDBACK_TOL` |
+| T12 | scratching, held | stopped | `e = 0` and \|r\| ≤ `STOPPED_RATIO` for `STOP_MS` |
+| T13 | settling | motor_at_speed | \|dev\| ≤ `HANDBACK_TOL` for `SETTLE_MS` (the timer starts on entering settling and restarts whenever \|dev\| > `HANDBACK_TOL`) |
+| T14 | settling | held / scratching | \|dev\| > `TAKEOVER_TOL`, immediately (control is already `platter`, so nothing flips): held if \|r\| ≤ `HELD_RATIO`, else scratching |
+
+- **Hysteresis:** control leaves the clock only beyond ±3 % (T7) and returns only within ±1 % held for
+  `SETTLE_MS` (T11, T13). A ratio oscillating at ±2 % therefore never flips control. In `motor_at_speed` it stays
+  under 3 %, and in `scratching`/`settling` it never gets within 1 % long enough (M4-06 step 2).
+- **Which jitter M4-06 step 1 means:** the synth `constant33` stream (message-boundary ±1 tick plus the fitted
+  timer jitter) through the estimator. That moves the ratio by under 0.5 % per message (the real capture:
+  0.9945–1.0041), so `motor_at_speed` stays put. Position dither (±1 tick back and forth, as in the hold phase)
+  would give ±50 % per message, but it arrives as markers through the untimed path. M4-06 tests it on `held`,
+  not on `motor_at_speed`.
+- **An `expectedRatio` change** while in `motor_at_speed` re-bases `dev` at once. If the platter follows (the
+  ratio tracks the new `e` within `TAKEOVER_MS`), nothing transitions (M4-06 step 3). If the motor turns out to
+  follow the fader with lag, `RETARGET_MS > 0` widens the at-speed band to cover both the old and the new `e`
+  for that long. It stays off until M5 measures the lag.
+- **Malformed input** (a non-finite `ratio`, `ticks` or `expectedRatio`, a negative `expectedRatio`, a
+  `hostTimeUs` that goes backwards, a non-object): `update` returns the previous result unchanged and counts
+  `stats().malformed` (M4-06 step 4).
+- **Stats:** `{ updates, transitions: { "<from>><to>": n }, malformed }`.
+
+## Switch-over
+
+The state machine decides who drives the track. `position` makes sure the handover never jumps.
+
+- **`position`** is the track position in platter ticks (float). Mixxx's frame is 1 tick = 60 / (rpm ·
+  TICKS_PER_REV) s of audio at ratio 1, which is 0.5 ms (24 frames at 48 kHz) at 33⅓. M7 converts.
+  - Under `clock` it is the clock's model: `position += playRatio · NOMINAL_TICKS_PER_S · Δt` per update (M7
+    replaces this model with Mixxx's `playposition`; telemetry D11 compares the two).
+  - Under `platter` it is the **integrated platter position**:
+    `position = positionAtTakeover + (ticks − ticksAtTakeover)`.
+- **The switch is defined by `control`, not by transition number.** Takeover is any update where `control` goes
+  `clock` → `platter` (today T1, T5, T5a, T6, T7, T8). Handback is any update where it goes `platter` → `clock`
+  (today T2, T12, T13). T4 is clock → clock and switches nothing. The implementation compares `control` before and
+  after each update, so a transition added later can't skip the snapshot.
+- **Takeover:** `positionAtTakeover` = the clock position at that update, and `ticksAtTakeover` = that update's
+  `ticks`. The first platter-mode position equals the last clock position, so there is no jump.
+- **Handback invariant:** **on the update that hands back, the returned `position`
+  equals the integrated platter position `positionAtTakeover + (ticks − ticksAtTakeover)` to within one tick,
+  and the clock resumes from exactly that value.** The clock never snaps back to where it would have been had
+  nobody touched the record. So the music continues from where the hand left it, with no jump (M4-06 step 3).
+- **Speed at handback:** T13 only fires after `SETTLE_MS` within ±1 % of `e`. If `playRatio = e`, the speed step
+  at the switch is therefore under 1 %, spread by Mixxx's own rate ramp in M7. If the motor ignores the pitch fader
+  (`e` 1.0, `playRatio` the fader's rate), the speed steps by \|playRatio − e\| at every handback, however clean
+  the position is. M5 (§6 step 5) has to settle that before M7 picks a design. T2 and T12 hand back with the
+  platter still (`e = 0`, Mixxx paused), so there is no speed step.
+- **What M7 must still decide (not M4):** which Mixxx control carries `position` under platter control. The spec
+  names `scratch_position`, so M7 checks that 2.5.6 has it, or picks the best available control and records why.
+  M7 also decides how the glue reads Mixxx's position at takeover. The core only promises that `position` is
+  continuous across every control change.
+
+## synth-platter
+
+`tools/synth-platter --script <motion.json> --out <file.jsonl> [--seed N]` (M4-04). It writes capture-format
+JSONL, the same lines `tools/capture-convert` writes (`t_us`, `bytes`, `type`, `ch`, `d1`, `d2`, `value`), which
+`tools/analyze-platter`, the decoder tests and `tools/replay` read unchanged.
+
+- **Device model** (from the capture, D19): an ideal tick clock from the motion script. Messages go out at most once
+  per `messagePeriodUs` (default 1000, the 998–999/s cap). Each carries every tick since the last message
+  (CC 6 = position mod 128) and the timestamp of its **last** tick (PB = device time in counts mod 16384,
+  at `TIMER_HZ`). If more than 16,383 counts passed since the previous message, PB = previous − 1 (the saturation
+  marker, `saturate: true`, the default). `saturate: false` models the Twelve hypothesis instead, where the counter
+  simply wraps, so the decoder's wrap path has data. The CC and PB share one `t_us`, rounded to 1 ms like
+  `arecordmidi`.
+- **Motion script:** `{ "rpm": 33.333, "seed": 1, "segments": [ … ] }`. The segments are:
+  - `{kind: "constant", ratio, seconds, jitterTicks}`. Each message's send time is shifted by a seeded uniform
+    ±`jitterTicks` · tick period / 2, so the ticks per message vary by ±`jitterTicks`, as in the capture
+    (+1 ×127, +2 ×15,679, +3 ×165 at 1.0). The timestamp stays that of the last tick actually folded in, rounded to
+    whole counts, plus seeded Gaussian timer noise of `timerJitterCounts` (default 4.5 counts: the standard
+    deviation of the capture's per-message ratio in 20–36 s is 0.158 %, which is 4.5 counts on a 2-tick delta;
+    real 2-tick deltas run 2811–2838). This is message-boundary jitter, not position noise. The hold-phase ±1
+    dither (position noise) is what M4-06 tests separately on `held`.
+  - `scratch`: sinusoidal back-and-forth, `{amplitudeTicks, periodSeconds, seconds}`.
+  - `backspin`: `{fromRatio (negative), decaySeconds, seconds}`, an exponential decay to 0.
+  - `slow`: `{ratio: 0.02, seconds}`. Every message is then a marker under `saturate: true`. M4-04 step 2's "deltas
+    that wrap (|delta| > 8192)" holds for unsigned deltas (16383) in both models.
+  - `drop`: `{percent, seconds, ratio}`, removing that share of CC+PB pairs after generation (host-side loss,
+    seeded). The next message still carries the true position, so the net ticks are unchanged.
+  - `stall-burst`: `{stallMs, ratio, seconds}`, a **host-side** stall. The device keeps sending (its timestamps
+    and ticks are unchanged), but for `stallMs` nothing reaches the host. Then the held-back messages all arrive
+    with the burst's `t_us`. A device-side stall would be a `constant` segment at ratio 0.
+- **Fixtures:** `tests/fixtures/motion/{constant33,constant45,scratch,backspin,slow,drop-and-burst,step}.json`,
+  committed. Their JSONL is generated into a temp dir by the tests' setup, not committed (M4-04 step 3).
+- **Determinism:** a seeded PRNG (mulberry32), so the same script and seed give byte-identical output. Each
+  generated file's expected net ticks is exactly `round(∫ ratio · NOMINAL_TICKS_PER_S dt)` over the segments,
+  and M4-04 step 4 checks the decoder against it.
+
+## Real-capture check
+
+What the core must give on `captures/2026-10-19-quick/platter.jsonl` (M4-03 and M4-07), with the numbers measured
+while writing this plan:
+
+- **Decoder** (M4-03 step 3): 29,323 CC 6 and 29,323 pitch bends, so **29,323 samples**, all paired, 0 orphan
+  pitch bends. The net ticks equal the sum of the signed CC deltas, **+43,547** (plan one-liner). There are
+  **281 markers** (274 at −1, 7 at −2), **0 zero deltas** (`timerErrors` 0) and a largest non-marker delta of
+  16,304.
+- **Estimator, motor phase 20–36 s:** the timed per-message ratio (`dTicks · 1411.2 / dTimer`) runs from 0.9945 to
+  1.0041, median 0.9998 (p0.5–p99.5: 0.9956–1.0030), and timed 50 ms windows stay within ±0.31 % (plan
+  one-liners). The real motor is not exactly 1.000 over 50 ms (the D19 caveat: 3598 vs 3600), so the real-capture
+  tolerance is M4-07's 1.00 ± 0.01. The ±0.002 acceptance applies to the synthetic `constant33` only.
+- **`tools/platter-run`** (M4-07) runs decoder → estimator → state machine over the file, heartbeating every
+  20 ms of `t_us`. It derives `expectedRatio` from note 0 ch 1 presses: off at the start, 1.0 after the first
+  press, 0 after the next. This assumes the button is Play (**UNVERIFIED**, D19). `--expected <t>:<e>,…` overrides
+  it. Expected timeline (from the capture's host-time ratios over 50–200 ms windows):
+  - 3–7 s `scratching`, ratio +0.26 to +0.53 (p5–p95 per message, median 0.42; motor off, hand forward), and
+    10–14 s `scratching`, ratio −0.28 to −0.43 (p5–p95, minimum −0.45). Earlier, 9.4–9.8 s reaches −0.6, but with
+    `e = 0` T1 doesn't apply, so it stays `scratching` and not `backspin`;
+  - 19.236 s press: `stopped` through the spin-up (at speed ≈ 19.6 s), then `motor_at_speed` by ≈ 19.75 s
+    (T4 after `SETTLE_MS`), comfortably before M4-07's 21 s, holding to 36 s with no control flip;
+  - ≈ 37.7 s the hand lands (50 ms ratio 0.39, then 0.00): T7 → `scratching` (r ≈ 0.85 at that point), then T10
+    → `held` by ≈ 37.9 s (Opus review estimate), staying `held` (|r| ≤ 0.0225) through 38.5–40.5 s;
+  - ≈ 41.35 s release: back to about 1.0 by 41.4 s, but 50 ms windows overshoot to 1.015, and |dev| > 1 % lasts
+    until ≈ 41.86 s. So `settling`, then `motor_at_speed` by ≈ 42.0 s (M4-07: by 42.5 s, a 0.5 s margin);
+  - 44.670 s press: T8 → `scratching` through the spin-down (|r| 0.72 → 0.045 by 45.3 s, ≤ 0.02 from 45.6 s),
+    then `stopped` by ≈ 45.9 s (M4-07: after 46 s). The margin is narrow. The 200 ms wander from 46.0 to 46.3 s
+    is 0.018, against a `STOPPED_RATIO` of 0.03.
+- **Glitches:** M4-07 lists every control flip lasting under 20 ms. With `TAKEOVER_MS` 10 and the hysteresis above,
+  the plan expects none on this capture. If there are any, they are reported with their times, not tuned away
+  silently.
+
+## Order of work
+
+M4-03 decoder (tests first) → M4-04 synth-platter → M4-05 estimator and the filter choice (D21) → M4-06 state
+machine and switch-over → M4-07 platter-run on the real capture → M4-08 review.
