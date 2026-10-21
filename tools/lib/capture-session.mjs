@@ -133,10 +133,6 @@ export function formatList() {
   return out.join("\n") + "\n";
 }
 
-// YYYY-MM-DD in local time (the session directory's date).
-export const localDate = (d) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-
 export const LABEL = /^[a-z0-9][a-z0-9-]*$/;
 
 const oneLine = (text) => text.replace(/\s+/g, " ").trim();

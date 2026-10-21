@@ -8,6 +8,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { relative, resolve, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readJsonl } from "./lib/jsonl.mjs";
+import { localDate } from "./lib/local-date.mjs";
 import { census, formatCsv, parseCsv, readMk2, readCensusCsv, diffCensus, HEADER, DIFF_HEADER } from "./lib/census.mjs";
 
 const USAGE = [
@@ -127,9 +128,7 @@ if ("diff" in opt) {
 
 // Shell-quoted where needed; a line break in a file name is shown as \n so the comment stays one line.
 const shown = args.map((a) => (/^[\w./:@%+=-]+$/.test(a) ? a : `'${a.replace(/'/g, "'\\''")}'`).replace(/\r?\n|\r/g, "\\n")).join(" ");
-const d = new Date();
-const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-const comments = [`rane-one-mk1-midi-map · tools/census ${shown} · ${date}`];
+const comments = [`rane-one-mk1-midi-map · tools/census ${shown} · ${localDate(new Date())}`];
 if ("comment" in opt) comments.push(opt.comment);
 const csv = formatCsv(HEADER, rows, comments);
 if ("out" in opt) {

@@ -5,13 +5,15 @@
 // Exit: 0 every step kept or skipped · 1 refused, input ended or a failure · 2 usage · 130 Ctrl-C
 // Spec: docs/plans/2026-10-19-M2-capture-replay.md, section "Capture session".
 import fs from "node:fs";
-import { join } from "node:path";
+import { join, basename } from "node:path";
 import { spawn, execFileSync } from "node:child_process";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseAmidiList, findInputs } from "./lib/amidi.mjs";
-import { STEPS, BEFORE, LABEL, plural, formatList, localDate, stepLine, readmeHeader, parseReadme, formatReadme } from "./lib/capture-session.mjs";
+import { readJsonl } from "./lib/jsonl.mjs";
+import { localDate } from "./lib/local-date.mjs";
+import { STEPS, BEFORE, LABEL, plural, formatList, stepLine, readmeHeader, parseReadme, formatReadme } from "./lib/capture-session.mjs";
 
 const USAGE = "usage: tools/capture-session [--label <label>] [--resume] [--port <name> | --device <path>] [--capture-cmd <cmd>] [--captures-dir <dir>]\n       tools/capture-session --list";
 const HELP = `${USAGE}
@@ -160,16 +162,20 @@ if (fs.existsSync(dir) && !opt.resume) fail(`${dir} exists; continue it with --r
 if (!fs.existsSync(dir) && opt.resume) fail(`no session at ${dir} (or an earlier date with label ${label}) to resume`);
 const resumeHint = () => `tools/capture-session --label ${label} --resume`;
 
-let interrupted = false;
+let interrupted = 0; // the exit code (128 + signal) once a stop signal came
 let recording = null; // { child, closed } while a capture runs
-process.on("SIGINT", () => {
-  interrupted = true;
-  if (!recording) {
-    process.stdout.write("\n");
-    fail(fs.existsSync(dir) ? `stopped; continue with: ${resumeHint()}` : "stopped; nothing was recorded", 130);
-  }
-  stopRecording(); // in a terminal the capture got the Ctrl-C too; its stop is idempotent
-});
+// SIGTERM and SIGHUP (sent to the session alone) stop the capture like Ctrl-C does, so it never outlives the
+// session holding the One's port.
+for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143], ["SIGHUP", 129]]) {
+  process.on(signal, () => {
+    interrupted = code;
+    if (!recording) {
+      process.stdout.write("\n");
+      fail(fs.existsSync(dir) ? `stopped; continue with: ${resumeHint()}` : "stopped; nothing was recorded", code);
+    }
+    stopRecording(); // in a terminal the capture got the Ctrl-C too; its stop is idempotent
+  });
+}
 
 // SIGINT is tools/capture's clean stop, but one sent before its handlers are set up kills it outright, losing the
 // take. Its output file appearing shows they are, so a stop waits for that (or READY_MS: it may be waiting for
@@ -211,7 +217,21 @@ say(`\nSession ${dir}`);
 // take never replaces or removes a kept one; an interrupted take stays as .part and --resume offers it for review.
 const elapsed = (t0) => (Date.now() - t0) / 1000;
 const partOf = (step) => join(dir, `${step.file}.part`);
-const countLines = (path) => fs.existsSync(path) ? fs.readFileSync(path, "utf8").split("\n").filter(Boolean).length : 0;
+// A take read as M2 JSONL: { messages, lastUs }, or { error } when it isn't (a cut-off line after a power loss).
+function readTake(path) {
+  if (!fs.existsSync(path)) return { messages: 0, lastUs: 0 };
+  try {
+    const recs = readJsonl(path);
+    return { messages: recs.length, lastUs: recs.length ? recs.at(-1).t_us : 0 };
+  } catch (err) {
+    return { error: err.message };
+  }
+}
+// A damaged take is never kept, but never deleted either: it goes to <file>.part.damaged for a look by hand.
+function setAside(part) {
+  fs.renameSync(part, `${part}.damaged`);
+  return `${basename(part)}.damaged`;
+}
 
 // Runs one capture into the step's .part file; resolves with { code, signal, seconds, dropped } once it has closed.
 async function record(step, extraArgs) {
@@ -254,7 +274,7 @@ async function record(step, extraArgs) {
   }
   recording = null;
   if (error) fail(`cannot run ${captureCmd}: ${error.message}`);
-  if (interrupted) fail(`stopped; the take is kept unreviewed as ${out} and --resume offers it: ${resumeHint()}`, 130);
+  if (interrupted) fail(`stopped; the take is kept unreviewed as ${out} and --resume offers it: ${resumeHint()}`, interrupted);
   if (!stopped && code === 0 && step.seconds) say("\x07  time's up");
   // capture's summary line: "stopped: 1532 messages (cc 1500, pb 32), dropped 0, 31.2 s"
   const m = /(\d+) messages \(.*\), dropped (\d+), ([\d.]+) s\s*$/.exec(stderr);
@@ -308,12 +328,12 @@ async function runStep(step) {
   say(`  ${step.prompt}`);
   let take = null; // { messages, seconds, dropped, remark } once there is one to review
   let a;
-  const before = countLines(part);
-  if (before > 0) {
+  const before = readTake(part);
+  if (before.error) say(`  The take from before is damaged (${before.error}); set aside as ${setAside(part)}, so this step starts over.`);
+  if (before.messages > 0) {
     // Last recorded in an interrupted run: its duration is up to its last message.
-    const last = JSON.parse(fs.readFileSync(part, "utf8").trimEnd().split("\n").at(-1)).t_us;
-    say(`  There is an unreviewed take from before: ${plural(before, "message")}.`);
-    take = { messages: before, seconds: last / 1e6, dropped: 0, remark: "unreviewed take from an interrupted run" };
+    say(`  There is an unreviewed take from before: ${plural(before.messages, "message")}.`);
+    take = { messages: before.messages, seconds: before.lastUs / 1e6, dropped: 0, remark: "unreviewed take from an interrupted run" };
   } else a = await ask("  Enter starts the recording, s skips:", ["", "s"]);
   for (;;) {
     if (!take) {
@@ -330,7 +350,13 @@ async function runStep(step) {
         continue;
       }
       const r = await record(step, p.args);
-      const got = countLines(part);
+      const { messages: got, error } = readTake(part);
+      if (error) {
+        say(`  The take is damaged (${error}); set aside as ${setAside(part)}.`);
+        if (r.code !== 0) say(`  The capture failed (${r.code === null ? `killed by ${r.signal}` : `exit ${r.code}`}): ${why(step, r)}`);
+        a = await ask("  Enter tries again, s skips this step:", ["", "s"]);
+        continue;
+      }
       if (r.code !== 0) {
         say(`  The capture failed (${r.code === null ? `killed by ${r.signal}` : `exit ${r.code}`}): ${why(step, r)}`);
         if (r.code === 2) fail("capture refused its arguments; this is a bug in capture-session");

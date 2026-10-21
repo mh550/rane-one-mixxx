@@ -4,13 +4,14 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, constants } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync, readFileSync, existsSync, readdirSync, constants } from "node:fs";
 import { open } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { STEPS, GROUPS, totals, localDate, parseReadme, formatReadme, readmeHeader } from "../tools/lib/capture-session.mjs";
+import { STEPS, GROUPS, totals, parseReadme, formatReadme, readmeHeader } from "../tools/lib/capture-session.mjs";
+import { localDate } from "../tools/lib/local-date.mjs";
 import { readJsonl } from "../tools/lib/jsonl.mjs";
 
 const TOOL = join(dirname(fileURLToPath(import.meta.url)), "..", "tools", "capture-session");
@@ -22,12 +23,14 @@ const LINE = '{"t_us":0,"bytes":"B0065C","type":"cc","ch":1,"d1":6,"d2":92,"valu
 // been called times, then waits for SIGINT/SIGTERM (exit 0).
 // STUB_EXIT=<code> makes call number STUB_EXIT_CALL (default 1) exit with that code at once (after writing its
 // file with STUB_EXIT_AFTER_WRITE=1); STUB_LINES=<n> writes n lines instead; STUB_SELF_STOP=1 makes a call with
-// --seconds end by itself, like a timed capture.
+// --seconds end by itself, like a timed capture. STUB_BAD=1 ends the file with a cut-off line. Each call's pid goes
+// to <calls>.pids.
 const STUB = `#!/usr/bin/env node
 const fs = require("node:fs");
 const args = process.argv.slice(2);
 const calls = process.env.STUB_CALLS;
 fs.appendFileSync(calls, JSON.stringify(args) + "\\n");
+fs.appendFileSync(calls + ".pids", process.pid + "\\n");
 const n = fs.readFileSync(calls, "utf8").trim().split("\\n").length;
 const failNow = process.env.STUB_EXIT && n === Number(process.env.STUB_EXIT_CALL || 1);
 if (failNow && !process.env.STUB_EXIT_AFTER_WRITE) process.exit(Number(process.env.STUB_EXIT));
@@ -36,7 +39,7 @@ const done = () => { console.error("capture: stopped: " + n + " messages (cc " +
 process.on("SIGINT", done);
 process.on("SIGTERM", done);
 if (fs.existsSync(out) && !args.includes("--force")) { console.error("capture: exists"); process.exit(1); }
-fs.writeFileSync(out, (${JSON.stringify(LINE)} + "\\n").repeat(Number(process.env.STUB_LINES ?? n)));
+fs.writeFileSync(out, (${JSON.stringify(LINE)} + "\\n").repeat(Number(process.env.STUB_LINES ?? n)) + (process.env.STUB_BAD ? '{"t_us":5,"bytes":"B0' : ""));
 if (failNow) process.exit(Number(process.env.STUB_EXIT));
 if (process.env.STUB_SELF_STOP && args.includes("--seconds")) setTimeout(done, 50);
 setInterval(() => {}, 1000);
@@ -273,6 +276,74 @@ test("Ctrl-C while recording keeps the take unreviewed and exits 130; --resume o
   assert.equal(t.calls().length, 1);
   assert.equal(readLines(join(dir, STEPS[0].file)).length, 1);
   assert.equal(existsSync(join(dir, STEPS[0].file + ".part")), false);
+});
+
+test("--resume with a damaged unreviewed take sets it aside as .damaged and records the step again (M2 review #2)", async () => {
+  const t = setup();
+  const s = interact(t, []);
+  await s.expect(/Setup note/);
+  s.send("setup");
+  await s.expect(/Enter starts/);
+  s.send("");
+  await s.expect(/RECORDING 01-power-on/);
+  s.child.kill("SIGINT");
+  assert.equal((await s.done).status, 130);
+  const dir = sessionDir(t);
+  const part = join(dir, STEPS[0].file + ".part");
+  appendFileSync(part, '{"t_us":5,"bytes":"B0'); // cut off: a power loss while it was written
+  const damaged = readFileSync(part, "utf8");
+
+  // Enter starts the new take, Enter stops it, Enter keeps it, then its note.
+  const r = await run(t, ["--resume"], ["", "", "", "new"]);
+  assert.match(r.stdout, /take from before is damaged \(.*01-power-on\.jsonl\.part:2: .*\)/);
+  assert.equal(readFileSync(part + ".damaged", "utf8"), damaged, "set aside as it was");
+  assert.equal(t.calls().length, 2);
+  assert.equal(readJsonl(join(dir, STEPS[0].file)).length, 2);
+  assert.match(stepLines(dir)[0], /^- `01-power-on.jsonl` · .* · 2 messages, .* · note: new$/);
+});
+
+test("a take that isn't valid JSONL is set aside, never kept (M2 review #2)", async () => {
+  const t = setup();
+  // Enter starts, Enter stops; the take is damaged, so s skips the step.
+  const r = await run(t, [], ["setup", "", "", "s", "skipped it"], { STUB_BAD: "1" });
+  const dir = sessionDir(t);
+  assert.match(r.stdout, /The take is damaged \(.*01-power-on\.jsonl\.part:2: .*\)/);
+  assert.equal(existsSync(join(dir, STEPS[0].file)), false);
+  assert.equal(existsSync(join(dir, STEPS[0].file + ".part")), false);
+  assert.ok(existsSync(join(dir, STEPS[0].file + ".part.damaged")));
+  assert.match(stepLines(dir)[0], /^- `01-power-on.jsonl` · .*skipped · note: skipped it$/);
+});
+
+test("SIGTERM or SIGHUP to the session alone stops its capture and keeps the take, exit 128+n (M2 review #3)", async () => {
+  for (const [sig, code] of [["SIGTERM", 143], ["SIGHUP", 129]]) {
+    const t = setup();
+    const s = interact(t, []);
+    await s.expect(/Setup note/);
+    s.send("setup");
+    await s.expect(/Enter starts/);
+    s.send("");
+    await s.expect(/RECORDING 01-power-on/);
+    // The stub is running (and its handlers are set) once its output exists.
+    for (const t0 = Date.now(); !existsSync(join(sessionDir(t), STEPS[0].file + ".part")); await sleep(10)) {
+      assert.ok(Date.now() - t0 < 5000, "the capture never started");
+    }
+    const pid = Number(readLines(t.env.STUB_CALLS + ".pids")[0]);
+    assert.ok(pid > 0);
+    s.child.kill(sig);
+    const r = await s.done;
+    let alive = true;
+    for (const t0 = Date.now(); alive && Date.now() - t0 < 2000; await sleep(20)) {
+      try {
+        process.kill(pid, 0);
+      } catch {
+        alive = false;
+      }
+    }
+    if (alive) process.kill(pid, "SIGKILL");
+    assert.equal(alive, false, `${sig}: the capture outlived the session`);
+    assert.equal(r.status, code, `${sig}: ${r.stderr}`);
+    assert.equal(readLines(join(sessionDir(t), STEPS[0].file + ".part")).length, 1, `${sig}: the take is kept, unreviewed`);
+  }
 });
 
 test("a timed capture that ends by itself rings the bell and goes straight to review", async () => {
