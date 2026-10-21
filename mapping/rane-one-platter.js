@@ -24,8 +24,12 @@
 //   EURO_MIN_CUTOFF_HZ 1, EURO_BETA 10, EURO_D_CUTOFF_HZ 20, and the alternative AB_ALPHA 0.5, AB_BETA 0.1:
 //                               grid-searched on synthetic data (D22); on the capture's motor phase the 1-Euro
 //                               reads 0.9964-1.0027. UNVERIFIED on other decks, speeds and torque settings.
+// The glue passes one config object to all three factories: TIMER_HZ, TIMER_MARKER_MIN and TIMER_GAP_MAX_US (decoder
+// and estimator), STALL_MS, TICKS_PER_REV and rpm (estimator and state machine) must agree (M4-08 review #4).
 // There is no speed limit for timing: a valid timer delta is timed however slow (D23), because below 0.086 of
 // 33 1/3 every delta is a saturation marker anyway (capture, D20).
+//   ccStatus 0xB0, cc 6, pbStatus 0xE0 (createDecoder options, not in DEFAULTS): capture, deck 1 on MIDI channel 1.
+//                               Deck 2's channel is UNVERIFIED (M5).
 // The estimator and state-machine constants are the plan's (Constants table). Each is a plan choice or a plan
 // one-liner over the capture, and all of them are UNVERIFIED tuning until M5. M4-07 ran the capture through them
 // (tools/platter-run: the timeline Michael played, 0 control flips under 20 ms); that is one deck at one speed.
@@ -448,7 +452,7 @@ var RaneOnePlatter = (function() {
             while (ringHead + 1 < ringUs.length && ringUs[ringHead + 1] <= from) {
                 ringHead++;
             }
-            if (ringHead > 512) {
+            if (ringHead > 512) { // compact now and then rather than shifting the arrays on every push
                 ringUs.splice(0, ringHead);
                 ringTicks.splice(0, ringHead);
                 ringHead = 0;

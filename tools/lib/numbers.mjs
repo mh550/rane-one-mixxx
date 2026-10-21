@@ -1,4 +1,4 @@
-// Small numeric helpers shared by the M3 tools.
+// Small numeric helpers shared by the M3 and M4 tools.
 
 // A plain non-negative decimal: "5", "5.", "5.25", ".25"; no sign, exponent or "Infinity".
 export const DECIMAL = /^(\d+(\.\d*)?|\.\d+)$/;

@@ -87,7 +87,7 @@ source header lists each with the citation or UNVERIFIED given here (M4-08 step 
 | `HELD_START_MS` | 150 | T5a: \|ratio\| ≤ `HELD_RATIO` this long after Play means the record is held, not spinning up. Plan one-liner: a free spin-up passes 0.10 within 50 ms. **UNVERIFIED** at torque LOW. |
 | `STOPPED_RATIO` | 0.03 | Plan one-liner: after the spin-down (from 45.7 s) the motor-off platter wanders by up to 0.018 over 200 ms windows. **UNVERIFIED** whether that is real motion or encoder noise (M5 check 3). |
 | `STOP_MS` | 250 | How long \|ratio\| ≤ `STOPPED_RATIO` must last for `stopped`. Plan choice. |
-| `MOVE_RATIO` | 0.05 | With the motor off, \|ratio\| above this leaves `stopped`. Above the 0.018 wander, and the slow hand turns (2–8 s, 9–15 s) run at 0.1–0.45. |
+| `MOVE_RATIO` | 0.05 | With the motor off, \|ratio\| above this leaves `stopped`. Above the 0.018 wander, and the slow hand turns (2–8 s, 9–15 s) run at 0.1–0.45. Consequence (M4-08 review #5): with the motor off, a creep under 0.05 never moves the track (0.02 for 5 s: 200 ticks, track 0), so the record and the track drift apart by that much. Whether that dead band is right depends on M5 check 3. |
 | `BURST_MS` | 20 | Added in M4-08 (review #3, D24): how long after the confirming sample a stall's backlog may still be arriving. A backlog handed over at 50 µs per message spans 8 ms after an 80 ms stall. **UNVERIFIED** until M7 sees how Mixxx delivers one. |
 | `WRAP_JUMP` | 1.8 | Added in M4-08 (review #1, Decoder): after a host gap of half the timer span (2.9 ms), a timed delta whose per-tick device interval shrank by this factor or more is `untrusted` (a wrap behind lost messages shrinks it 2× or more). Capture: never more than 1.40× between consecutive timed deltas. **UNVERIFIED** in fast scratches. |
 | `RETARGET_MS` | 0 (off) | After an `expectedRatio` change, how long the at-speed band also covers the old value. Use it only if the motor turns out to follow the pitch fader with lag (spec §6 step 5, **UNVERIFIED**). |
@@ -221,8 +221,8 @@ Derived values. They aren't configured separately, but each estimator and state 
   sample. A host stall longer than `STALL_MS` drops the ratio to about 0 at the first heartbeat after it (as built
   in M4-05: one tick in the silence, so 0.008 at 60 ms), so T7 takes over as `held`, which lasts until the burst's
   timed samples arrive (the burst's first, `untrusted` sample reads the window, 0.66 after 70 ms and 0.41 after
-  120 ms). That is a known limitation: the burst that follows then drives `position` under platter control by the
-  ticks the platter really turned. M4-06 should expect a stall-made `held`.
+  120 ms). That is a known limitation. M4-06 should expect a stall-made `held`. As built (M4-06, D24): the burst
+  that follows doesn't move `position` a second time, because its ticks report motion the clock already played.
 - **Repeats and time order.** A sample identical to the previous one (same `ticks`, `timer` and `hostTimeUs`) is
   a no-op that returns the previous result (`stats().repeats`). A real sample whose `hostTimeUs` is earlier than
   the last push is not dropped: its host time is clamped to the last one (`stats().clampedTimes`), because its
@@ -304,7 +304,7 @@ step, among configs whose `constant33` peak |r − 1| stays within 0.001, half t
 ## State machine
 
 `createStateMachine(config)` returns `{ update(input), stats() }`, with
-`update({ ratio, hostTimeUs, expectedRatio, ticks, playRatio })` returning `{ state, control, position }`.
+`update({ ratio, hostTimeUs, expectedRatio, ticks, playRatio, untrusted })` (`untrusted` added in M4-06, D24) returning `{ state, control, position }`.
 
 M4-02 step 3 fixes `update({ratio, hostTimeUs, expectedRatio})` returning `{state, control}`. The plan adds
 `ticks` (the decoder's cumulative ticks) to the input and `position` to the result, because M4-06 step 3 tests a

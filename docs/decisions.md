@@ -186,8 +186,9 @@ Newest last. `*default*` = taken as the simplest reversible default, waiting for
   - A motor stop (expectedRatio → 0) spins down under platter control.
   - `backspin` needs the motor on. With it off, a fast backward hand turn stays `scratching`: the capture reaches
     −0.6 by hand at 9.4–9.8 s.
-  - A heartbeat moves the ratio only after `STALL_MS` 50 of silence, so a host-side MIDI stall can't take control
-    from the clock.
+  - A heartbeat moves the ratio only after `STALL_MS` 50 of silence, so a host-side MIDI stall under about 60 ms
+    can't take control from the clock. A longer one does take over (a stall-made `held`); D24 keeps its burst from
+    moving the track twice (corrected in the M4-08 review, #8).
   - The switch-over snapshot is keyed to the change in `control`, not to particular transitions.
   - `TIMER_GAP_MAX_US` is 20 ms, `STOPPED_RATIO` 0.03 and `MOVE_RATIO` 0.05.
 

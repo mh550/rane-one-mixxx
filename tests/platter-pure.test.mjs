@@ -68,3 +68,20 @@ test("the header lists every DEFAULTS constant with a capture citation, a decisi
   assert.deepEqual(uncited, []);
   assert.match(src.slice(0, 2000), /captures\/2026-10-19-quick\/platter\.jsonl/);
 });
+
+// M4-08 review #7: Node accepts syntax that Mixxx 2.5's QJSEngine may not. The core keeps to ES2016-era syntax.
+for (const [what, re] of [
+  ["optional chaining", /\?\.(?![0-9])/],
+  ["nullish coalescing", /\?\?/],
+  ["class syntax", /\bclass\b/],
+  ["private fields", /#[A-Za-z_]/],
+  ["BigInt literals", /\b\d+n\b/],
+  ["Array.prototype.at", /\.at\(/],
+  ["async functions", /\basync\b|\bawait\b/],
+]) {
+  test(`rane-one-platter.js code uses no ${what}`, () => {
+    const code = src.split("\n").filter((line) => !/^\s*\/\//.test(line));
+    const hits = code.flatMap((line, i) => (re.test(line.replace(/\/\/.*$/, "")) ? [line.trim()] : []));
+    assert.deepEqual(hits, []);
+  });
+}
