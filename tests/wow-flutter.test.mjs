@@ -93,6 +93,16 @@ test("a slow drift of the pitch (0.05 Hz, below the band) is removed, a 4 Hz flu
   between(r.peak_pct, 0.085, 0.13, "peak %");
 });
 
+// Review M3-03 #1: a recording starts at any phase of the wow; the filter's edge padding must not add to the peak.
+for (const [name, ph] of [["π/2", Math.PI / 2], ["π", Math.PI], ["3π/2", (3 * Math.PI) / 2]]) {
+  test(`FM starting at phase ${name} (deviation not zero at t = 0): the same tolerances hold`, () => {
+    const fast = analyze(fromFreq(5, (t) => 1000 * (1 + 0.001 * Math.sin(2 * Math.PI * 4 * t + ph))), RATE);
+    between(fast.peak_pct, 0.085, 0.115, "0.1 % @ 4 Hz peak %");
+    const slow = analyze(fromFreq(10, (t) => 1000 * (1 + 0.005 * Math.sin(2 * Math.PI * 0.5 * t + ph))), RATE);
+    between(slow.peak_pct, 0.42, 0.58, "0.5 % @ 0.5 Hz peak %");
+  });
+}
+
 test("the high-pass passes 4 Hz, keeps ≥ 97 % at 0.5 Hz and removes DC (zero phase, net gain |H|²)", () => {
   const fs = 1000;
   const amp = (f) => {
@@ -134,6 +144,42 @@ test("a level dip to 30 % for 3 ms is one dropout; two separate 1 ms gaps are tw
   assert.equal(analyze(two, RATE).dropouts, 2);
 });
 
+test("a dropout inside an FM tone is bridged, not flattened: 1 ms and 200 ms gaps keep the 0.1 % peak", () => {
+  for (const len of [48, 9600]) {
+    const x = sine({ fmDepth: 0.1, fmRate: 4 });
+    x.fill(0, 120000, 120000 + len);
+    const r = analyze(x, RATE);
+    assert.equal(r.dropouts, 1, `${len} samples`);
+    between(r.peak_pct, 0.085, 0.115, `peak % with a ${len}-sample gap`);
+  }
+});
+
+// Review M3-03 #2, #3: a real recording has a noise floor or silence before and after the tone.
+test("2 s of ±1 LSB 16-bit noise before the tone: trimmed, not a dropout, and not `no signal`", () => {
+  let seed = 1;
+  const lsb = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) % 3) - 1;
+  const x = new Float64Array(7 * RATE);
+  for (let n = 0; n < 2 * RATE; n++) x[n] = lsb() / 32768;
+  x.set(sine({}), 2 * RATE);
+  const w = decodeWav(encodeWav({ sampleRate: RATE, format: "pcm16", channels: [x] }));
+  const r = analyze(w.channels[0], RATE);
+  assert.equal(r.signal, true, r.reason);
+  assert.equal(r.dropouts, 0);
+  assert.ok(r.peak_pct < 0.01, `peak ${r.peak_pct} %`);
+  between(r.cycles, 4997, 5000, "cycles of the tone only");
+});
+
+test("3 s of silence on both sides: the 1 s edge skip counts from the tone, so the peak doesn't grow", () => {
+  const fm = sine({ seconds: 10, fmDepth: 0.1, fmRate: 4 });
+  const x = new Float64Array(16 * RATE);
+  x.set(fm, 3 * RATE);
+  const alone = analyze(fm, RATE);
+  const padded = analyze(x, RATE);
+  assert.equal(padded.dropouts, 0);
+  assert.ok(Math.abs(padded.peak_pct / alone.peak_pct - 1) < 0.002, `${padded.peak_pct} vs ${alone.peak_pct} %`);
+  between(padded.worst.start_s, 4, 11, "worst window start, in file time");
+});
+
 // --- Worst window, no signal ---
 
 test("worst 1-second window: flutter only after 3 s is found there, with its own peak and RMS", () => {
@@ -157,6 +203,24 @@ test("silence, a -70 dBFS tone and a 2.5 s tone are no signal, never a crash", (
     assert.equal(r.signal, false, what);
     assert.equal(typeof r.reason, "string", what);
   }
+});
+
+test("the level gate ignores DC; a rate or tone too low to filter is no signal, never NaN", () => {
+  const dcTone = sine({}).map((v) => 0.01 + (v / A) * dbToAmplitude(-75));
+  const r1 = analyze(dcTone, RATE);
+  assert.equal(r1.signal, false, "a -75 dBFS tone on 0.01 DC");
+  assert.match(r1.reason, /dBFS, below -60/);
+  assert.equal(analyze(sine({}), 1).signal, false, "rate 1 Hz");
+  const low = tone({ rate: RATE, frames: 20 * RATE, freq: 10, amplitude: A });
+  const r3 = analyze(low, RATE);
+  assert.equal(r3.signal, false, "10 Hz tone");
+  assert.match(r3.reason, /below 20 Hz/);
+});
+
+test("the reason for too little tone doesn't round 2.998 s up to the 3 s it needs", () => {
+  const r = analyze(sine({ seconds: 3 }), RATE);
+  assert.equal(r.signal, false);
+  assert.match(r.reason, /^2\.99\d s of good cycles, need 3$/);
 });
 
 // --- The tool (M3-03 step 2) ---

@@ -155,16 +155,30 @@ deferred: a `--weighted` flag could be added later without changing these number
 
 **As built (M3-03, 2026-10-21):**
 - `tools/lib/wow-flutter.mjs` exports `analyze(x, rate)` (pure, never throws on samples) and `highPass(d, fs)`;
-  `tools/wow-flutter` reads the file and prints. Besides the reflection pad, each filter pass starts in the steady
-  state for its first sample (scipy's `lfilter_zi`), so a constant gives exactly 0, edges included.
-- `cycles` counts every cycle between two rising crossings, bad ones included. Windows start on the 0.1 s grid
-  from 1 s up to `duration − 2` s; a window holds the good cycles that start in it.
+  `tools/wow-flutter` reads the file and prints.
+- **Changed from step 8 (review #1):** the pad is an **even** (mirror) reflection, not scipy's odd one. Odd
+  reflection shifts the pad's mean by 2·(d0 − mean) when the file starts mid-wow, and the filter rang past the 1 s
+  edge: 0.1180 % for a 0.1 % @ 4 Hz tone starting at maximum deviation, 0.584 % for 0.5 % @ 0.5 Hz (both outside
+  M3-03's windows). With mirror padding, across start phases: 0.1015–0.1021 % and 0.494–0.528 %. Each pass also
+  starts in the steady state for its first sample (like scipy's `lfilter_zi`), so a constant gives exactly 0.
+- **The tone is found by level (review #2, #3):** the reference is the quietest of the loudest cycles that together
+  last 1 s; cycles 20 dB below it before the first and after the last loud cycle are trimmed (noise floor, silence
+  around a recording), not dropouts. The medians of step 5 use the loud cycles only, so a noise floor (about 12×
+  more crossings than the tone) can't outvote the tone. The 1 s edges, the windows and the 3 s minimum count from
+  the tone's first and last crossing; window starts stay on the file's 0.1 s grid.
+- The -60 dBFS gate uses the RMS without DC. A mean frequency below 20 Hz, non-finite samples or a non-finite
+  result are `no signal`, never NaN.
+- `cycles` counts every cycle of the tone between two rising crossings, bad ones included.
 - No signal: stdout `no signal` (or `{"signal":false,"reason":…,"size_from_eof":…}`), the reason on stderr, exit
-  1. Also when the samples aren't all finite. `--expect-hz` prints the result first, then fails.
-- Measured with the tool on `make-test-audio` files (pcm32): clean 1 kHz peak 0.0000 %; 0.1 % @ 4 Hz peak 0.1010 %,
-  RMS 0.0707 %; 0.5 % @ 0.5 Hz (10 s) peak 0.4914 %; 1010 Hz peak 0.0012 %, mean 1010.000 Hz. A 1 ms gap (at,
+  1. `--expect-hz` prints the result first, then fails.
+- Known limit: flutter above 5 % makes cycles "bad" (step 5), so it reads as many dropouts and an under-reported
+  peak (6 % @ 4 Hz: peak 5.13 %, `dropouts 40`, mean 1010.5 Hz). A `dropouts` count far above 0 on a test tone means "don't trust
+  the peak". At these levels the platter is plainly broken anyway.
+- Measured with the tool on `make-test-audio` files (pcm32): clean 1 kHz peak 0.0000 %; 0.1 % @ 4 Hz peak 0.1021 %,
+  RMS 0.0707 %; 0.5 % @ 0.5 Hz (10 s) peak 0.5279 %; 1010 Hz peak 0.0012 %, mean 1010.000 Hz. A 1 ms gap (at,
   after or before a zero crossing) and a 3 ms dip to 30 % are each `dropouts 1` with deviation < 0.01 %. A 5-minute
-  stereo pcm32 file: 0.44 s, 316 MB peak memory.
+  stereo pcm32 0.1 % @ 4 Hz file: peak 0.1019 % (the window just after the 1 s edge; mid-file ≈ 0.1008 %), 0.56 s,
+  302 MB peak memory.
 
 ## Telemetry format
 
