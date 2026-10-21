@@ -107,7 +107,7 @@ for (const p of r.phases) {
   out.push(`  CC 6 delta (mod ${TICK_MOD}): ${hist(p.ccHist, Infinity)}`);
   out.push(`  timestamp delta (mod ${TIMER_MOD}): ${hist(p.tsHist, top)}`);
   const per = p.timerPerTick === null ? "no net ticks" : `${p.timerPerTick.toFixed(1)} per tick, ${(p.netTimer / p.seconds).toFixed(0)}/s`;
-  out.push(`  net ticks ${signed(p.netTicks)}, timer ${signed(p.netTimer)} unsigned (${per}), ${p.markers} at -1`);
+  out.push(`  net ticks ${signed(p.netTicks)}, timer ${signed(p.netTimer)} unsigned (${per}), ${p.markers} markers (-1/-2)`);
   out.push(`  ticks per revolution at ${rpm.toFixed(3)} rpm: ${p.ticksPerRev.toFixed(1)}`);
 }
 const { cc, pb, adjacent, sameMs } = r.pairs;

@@ -192,37 +192,40 @@ control flips under 20 ms: 0
 
 ## Output
 
+Regenerated in M4-08: `analyze-platter` now counts −2 (16382 unsigned) as a marker like the core does (review #6),
+so the phases with a −2 lose 16,382 timer counts each and gain a marker. Before, 38–41 s read "timer +16382".
+
 ```
 captures/2026-10-19-quick/platter.jsonl: 58650 messages, 48.39 s
 phase 2-8 s (data 2.651-8 s, 5.349 s): 3553 messages, 664.2/s (whole seconds 402-908)
   CC 6 delta (mod 128): +1 ×3536, +2 ×16
   timestamp delta (mod 16384): +3127 ×24, +2627 ×17, +3126 ×17, +3125 ×14, +3128 ×12, +3335 ×12, +3339 ×12, +3336 ×10, 2023 more values (3434 messages)
-  net ticks +3568, timer +14829937 unsigned (4156.4 per tick, 2772469/s), 9 at -1
+  net ticks +3568, timer +14829937 unsigned (4156.4 per tick, 2772469/s), 9 markers (-1/-2)
   ticks per revolution at 33.333 rpm: 1200.7
 phase 9-15 s (6 s): 3647 messages, 607.8/s (whole seconds 217-762)
   CC 6 delta (mod 128): -2 ×33, -1 ×3610, +1 ×4
   timestamp delta (mod 16384): -1 ×53, +3722 ×16, +3622 ×15, +3728 ×15, +3729 ×13, +2738 ×10, +3723 ×10, +3762 ×10, 2047 more values (3505 messages)
-  net ticks -3672, timer +15241219 unsigned (-4150.7 per tick, 2540203/s), 53 at -1
+  net ticks -3672, timer +15224837 unsigned (-4146.2 per tick, 2537473/s), 54 markers (-1/-2)
   ticks per revolution at 33.333 rpm: -1101.6
 phase 20-36 s (16 s): 15972 messages, 998.3/s (whole seconds 998-999)
   CC 6 delta (mod 128): +1 ×127, +2 ×15679, +3 ×165, +4 ×1
   timestamp delta (mod 16384): +2822 ×1427, +2823 ×1425, +2824 ×1338, +2821 ×1292, +2820 ×1180, +2825 ×1145, +2819 ×931, +2826 ×927, 61 more values (6307 messages)
-  net ticks +31984, timer +45159496 unsigned (1411.9 per tick, 2822469/s), 0 at -1
+  net ticks +31984, timer +45159496 unsigned (1411.9 per tick, 2822469/s), 0 markers (-1/-2)
   ticks per revolution at 33.333 rpm: 3598.2
 phase 38-41 s (3 s): 50 messages, 16.7/s (whole seconds 16-18)
   CC 6 delta (mod 128): -1 ×24, +1 ×26
   timestamp delta (mod 16384): -2 ×1, -1 ×49
-  net ticks +2, timer +16382 unsigned (8191.0 per tick, 5461/s), 49 at -1
+  net ticks +2, timer 0 unsigned (0.0 per tick, 0/s), 50 markers (-1/-2)
   ticks per revolution at 33.333 rpm: 1.2
 phase 41-44 s (3 s): 2677 messages, 892.3/s (whole seconds 680-999)
   CC 6 delta (mod 128): -1 ×1, +1 ×47, +2 ×2590, +3 ×39
   timestamp delta (mod 16384): +2821 ×164, +2822 ×161, +2820 ×156, +2823 ×149, +2824 ×149, +2819 ×140, +2818 ×126, +2825 ×125, 139 more values (1507 messages)
-  net ticks +5343, timer +7607558 unsigned (1423.8 per tick, 2535853/s), 3 at -1
+  net ticks +5343, timer +7591176 unsigned (1420.8 per tick, 2530392/s), 4 markers (-1/-2)
   ticks per revolution at 33.333 rpm: 3205.8
 phase 45-49 s (data 45-48.39 s, 3.39 s): 85 messages, 25.1/s (whole seconds 5-59)
   CC 6 delta (mod 128): -1 ×26, +1 ×59
   timestamp delta (mod 16384): -857 ×1, -701 ×1, -534 ×1, -358 ×1, -173 ×1, -2 ×2, -1 ×78
-  net ticks +33, timer +112061 unsigned (3395.8 per tick, 33056/s), 78 at -1
+  net ticks +33, timer +79297 unsigned (2402.9 per tick, 23391/s), 80 markers (-1/-2)
   ticks per revolution at 33.333 rpm: 17.5
 29323 CC 6, 29323 followed directly by a pitch bend (29248 in the same millisecond); 29323 pitch bends
 note 0 ch 1 at 19.236 s for 95 ms

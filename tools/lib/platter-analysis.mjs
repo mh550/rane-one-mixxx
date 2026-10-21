@@ -3,14 +3,16 @@
 // previous message of its kind (wherever that was) and counted in the phase the message falls in, so phases that
 // tile a capture add up to its whole. A phase's seconds are clipped to the capture's first and last message, so a
 // rate is per second of data. The histograms are signed; the net timer is unsigned, because the timestamp is a
-// clock: a delta of -1 (16383 unsigned) is counted apart as a marker, read as "5.8 ms or more" (UNVERIFIED; see
+// clock: a delta of -1 or -2 (16383/16382 unsigned) is counted apart as a marker, read as "5.8 ms or more" (UNVERIFIED; see
 // the analysis document).
 // Spec: docs/research/2026-10-19-quick-capture-analysis.md.
 import { DECIMAL } from "./numbers.mjs";
 
 export const TICK_MOD = 128; // CC 6 is a 7-bit counter (captures/2026-10-19-quick/platter.jsonl)
 export const TIMER_MOD = 16384; // the pitch-bend value is a 14-bit timestamp (same capture)
-export const TIMER_MARKER = TIMER_MOD - 1; // the unsigned delta of -1, seen only after gaps of 5 ms or more
+// The unsigned deltas -1 and -2 (16383, 16382) are saturation markers, as in the core's TIMER_MARKER_MIN; -1 is seen
+// only after gaps of 5 ms or more.
+export const TIMER_MARKER_MIN = TIMER_MOD - 2;
 
 // The signed difference d modulo m, in [-m/2, m/2).
 export const wrap = (d, m) => ((((d + m / 2) % m) + m) % m) - m / 2;
@@ -76,7 +78,7 @@ export function analyzePlatter(recs, phases, { rpm, cc = 6, ch = 1 }) {
           const d = wrap(r.value - lastPb, TIMER_MOD);
           count(p.tsHist, d);
           const u = d < 0 ? d + TIMER_MOD : d;
-          if (u === TIMER_MARKER) p.markers++;
+          if (u >= TIMER_MARKER_MIN) p.markers++;
           else p.netTimer += u;
         }
       }

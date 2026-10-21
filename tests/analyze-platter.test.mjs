@@ -109,7 +109,7 @@ test("the tool prints every phase's numbers", () => {
   assert.match(r.stdout, /^phase 1-2 s \(1 s\): 60 messages, 60\.0\/s/m);
   assert.match(r.stdout, /CC 6 delta \(mod 128\): \+2 ×60$/m);
   assert.match(r.stdout, /timestamp delta \(mod 16384\): \+2821 ×30, \+2823 ×30$/m);
-  assert.match(r.stdout, /net ticks \+120, timer \+169320 unsigned \(1411\.0 per tick, 169320\/s\), 0 at -1$/m);
+  assert.match(r.stdout, /net ticks \+120, timer \+169320 unsigned \(1411\.0 per tick, 169320\/s\), 0 markers \(-1\/-2\)$/m);
   assert.match(r.stdout, /ticks per revolution at 33\.333 rpm: 216\.0$/m);
   assert.match(r.stdout, /^phase 3-4 s .*\n.*CC 6 delta \(mod 128\): -1 ×20$/m);
   assert.match(r.stdout, /^phase 6-7 s .*\n.*CC 6 delta \(mod 128\): -1 ×8, \+1 ×9$/m);
@@ -208,4 +208,18 @@ test("an empty capture is analysed, not an error", () => {
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /: 0 messages/);
   assert.match(r.stdout, /\(no data\): 0 messages$/m);
+});
+
+test("a -2 delta (16382 unsigned) is a marker too, as in the core: counted apart, not added to the timer", () => {
+  // M4-08 review #6: the capture's 38-41 s phase printed "timer +16382" for its one -2.
+  const recs = [];
+  let ts = 1000;
+  for (let i = 0; i < 4; i++) {
+    recs.push({ t_us: 1_000_000 + i * 10_000, type: "cc", ch: 1, d1: 6, value: i });
+    recs.push({ t_us: 1_000_000 + i * 10_000, type: "pb", ch: 1, value: ts });
+    ts = (ts + (i === 1 ? 16382 : 16383)) % 16384;
+  }
+  const [p] = analyzePlatter(recs, parsePhases("0-2"), { rpm: 100 / 3 }).phases;
+  assert.equal(p.markers, 3);
+  assert.equal(p.netTimer, 0);
 });
