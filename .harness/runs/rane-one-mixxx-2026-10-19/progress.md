@@ -14,6 +14,14 @@ Every session reads it at startup.
 
 ---
 
+### 2026-10-21 10:20 · M2-07 · passes
+
+- **Changed:** new `HARDWARE-TESTS.md` at the repo root with Before you start, Run, Time needed, Commit and Report back. It follows the plan's outline and D17. No code changed; tests stay at 387.
+- **Verified:** every command was run with `--help` or `--list`: `tools/capture-session --help` and `--list`, `tools/capture --help`, `tools/capture-convert --help`, `arecordmidi --help` and `-l`, `tools/census --help`. The times are copied from `--list` (24.75 min, extras 4.40 min, about 5 min of setup). The file says nothing is sent and `~/.rane-armed` is not needed.
+- **Sent:** nothing. No Mixxx started.
+- **Next session:** M3 needs Michael's capture. Until it lands in `captures/`, anything about the real protocol stays UNVERIFIED.
+- **Questions for Michael:** D17: OK to keep the 8 extras optional, or raise the cap to 30 min and fold them in?
+
 ### 2026-10-21 09:55 · M2-06 · passes
 
 - **Changed:** new `tools/capture-session`, plus `tools/lib/capture-session.mjs` (pure: the 34 steps, prompts, durations and README rules). New `tools/lib/amidi.mjs`; `tools/capture` now uses it, so there is one `amidi -l` parser. New `tests/capture-session.test.mjs` (22), `tests/amidi.test.mjs` (3) and 13 usage cases. Also **D17 *default*** and an "As built" list in the plan's Capture session section. Tests 349 → 387; `check.sh` green.
