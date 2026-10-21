@@ -51,5 +51,9 @@ Recording the One is read-only; Michael's morning session is in [`HARDWARE-TESTS
   Tests generate the fixtures with `tests/helpers/synth.mjs`; `tools/lib/synth-platter.mjs` also gives the true
   ratio at any time (`createMotion`).
 - `mapping/rane-one-platter.js` (pure, global `RaneOnePlatter`): `createDecoder()` turns CC 6 + pitch-bend pairs
-  into `{ticks, timer, hostTimeUs}` samples (unwraps mod 128 and mod 16384, 16382/16383 as markers). Tests load it
-  with `tests/helpers/load-platter.mjs`; the [M4 plan](docs/plans/2026-10-19-M4-platter-core.md) has the rules.
+  into `{ticks, timer, hostTimeUs}` samples (unwraps mod 128 and mod 16384, 16382/16383 as markers), and
+  `createSpeedEstimator()` turns samples and heartbeats into `{ratio, timed}` (1-Euro filter on the device
+  timestamps, D22; host time only for samples without device time, D23). Tests load it with
+  `tests/helpers/load-platter.mjs` and run it over JSONL with `tests/helpers/run-core.mjs`;
+  `node tests/helpers/filter-bench.mjs` re-measures the filter choice. The
+  [M4 plan](docs/plans/2026-10-19-M4-platter-core.md) has the rules.

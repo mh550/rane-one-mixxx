@@ -171,7 +171,7 @@ Newest last. `*default*` = taken as the simplest reversible default, waiting for
   The feature list's M4-01 step 4 names this decision D12, which was already taken (D12 is the wow & flutter
   measurement). Why: CLAUDE.md and D6, a capture beats the research notes. To undo: none needed; a later capture
   that contradicts this one wins in turn and amends this entry. (2026-10-21)
-- **D20 *default* · The M4 platter core's API, constants and rules are those of `docs/plans/2026-10-19-M4-platter-core.md`,
+- **D20 *default* (its speed gate superseded by D23) · The M4 platter core's API, constants and rules are those of `docs/plans/2026-10-19-M4-platter-core.md`,
   with `MIN_TIMED_SPEED_RATIO` 0.1 rather than the 0.05 in M4-02 step 2.** Why 0.1: D19 shows the One's timestamp
   covers only 5.805 ms (16384 / 2,822,400 Hz) and sends −1/−2 for any longer gap, so a tick can be timed only above
   172.3 ticks/s, which is 0.086 of 33⅓ (0.064 of 45) at one tick per message (`captures/2026-10-19-quick/platter.jsonl`,
@@ -204,3 +204,49 @@ Newest last. `*default*` = taken as the simplest reversible default, waiting for
   backwards is absorbed" in `tests/platter-decoder.test.mjs`). No capture involved; host-side only. To undo:
   make `hostTime()` in `mapping/rane-one-platter.js` return null when `t < lastHostUs`. Michael: OK, or would you
   rather the glue find a monotonic clock in Mixxx's QJSEngine (UNVERIFIED that one exists)? (2026-10-21)
+
+- **D22 *default* · The speed estimator's filter is the 1-Euro filter (min cutoff 1 Hz, beta 10, derivative cutoff
+  20 Hz) on the per-message timed speed, not α-β.** M4-05 step 2 names this decision D13, which is taken (D13 is the
+  standing permission to send to the One), so it is D22. Both candidates were grid-searched on synthetic
+  `constant33` + `step` only (fastest settle to ±0.01 whose constant33 peak stays within 0.001, half the ±0.002
+  acceptance), then measured unseen on the other scripts and the real capture (`node tests/helpers/filter-bench.mjs`;
+  table in the M4 plan, Filter choice). The plan's pick rule is the smaller scratch lag, α-β on a tie within 1 ms:
+  1-Euro 2 ms against α-β (α 0.5, β 0.1) 5.5 ms. 1-Euro is also ahead on settle after a step (3 vs 14 ms), steady
+  peak (0.00038 vs 0.00074) and the real motor phase 20–36 s (peak |r − 1| 0.0036 vs 0.0047,
+  `captures/2026-10-19-quick/platter.jsonl`). Both pass every acceptance test. The parameters are tuned on synthetic
+  data whose fast timer noise is about 4.8× the One's, so they are UNVERIFIED on other decks, speeds and torque
+  settings (M5). Why it matters little: 1-Euro with these values follows the device timestamps nearly raw, and the
+  capture's raw per-message ratio already stays within 0.9945–1.0041. To undo: set `FILTER: "alpha-beta"` in
+  `RaneOnePlatter.DEFAULTS` (its tuned values are kept there). Michael: OK with 1-Euro, or do you prefer α-β
+  because Mixxx's own scratch filter is α-β, at 3.5 ms more lag? (2026-10-21)
+- **D23 *default* · The estimator times every valid timer delta, however slow; host time only covers samples with no
+  device time, and a saturation marker bounds the speed.** This replaces the plan's (and D20's) rule of falling
+  back to host time whenever the filtered |ratio| drops under `MIN_TIMED_SPEED_RATIO` 0.1 and resuming at 0.125,
+  and `MIN_TIMED_SPEED_RATIO` is gone from `DEFAULTS`. Why: with that rule, every scratch reversal crosses 0.1, and
+  the 200 ms host window then reads the last 200 ms of the stroke: about 0.9 at the turn of the synthetic scratch
+  (200 ticks, 0.5 s period), true ratio 0. The bench measured a scratch peak error of 1.02–1.22 with that rule
+  (first run, before the final tuning), from the 15–16 untimed samples at the reversals. A −0.9 there would fire the plan's T1 (backspin when
+  `r < −0.5` with the motor on, at once). D20's reason for the limit doesn't need it: the device only sends a
+  valid delta when its ticks are under 5.8 ms apart, so below 0.086 of 33⅓ every delta is a marker and goes to
+  host time anyway (capture, D20). The rules now (as fixed after the M4-05 review):
+  - A valid delta is always timed. After any untimed sample the filter re-seeds from that delta.
+  - A saturation marker, whatever the host gap, reads the host-time ratio clamped between 0 and the smaller of
+    `dTicks · TIMER_PER_TICK / TIMER_MARKER_MIN` (0.086 per tick) and `dTicks` over the host time since the
+    previous timed-or-marker sample, in the ticks' direction. The device saw at least 5.8 ms since its last tick,
+    so the speed over the span can't be more. That reading of 16382/16383 is the decoder's, UNVERIFIED (M5
+    check 2).
+  - The decoder now flags a sample whose −1 comes from a host gap or an unwrap error (`untrusted: true`), so it is
+    no longer mistaken for a marker. Such a sample keeps the timed ratio within `STALL_MS` of the last timed
+    sample (the first of a host-side burst), as heartbeats do, and otherwise reads the host-time window. A lost
+    pitch bend within `TIMER_GAP_MAX_US` of the last timed sample keeps the timed ratio too.
+  - A heartbeat after `STALL_MS` reads the window clamped to one tick in the silence since the last sample.
+  The review's first version held the timed ratio on any marker after a 20 ms gap. That froze a creep or a held
+  record at its last timed speed, because the capture's hold sends markers 20–90 ms apart. Unclamped heartbeats
+  also read −0.99 after a back-cue and a dead stop. Both now have tests. With these rules, the scratch's peak
+  error is 0.095 with 8 untimed samples and no false backspin (heartbeats included). On the real capture the
+  estimator gives 3–7 s +0.24 to +0.54 (all timed), 10–14 s −0.45 to −0.23, 20–36 s 0.996–1.003, hold 38.5–40.5 s
+  within −0.012 to 0.022, and stopped tail 46–48 s within −0.018 to 0.005. Tests: "every valid timer delta is
+  timed…", "a marker … bounds the speed…", "after timed motion, a creep…", "a back-cue then a dead stop…" and
+  "a scratch … nothing below −0.5…" in `tests/platter-speed.test.mjs`. To undo: restore the 0.1/0.125 gate in
+  `createSpeedEstimator` (git history of M4-05) and drop the marker clamp. Michael: OK to drop the speed gate? It
+  goes against the M4 plan as written, and D20's 0.1 question no longer applies. (2026-10-21)

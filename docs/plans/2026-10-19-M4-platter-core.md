@@ -71,7 +71,7 @@ source header lists each with the citation or UNVERIFIED given here (M4-08 step 
 | `TIMER_MOD` | 16384 | Capture: the pitch bend is a 14-bit timestamp (values 0–16383), rising even when ticks fall (9–15 s). |
 | `RPM_33` | 100/3 | Capture 20–36 s is consistent with 33⅓ at 3600 ticks/rev (−0.05 %). That the One's "33" is exactly 100/3 is **UNVERIFIED** (no reference clock in the capture). |
 | `RPM_45` | 45 | **UNVERIFIED**: no 45 rpm capture yet (spec §6 step 4). |
-| `MIN_TIMED_SPEED_RATIO` | **0.1** (step 2 of M4-02 says 0.05) | Capture: no timer delta above 16,304 (5.777 ms). Longer gaps arrive as −1/−2, so the timer can time a tick only above TIMER_HZ / TIMER_MOD = 172.3 ticks/s, which is **0.086 of 33⅓** (0.064 of 45) at one tick per message. 0.05 is under that floor, where every timer value is a marker. 0.1 gives a 16 % margin. The margin itself is **UNVERIFIED** (D20). |
+| ~~`MIN_TIMED_SPEED_RATIO`~~ | removed in M4-05 (D23); was **0.1** (step 2 of M4-02 says 0.05) | Capture: no timer delta above 16,304 (5.777 ms). Longer gaps arrive as −1/−2, so the timer can time a tick only above TIMER_HZ / TIMER_MOD = 172.3 ticks/s, which is **0.086 of 33⅓** (0.064 of 45) at one tick per message. 0.05 is under that floor, where every timer value is a marker. 0.1 gives a 16 % margin. The margin itself is **UNVERIFIED** (D20). |
 | `TIMER_MARKER_MIN` | 16382 | Capture: unsigned deltas 16383 (−1, 274×) and 16382 (−2, 7×) are saturation markers, "5.8 ms or more" (hypothesis, **UNVERIFIED**, M5 check 2). |
 | `PAIR_WINDOW_US` | 2000 | Capture: every CC 6 is directly followed by its pitch bend. 29,248 of 29,323 pairs fall in the same host millisecond and the other 75 are 1 ms apart. In Mixxx both arrive in the same 5 ms poll. |
 | `HOST_WINDOW_MS` | 200 | Plan one-liner: the hold phase gives ≤ 0.0225 and the stopped tail ≤ 0.018 over 200 ms windows, while the ±20 % target at 0.02× needs ≥ 8 ticks per window (M4-05). Tuning, **UNVERIFIED**. |
@@ -163,6 +163,9 @@ Derived values. They aren't configured separately, but each estimator and state 
   it; M7 checks Mixxx's real delivery gaps.
 - **Stats:** `{ samples, orphanPitchBends, nullTimers, markers, timerErrors, untrustedTimers, malformed,
   clockSteps }`.
+- **`untrusted: true`** (added in M4-05, D23): a sample whose timer got −1 for an untrusted delta or an unwrap
+  error, directly or through a dropped pitch bend's taint, carries this extra key. A marker's sample doesn't, so
+  the estimator can tell "no device time" from "at least 5.8 ms".
 
 ## Speed estimator
 
@@ -178,27 +181,46 @@ Derived values. They aren't configured separately, but each estimator and state 
   touch it.
 - **Untimed path.** The ratio is `(ticks − ticks at hostTimeUs − HOST_WINDOW_MS) / window seconds /
   NOMINAL_TICKS_PER_S`. The estimator keeps a short ring of `(hostTimeUs, ticks)`, and the window shrinks to the
-  data it has. It is used when the sample's timer is `null`, a marker or untrusted, or when the filtered |ratio|
-  falls below `MIN_TIMED_SPEED_RATIO`. Timing resumes when a valid timer delta gives an instantaneous |ratio|
-  ≥ 1.25 · `MIN_TIMED_SPEED_RATIO`, with the filter re-seeded from that value (hysteresis, so the estimator
-  doesn't flap at the floor).
+  data it has (as built: the position at the window's start is interpolated between the two pushes around it).
+  ~~It is also used when the filtered |ratio| falls below `MIN_TIMED_SPEED_RATIO`, resuming at 1.25 × that.~~
+  **Changed in M4-05 (D23):** there is no speed gate. A valid timer delta is timed however slow, because below
+  0.086 every delta is a marker anyway, and with the gate every scratch reversal fell into the 200 ms window,
+  which read about 0.9 at the turn. As built:
+  - A valid delta (`dTimer > 0`) is timed. After any untimed sample, it re-seeds the filter.
+  - A saturation marker, whatever the host gap, takes the host-time ratio clamped between 0 and the smaller of
+    `dTicks · TIMER_PER_TICK / TIMER_MARKER_MIN` (0.086 per tick) and `dTicks` over the host time since `ref`, in
+    the ticks' direction: a marker means at least 5.8 ms since the device's last tick.
+  - A sample the decoder flags `untrusted: true` (a host gap over `TIMER_GAP_MAX_US`, or an unwrap error) has no
+    device time. Within `STALL_MS` of the last timed sample it is most likely the first of a host-side burst (its
+    ticks are older than its host time) and keeps the timed ratio, as heartbeats do. Otherwise it takes the host
+    path unclamped.
+  - A `null` timer (lost pitch bend) within `TIMER_GAP_MAX_US` of the last timed sample keeps the timed ratio
+    (the next delta from `ref` covers its ticks); later it takes the host path.
+  - The ring is trimmed to the window on every push (`stats().ringSize`), so a long timed run can't grow it.
 - **Heartbeat.** A still platter sends nothing, so without new samples the ratio would stay at its last value.
   The glue (M7, from an `engine.beginTimer` every 20 ms) and the tools push a heartbeat
   `{ ticks: <last ticks>, timer: null, hostTimeUs: <now> }`. It goes through the untimed path and decays the ratio
-  to 0 within `HOST_WINDOW_MS`.
+  to 0 within `HOST_WINDOW_MS`. As built (M4-05 review): after `STALL_MS` a heartbeat's ratio is also clamped to
+  one tick in the time since the last real sample, because none came; otherwise a back-cue ending in a dead stop
+  read the window's −0.99 and T1 would fire. **For M7:** heartbeats must be timed on the decoder's absorbed clock
+  (D21), not raw `Date.now()`. After a backward step of the wall clock, raw heartbeats are clamped to the last
+  sample's time and the ratio holds for as long as the step (review finding, not fixed in M4-05).
 - **Stalls vs a stopped hand.** A heartbeat changes the ratio only after `STALL_MS` (default 50, **UNVERIFIED**)
   with no real sample. Before that it returns the previous result. Without this, a 20–40 ms gap in Mixxx's MIDI
   delivery at motor speed would read as about 0.9 over the 200 ms window, and T7 would take control mid-track. A
   real hand on a motor-driven record doesn't go silent: the capture's hold phase keeps sending about 16 marker
   samples per second (38–41 s). Those go through the untimed path at once, so a hand stop is still seen within one
-  sample. A host stall longer than `STALL_MS` does decay the ratio. That is a known limitation: the burst that
-  follows then drives `position` under platter control by the ticks the platter really turned.
+  sample. A host stall longer than `STALL_MS` drops the ratio to about 0 at the first heartbeat after it (as built
+  in M4-05: one tick in the silence, so 0.008 at 60 ms), so T7 takes over as `held`, which lasts until the burst's
+  timed samples arrive (the burst's first, `untrusted` sample reads the window, 0.66 after 70 ms and 0.41 after
+  120 ms). That is a known limitation: the burst that follows then drives `position` under platter control by the
+  ticks the platter really turned. M4-06 should expect a stall-made `held`.
 - **Repeats and time order.** A sample identical to the previous one (same `ticks`, `timer` and `hostTimeUs`) is
   a no-op that returns the previous result (`stats().repeats`). A real sample whose `hostTimeUs` is earlier than
   the last push is not dropped: its host time is clamped to the last one (`stats().clampedTimes`), because its
   ticks are real. Only a non-finite time, or a non-integer `ticks`, is malformed.
-- **Candidate filters** (M4-05 measures both and picks one, recorded as `D21 *default*`; its step 2 says
-  `D13 *default*`, but D13 is taken):
+- **Candidate filters** (M4-05 measures both and picks one, recorded as `D22 *default*`; its step 2 says
+  `D13 *default*`, but D13 is taken, and D21 went to M4-03's host-clock rule):
   - **α-β** on position against device time: predict `x̂ += v̂·Δt`, residual `r = x − x̂`, `x̂ += α·r`,
     `v̂ += (β/Δt)·r`, and `ratio = v̂ / NOMINAL_TICKS_PER_S`. Two parameters (α, β). It is what Mixxx's own
     `scratch2` filter is, so reviewers know it.
@@ -227,7 +249,49 @@ Derived values. They aren't configured separately, but each estimator and state 
   scratch lag, and on a tie (within 1 ms) α-β, for fewer parameters and familiarity upstream.
 - **Seeding:** the first valid timed sample seeds the filter with its instantaneous ratio (α-β: `v̂` from it,
   `x̂ = x`). A cold start therefore doesn't sit at 0 for the first 50 ms.
-- **Stats:** `{ pushed, timed, untimed, reseeds, repeats, clampedTimes, heldOverStall, malformed }`.
+- **Stats:** `{ pushed, timed, untimed, reseeds, repeats, clampedTimes, heldOverStall, malformed }`, plus `ringSize`. As built,
+  `heldOverStall` counts every push that returned the previous result for want of device time: a heartbeat within
+  `STALL_MS`, a burst's first sample and a lost pitch bend (D23).
+
+### Filter choice (M4-05, D22)
+
+Measured with `node tests/helpers/filter-bench.mjs`, which generates the fixtures with their seeds, runs decoder →
+estimator through `tests/helpers/run-core.mjs` (a heartbeat every 20 ms of `t_us`, as `tools/platter-run` will) and
+grid-searches each filter on `constant33` + `step` only. The objective is the fastest settle to 0.5 ± 0.01 after the
+step, among configs whose `constant33` peak |r − 1| stays within 0.001, half the ±0.002 acceptance. The grid was
+α ∈ 0.05–0.8 × β ∈ 0.005–0.5 for α-β (72 stable configs, 43 within the peak), and min cutoff 1–50 Hz × beta 0–100
+× derivative cutoff 1–20 Hz for 1-Euro (90 configs, 68 within the peak). All other columns are unseen data.
+
+| Measure | α-β (α 0.5, β 0.1) | **1-Euro (1 Hz, β 10, 20 Hz)** |
+|---|---|---|
+| constant33, peak \|r − 1\| after 50 ms (sd) | 0.00074 (0.00014) | **0.00038 (0.00007)** |
+| constant33, 50 ms means | 0.99991–1.00009 | 0.99984–1.00014 |
+| constant45 with `RPM_45`, peak | 0.00060 | **0.00039** |
+| step 1.0 → 0.5, settle to ±0.02 / ±0.01 | 13 / 14 ms | **3 / 3 ms** |
+| scratch (200 ticks, 0.5 s), lag of best fit | 5.5 ms | **2 ms** |
+| scratch, peak error at that lag / at none | 0.112 / 0.198 | **0.063 / 0.095** |
+| scratch, readings below −0.5 while truly above −0.4 | 0 | 0 |
+| drop-and-burst vs its undropped twin, max \|Δr\| | 0.00088 | **0.00028** |
+| **real capture 20–36 s**, peak \|r − 1\| (sd) | 0.0047 (0.0015) | **0.0036 (0.0013)** |
+| real capture 20–36 s, 50 ms means | 0.9970–1.0027 | 0.9971–1.0026 |
+
+- **Pick (the rule above): 1-Euro.** Its scratch lag is 3.5 ms shorter, beyond the 1 ms tie. It is ahead on every
+  other line too. Both pass every acceptance test in `tests/platter-speed.test.mjs`, which runs on both, and that
+  test also checks that `DEFAULTS.FILTER` is still the rule's pick.
+- **Synthetic vs real jitter.** On synthetic data the 50 ms means stay within ±0.00016. On the real motor phase
+  they span 0.997–1.0027, the same for both filters. That spread is the motor's slow wow (synth-platter, As built),
+  which any filter that settles in milliseconds has to pass, and it sits well inside M4-07's ±0.01. The real fast
+  noise is smaller than the synthetic, so tuning on the synth is on the safe side.
+- **Grid edges.** 1-Euro's settle is at its 3 ms floor (the step's first few messages), so a wider grid can't
+  settle faster. Its min cutoff sits at the grid's low edge (1 Hz), but the peak barely moves with it (1 → 5 Hz:
+  0.00038 → 0.00044). α-β's pick is inside its grid.
+- **Before D23**, with the plan's speed gate, the first bench run gave a scratch peak error of 1.02 (1-Euro at 10 Hz,
+  β 1, 5 Hz) and 1.22 (α-β at 0.1, 0.005), from 15–16 untimed samples at the reversals.
+- **What this doesn't show:** the parameters are UNVERIFIED on deck 2, at 45 rpm on hardware, at torque LOW and in
+  Mixxx's 5 ms poll batching (M5, M7). With 1 Hz / β 10 / 20 Hz the 1-Euro follows the timestamps almost raw. A
+  single outlier timestamp passes through for one message. `TAKEOVER_MS` (10 ms) keeps that from flipping
+  control in `motor_at_speed` (T7), but T14 acts at once in `settling`, so one outlier can restart settling.
+  The capture's 20–36 s has none beyond ±0.0036.
 
 ## State machine
 
@@ -426,5 +490,5 @@ while writing this plan:
 
 ## Order of work
 
-M4-03 decoder (tests first) → M4-04 synth-platter → M4-05 estimator and the filter choice (D21) → M4-06 state
+M4-03 decoder (tests first) → M4-04 synth-platter → M4-05 estimator and the filter choice (D22) → M4-06 state
 machine and switch-over → M4-07 platter-run on the real capture → M4-08 review.

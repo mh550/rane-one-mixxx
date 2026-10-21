@@ -14,6 +14,35 @@ Every session reads it at startup.
 
 ---
 
+### 2026-10-21 15:10 · M4-05 · passes
+
+- **Changed:**
+  - `mapping/rane-one-platter.js` gains `createSpeedEstimator` with two filters, 1-Euro (default, **D22 *default***) and α-β.
+  - The decoder now flags `untrusted: true` on samples with no device time.
+  - New: `tests/platter-speed.test.mjs` (written first, 31/31 red seen), `tests/helpers/run-core.mjs` (decoder → estimator with 20 ms heartbeats, for M4-07) and `tests/helpers/filter-bench.mjs` (grid search + measurements).
+  - Plan: Filter choice section; README updated. Tests 724 → 767.
+- **D23 *default* (a deviation from the plan, please check):** the speed gate is dropped. Valid timer deltas are timed at any speed, and a marker clamps the host-time ratio to what the device clock allows.
+  - With the plan's 0.1/0.125 gate, every scratch reversal read the 200 ms window: about 0.9 at the turn, with peak errors of 1.02–1.22. A −0.9 there would fire T1 (backspin).
+  - Now: scratch peak error 0.095 and no false backspin.
+  - `MIN_TIMED_SPEED_RATIO` is gone from `DEFAULTS`.
+- **Verified:**
+  - Both filters pass every acceptance: constant33/45 peak ≤ 0.00074, step settle ≤ 14 ms, slow untimed within ±20 %, backspin to < −2.5, drop vs twin ≤ 0.00088.
+  - 1-Euro wins on scratch lag, 2 ms vs 5.5 ms.
+  - Real capture 20–36 s: 0.9964–1.0027. The other phases match the plan's timeline (3–7 s +0.24…+0.54 timed, hold ≤ 0.022).
+  - `node --check` OK, `check.sh` green, 767.
+- **Review (Opus):** 1 Critical, 2 Important, 4 Minor. All fixed test-first and re-verified by the reviewer, except Minor #4.
+  - Critical: a marker after a 20 ms gap froze the ratio at its last timed value (the capture's hold sends markers 20–90 ms apart). Fixed with the decoder flag.
+  - Important: unclamped heartbeats read −0.99 after a back-cue and a dead stop. Now capped at 1 tick in the silence.
+  - Important: the host-time ring grew 70 MB per hour. Now trimmed on every push.
+- **Next session (M4-06):**
+  - Heartbeats must be on the decoder's clock (M7; the open Minor #4: a wall-clock step back holds the ratio for the step's length).
+  - A host stall over 50 ms now drops the ratio to about 0, so expect a stall-made `held`.
+  - T14 acts on a single outlier sample.
+- **Questions for Michael:**
+  - D22: 1-Euro, or α-β (Mixxx-familiar, 3.5 ms more lag)?
+  - D23: OK to drop the speed gate? This makes D20's 0.1 question moot.
+- **Proposed change:** M4-05 step 2 should say D22, not D13. **Sent:** nothing to MIDI; no Mixxx was run.
+
 ### 2026-10-21 12:40 · M4-04 · passes
 
 - **Changed:** new `tools/synth-platter` (CLI) + `tools/lib/synth-platter.mjs`: device model, `parseScript`, `createMotion` (true `posAt`/`ratioAt` labels for M4-05/06) and `synthesize`, using seeded mulberry32. Also new: 7 scripts in `tests/fixtures/motion/` (constant33, constant45, step, scratch, backspin, slow, drop-and-burst), `tests/helpers/synth.mjs` (generates them into a temp dir; nothing generated is committed), `tests/synth-platter.test.mjs` (written first, red seen), tools-usage cases, README, fixtures README and the plan's synth-platter "As built" notes. Tests 689 → 724.

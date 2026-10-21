@@ -308,7 +308,7 @@
         "`createSpeedEstimator` never throws on a null timer or a repeated sample (test included).",
         "npm test is green."
       ],
-      "passes": false
+      "passes": true
     },
     {
       "id": "M4-06", "milestone": "M4", "kind": "build", "model": "opus",

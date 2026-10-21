@@ -262,6 +262,26 @@ test("a marker or untrusted delta on a dropped pitch bend leaves the next sample
   assert.equal(pair(c, 4, 2822, 2000).timer, 2822);
 });
 
+test("a sample whose timer was not trusted says so (untrusted: true); a marker's sample doesn't (M4-05, D23)", () => {
+  const dec = P.createDecoder();
+  pair(dec, 0, 0, 0);
+  assert.deepEqual(pair(dec, 2, 3000, 30_000), { ticks: 2, timer: -1, hostTimeUs: 30_000, untrusted: true });
+  assert.deepEqual(pair(dec, 3, 2999, 60_000), { ticks: 3, timer: -2, hostTimeUs: 60_000 }, "a marker after a gap");
+  assert.deepEqual(pair(dec, 4, 2999 + 1411, 61_000), { ticks: 4, timer: 1409, hostTimeUs: 61_000 });
+  // A zero delta within 20 ms (an unwrap error) has no device time either.
+  assert.equal(pair(dec, 5, 2999 + 1411, 62_000).untrusted, true);
+  // Tainted by an untrusted dropped pitch bend: untrusted too. By a dropped marker: not.
+  const b = P.createDecoder();
+  pair(b, 0, 0, 0);
+  b.feed(...CC(2), 50_000);
+  b.feed(...PB(3000), 53_000);
+  assert.equal(pair(b, 4, 4411, 54_000).untrusted, true);
+  const c = P.createDecoder();
+  pair(c, 0, 0, 0);
+  assert.equal(c.feed(...PB(16383), 1000), null);
+  assert.equal(pair(c, 20, 1411, 7000).untrusted, undefined);
+});
+
 test("a zero timestamp delta after a host gap over 20 ms is untrusted, not an unwrap error", () => {
   const dec = P.createDecoder();
   pair(dec, 0, 500, 0);
