@@ -15,7 +15,7 @@
 //   TIMER_MARKER_MIN 16382      capture: unsigned deltas 16383 (274x) and 16382 (7x) read as "5.8 ms or more", a
 //                               saturating counter. UNVERIFIED (M5 check 2).
 //   PAIR_WINDOW_US 2000         capture: every CC 6 is followed by its pitch bend within 1 ms (29,248 of 29,323 in
-//                               the same host millisecond). Also D24's burst window.
+//                               the same host millisecond).
 //   TIMER_GAP_MAX_US 20000      plan choice, UNVERIFIED: the capture's largest host gap before a real delta is 11 ms.
 //   WRAP_JUMP 1.8               capture: the per-tick device interval never shrinks more than 1.40x from one timed
 //                               delta to the next; a wrap behind lost messages shrinks it 2x or more. UNVERIFIED in
@@ -49,6 +49,8 @@
 //                               windows; real motion or encoder noise is M5 check 3.
 //   STOP_MS 250                 UNVERIFIED plan choice: how long |ratio| <= STOPPED_RATIO lasts for `stopped`.
 //   MOVE_RATIO 0.05             UNVERIFIED. Capture: above the 0.018 wander, below the 0.1-0.45 hand turns (2-15 s).
+//   BURST_MS 20                 UNVERIFIED (M7: how Mixxx hands a stall's backlog to the script): D24's burst window.
+//                               A backlog spread at 50 us per message (8 ms for 80 ms) needs more than 2 ms.
 //   RETARGET_MS 0 (off)         UNVERIFIED: only for a motor that follows the pitch fader with lag (spec §6 step 5).
 
 var RaneOnePlatter = (function() {
@@ -81,6 +83,7 @@ var RaneOnePlatter = (function() {
         STOP_MS: 250,
         MOVE_RATIO: 0.05,
         RETARGET_MS: 0,
+        BURST_MS: 20,
         FILTER: "one-euro",
         EURO_MIN_CUTOFF_HZ: 1,
         EURO_BETA: 10,
@@ -613,7 +616,7 @@ var RaneOnePlatter = (function() {
         const moveRatio = get("MOVE_RATIO", isPositive);
         const retargetUs = 1000 * get("RETARGET_MS", isNonNegative);
         const stallUs = 1000 * get("STALL_MS", isNonNegative);
-        const burstUs = get("PAIR_WINDOW_US", isNonNegative); // D24: how long a stall's backlog takes to arrive
+        const burstUs = 1000 * get("BURST_MS", isNonNegative); // D24: how long a stall's backlog takes to arrive
 
         const stats = {updates: 0, transitions: {}, malformed: 0};
         let result = {state: "stopped", control: "clock", position: 0};
@@ -769,8 +772,8 @@ var RaneOnePlatter = (function() {
             // advance since the last tick, are absorbed instead of moving the track twice. A dead hand stop
             // ends with a saturation marker instead (the device saw no tick), and absorbs nothing, as does every
             // other takeover. When T7 fires on that untrusted sample itself, the ticks it carries already count.
-            // Only the burst is absorbed: PAIR_WINDOW_US after the untrusted sample, what has been absorbed so far
-            // is final, so motion the stall hid (a hand slowing the record) still moves the track after it.
+            // Only the burst is absorbed: BURST_MS after the untrusted sample, what has been absorbed so far is
+            // final, so motion the stall hid (a hand slowing the record) still moves the track after it.
             let position;
             if (wasClock) {
                 clockPosition += lastPlay * nominal * (lastUs === null ? 0 : (t - lastUs) / 1e6);

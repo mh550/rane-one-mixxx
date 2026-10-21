@@ -88,6 +88,8 @@ source header lists each with the citation or UNVERIFIED given here (M4-08 step 
 | `STOPPED_RATIO` | 0.03 | Plan one-liner: after the spin-down (from 45.7 s) the motor-off platter wanders by up to 0.018 over 200 ms windows. **UNVERIFIED** whether that is real motion or encoder noise (M5 check 3). |
 | `STOP_MS` | 250 | How long \|ratio\| ≤ `STOPPED_RATIO` must last for `stopped`. Plan choice. |
 | `MOVE_RATIO` | 0.05 | With the motor off, \|ratio\| above this leaves `stopped`. Above the 0.018 wander, and the slow hand turns (2–8 s, 9–15 s) run at 0.1–0.45. |
+| `BURST_MS` | 20 | Added in M4-08 (review #3, D24): how long after the confirming sample a stall's backlog may still be arriving. A backlog handed over at 50 µs per message spans 8 ms after an 80 ms stall. **UNVERIFIED** until M7 sees how Mixxx delivers one. |
+| `WRAP_JUMP` | 1.8 | Added in M4-08 (review #1, Decoder): after a host gap of half the timer span (2.9 ms), a timed delta whose per-tick device interval shrank by this factor or more is `untrusted` (a wrap behind lost messages shrinks it 2× or more). Capture: never more than 1.40× between consecutive timed deltas. **UNVERIFIED** in fast scratches. |
 | `RETARGET_MS` | 0 (off) | After an `expectedRatio` change, how long the at-speed band also covers the old value. Use it only if the motor turns out to follow the pitch fader with lag (spec §6 step 5, **UNVERIFIED**). |
 
 Derived values. They aren't configured separately, but each estimator and state machine computes them from its config:
@@ -149,7 +151,11 @@ Derived values. They aren't configured separately, but each estimator and state 
 - **Untrusted timers** (`stats().untrustedTimers`, not an error): a non-marker `u` whose host gap since the
   previous pitch bend (paired or not) exceeds `TIMER_GAP_MAX_US`. The timer adds the −1 marker instead of `u`. The decoder
   still keeps the raw pitch-bend value as the reference for the next delta, so the cumulative `timer` is never
-  re-based. The capture has none (its largest such gap is 11 ms).
+  re-based. The capture has none (its largest such gap is 11 ms). As built (M4-08 review #1): a delta is also
+  untrusted when the host gap is at least half the timer span (2.9 ms) and its per-tick device interval is
+  `WRAP_JUMP` (1.8) times shorter than the last timed delta's or more. A run of 5–19 lost pairs at speed wraps
+  the delta under `TIMER_GAP_MAX_US` and read 2.8–29.8× for one sample before; the capture's interval never shrinks
+  more than 1.40× from one timed delta to the next, so none of its samples is flagged.
 - **Malformed input** (any byte not an integer in range, a status other than the two configured, a CC number other
   than `config.cc`, a non-finite `hostTimeUs`): `feed` returns `null`, counts `stats().malformed` and leaves the
   state untouched. A config that is not an object, has invalid values or throws on read falls back to `DEFAULTS`
@@ -394,7 +400,8 @@ The state machine decides who drives the track. `position` makes sure the handov
     change for `STALL_MS` is armed. If the first tick change after it is the decoder's `untrusted` sample, that
     confirms a host stall, and the next forward ticks (up to the clock's advance since the last tick) are
     absorbed, so the burst doesn't move the track twice. Measured: up to 81 ms of skip per stall without it.
-    Absorbing ends `PAIR_WINDOW_US` after the confirming sample (only the burst). D24's dead-stop safety rests
+    Absorbing ends `BURST_MS` (20 ms; `PAIR_WINDOW_US` until the M4-08 review, #3) after the confirming
+    sample (only the burst). D24's dead-stop safety rests
     on M5 check 2's saturation reading. Under the wrap hypothesis a release would read `untrusted`.
     A dead hand stop releases with a marker and absorbs nothing. `update` gains an optional `untrusted` input
     (the glue passes the decoder sample's flag), and `tests/helpers/run-core.mjs` reports it. Where D24 absorbs,

@@ -556,6 +556,46 @@ test("D24 for every stall length: 40-150 ms stalls at speed leave the track with
   }
 });
 
+test("D24 with a spread-out backlog: a stall's burst arriving over 8-12 ms still doesn't skip the track", () => {
+  // M4-08 review #3: Mixxx may hand a stall's backlog to the script over several ms (one message after another,
+  // Date.now() in whole ms). With the burst window at PAIR_WINDOW_US (2 ms) a burst spread at 50 µs per message
+  // skipped 100 ticks (50 ms). Each burst message here arrives 50 µs after the one before, on a 1 ms clock.
+  const spread = (recs, perMsgUs) => {
+    const count = new Map();
+    for (const r of recs) count.set(r.t_us, (count.get(r.t_us) ?? 0) + 1);
+    const [burstUs] = [...count.entries()].sort((a, b) => b[1] - a[1])[0];
+    let k = 0;
+    let shift = 0;
+    return recs.map((r) => {
+      if (r.t_us === burstUs) {
+        shift = Math.floor((k++ * perMsgUs) / 1000) * 1000;
+        return { ...r, t_us: r.t_us + shift };
+      }
+      return r.t_us > burstUs && r.t_us < burstUs + shift + 1000 ? { ...r, t_us: burstUs + shift } : r;
+    });
+  };
+  for (const stallMs of [80, 120]) {
+    const recs = spread(readJsonl(synth.generate({ rpm: 33.333, seed: 3, segments: [
+      { kind: "constant", ratio: 1, seconds: 1, jitterTicks: 1 },
+      { kind: "stall-burst", stallMs, ratio: 1, seconds: 1, jitterTicks: 1 },
+      { kind: "constant", ratio: 1, seconds: 1, jitterTicks: 1 },
+    ] })), 50);
+    const { out } = runEstimator(P, recs);
+    const sm = P.createStateMachine();
+    let first = null;
+    let last = null;
+    for (const o of out) {
+      const r = sm.update({ ratio: o.ratio, hostTimeUs: o.t, expectedRatio: 1, ticks: o.ticks, untrusted: o.untrusted });
+      if (first === null && r.state === "motor_at_speed") first = { t: o.t, position: r.position };
+      last = { t: o.t, position: r.position, state: r.state };
+    }
+    assert.ok(sm.stats().transitions["motor_at_speed>held"] >= 1, `${stallMs} ms: the stall takes over`);
+    const off = last.position - first.position - ((last.t - first.t) / 1e6) * NOMINAL;
+    assert.equal(last.state, "motor_at_speed");
+    assert.ok(Math.abs(off) <= 3, `${stallMs} ms stall, burst over ${(stallMs * 2 * 50) / 1000} ms: ${off} ticks off`);
+  }
+});
+
 test("D24: a stall-made takeover absorbs only forward ticks up to the clock's advance; backward motion counts", () => {
   const g = atSpeed();
   g.run(100, { r: 1, e: 1 });
@@ -610,7 +650,7 @@ test("D24 needs the burst's confirmation: if the first tick after the silence is
 
 test("D24 absorbs only what the burst delivers: a hand that slowed the record in the stall moves the track after", () => {
   // The review's case: the stall hid a slowdown, so the burst carries 32 ticks, not the clock's 140. Ticks that
-  // arrive more than PAIR_WINDOW_US after the confirming sample are new motion and count.
+  // arrive more than BURST_MS after the confirming sample are new motion and count.
   const g = atSpeed();
   g.run(100, { r: 1, e: 1 });
   let t = g.now();
@@ -624,7 +664,7 @@ test("D24 absorbs only what the burst delivers: a hand that slowed the record in
   const T = take.position;
   assert.ok(Math.abs(at(1000, 30, true) - T) < 1e-9, "the burst's first sample: absorbed");
   assert.ok(Math.abs(at(0, 32) - T) < 1e-9, "the rest of the burst, same host time: absorbed");
-  assert.ok(Math.abs(at(D.PAIR_WINDOW_US + 1000, 72) - (T + 40)) < 1e-9, "after the burst: counted");
+  assert.ok(Math.abs(at(D.BURST_MS * 1000 + 1000, 72) - (T + 40)) < 1e-9, "after the burst: counted");
   assert.ok(Math.abs(at(1000, 172) - (T + 140)) < 1e-9, "and on");
 });
 

@@ -265,10 +265,13 @@ Newest last. `*default*` = taken as the simplest reversible default, waiting for
   - **Dead hand stop.** A dead stop with no dither ends with a saturation marker instead (the device saw no tick),
     so it absorbs nothing and the track follows the record at once. The first version absorbed about 160 ticks
     there, a 126 ms dead zone on release (Opus review of M4-06, Important).
-  - **Only the burst.** What has been absorbed `PAIR_WINDOW_US` (2 ms) after the confirming sample is final. If a
-    hand slowed the record during the stall, the burst carries fewer ticks than the clock played, and the motion
-    after it still moves the track (review round 2). The synth delivers a backlog at one host time. A real one
-    spread over more than 2 ms would be under-absorbed: a smaller skip, never a dead zone.
+  - **Only the burst.** What has been absorbed `BURST_MS` (20 ms, **UNVERIFIED**) after the confirming sample is
+    final. If a hand slowed the record during the stall, the burst carries fewer ticks than the clock played, and
+    the motion after it still moves the track (review round 2). That motion waits at most `BURST_MS`. Amended in
+    the M4-08 review (#3): the window was `PAIR_WINDOW_US` (2 ms). The synth delivers a backlog at one host time,
+    but a backlog handed over one message after another (50 µs each, on a 1 ms clock) skipped 100 ticks (50 ms)
+    after an 80 ms stall. With 20 ms it skips 0 at 20–100 µs per message and 80–200 ms stalls. How Mixxx really
+    delivers a backlog is M7's to measure.
   - Backward motion always counts. Position never steps, it only waits.
   - `update` takes an optional `untrusted`, and only `true` counts. Without it, D24 never confirms, and the plan's
     rule applies.
