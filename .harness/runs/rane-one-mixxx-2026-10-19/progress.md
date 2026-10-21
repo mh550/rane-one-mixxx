@@ -14,6 +14,54 @@ Every session reads it at startup.
 
 ---
 
+### 2026-10-21 15:10 · verify M4
+
+All 8 features hold; `passes` left true everywhere. Three literal mismatches, all recorded decision renumberings or capture-over-hypothesis corrections (D6/CLAUDE.md "capture wins"): decision numbers D12/D13 in the steps are D19/D22 in `docs/decisions.md`; the preview's "29116 of 29325 pairs" is 29,248 of 29,323 in the tool; `MIN_TIMED_SPEED_RATIO` is struck from the plan (D20, D23).
+
+| Feature | Step | What you ran or read | What you saw | Holds |
+|---|---|---|---|---|
+| M4-01 | 1 | `tools/analyze-platter captures/2026-10-19-quick/platter.jsonl --phases 2-8,9-15,20-36,38-41,41-44,45-49`; `tests/analyze-platter.test.mjs` | Per phase: msgs/s, CC-6 histogram, timestamp histogram, net ticks, ticks/rev all printed; 15/15 tests pass, 200-line fixture test first | yes |
+| M4-01 | 2 | Read `docs/research/2026-10-19-quick-capture-analysis.md` vs tool output | 20-36 s: 998.3/s (998-999), CC +2 ×15679, ts 2819-2826, 3598.2 ticks/rev, by hand ±1, note 0 at 19.236 s/95 ms and 44.670 s/110 ms all present. Pair count is 29,248 of 29,323 (the doc explains it replaces the preview's 29116/29325) | yes |
+| M4-01 | 3 | Read "The hold phase anomaly" | 38-41 s: 16.7 msgs/s, CC ±1 (-1 ×24, +1 ×26), ts -1 ×49; "What M5 must check" lists 5 items | yes |
+| M4-01 | 4 | Read `docs/decisions.md` D19, prior-art.md lines 43 and 108 | D19 (the step's "D12", renumbered because D12 was taken; D19 says so) states 7-bit counter, 2,822,400 Hz, 3600 within 0.1 %, note 0 UNVERIFIED button, no touch; prior-art links to the analysis | yes |
+| M4-01 | 5 | `npm test` | 868 tests, 868 pass, 0 fail | yes |
+| M4-02 | 1 | `grep '^##'` on `docs/plans/2026-10-19-M4-platter-core.md` | Loading, Constants, Decoder, Speed estimator, State machine, Switch-over, synth-platter, Real-capture check all present; Loading shows `var RaneOnePlatter` and `vm.runInNewContext` | yes |
+| M4-02 | 2 | Read Constants table | TICKS_PER_REV 3600, TIMER_HZ 2822400, TICK_MOD 128, TIMER_MOD 16384, RPM_33 100/3, RPM_45 45 each with capture citation or UNVERIFIED. MIN_TIMED_SPEED_RATIO is struck through ("removed in M4-05, D23; was 0.1, step says 0.05") | yes (deviation documented) |
+| M4-02 | 3 | Read plan lines 104, 179, 306-309 | `createDecoder`/`feed` (+flush, now), `createSpeedEstimator`/`push`→`{ratio,timed}`, `createStateMachine`/`update`→`{state,control,position}` (a superset, the plan notes the added fields) | yes |
+| M4-02 | 4 | Read State machine table T1-T14 and Switch-over | Every transition has a condition with tolerances, hysteresis (3 %/1 %) and ms timers; handback invariant stated (position = integrated platter position ±1 tick) | yes |
+| M4-02 | 5 | Read Filter choice (D22) | Candidates 1-Euro and α-β, synthetic data and acceptance named (33⅓ ±0.002 after 50 ms, step settles) | yes |
+| M4-02 | 6 | `npm test` | 868/868 pass | yes |
+| M4-03 | 1 | `node --test tests/platter-pure.test.mjs`; read `tests/helpers/load-platter.mjs` | 18/18 pass; refuses engine/midi/print/require/import/export/module; loads in empty vm context | yes |
+| M4-03 | 2 | `node --test tests/platter-decoder.test.mjs` | 29/29 pass, incl. "CC 6 unwraps mod 128: 127→0 +1, 0→127 -1, 126→1 +3, 1→126 -3", timestamp 16383→0 +1, 0→16383 -1, unpaired pitch bend dropped, two CCs → timer null | yes |
+| M4-03 | 3 | same file, "the quick capture decodes to 29323 samples…" | Passes: 29323 samples, net ticks, zero timer unwrap errors | yes |
+| M4-03 | 4 | same file, "malformed input returns null without throwing" | Passes | yes |
+| M4-03 | 5 | `npm test` | 868/868 pass | yes |
+| M4-04 | 1 | `ls tests/fixtures/motion`; `node --test tests/synth-platter.test.mjs` | Scripts for constant/scratch/backspin/slow/drop/stall-burst exist; 21/21 pass incl. "every generated file is M2 JSONL of CC 6 + pitch bend pairs" | yes |
+| M4-04 | 2 | same test run | "constant33, 10 s: 20000 ± 20 ticks, 998-1000 msgs/s, CC advancing 2"; slow: every ts delta is marker 16383 (>8192); drop loses 10 % ± 1 % | yes |
+| M4-04 | 3 | `ls tests/fixtures/motion` | 7 scripts (constant33, constant45, scratch, backspin, slow, drop-and-burst, step); test "holds the seven scripts and no generated JSONL" passes | yes |
+| M4-04 | 4 | same test run | "the M4-03 decoder on each fixture gives the scripted net ticks" passes | yes |
+| M4-04 | 5 | `npm test` | 868/868 pass | yes |
+| M4-05 | 1 | `node --test tests/platter-speed.test.mjs` | 43/43 pass; per filter: constant33 1.000±0.002 after 50 ms, constant45 with RPM_45, step to 0.5±0.02 in 100 ms, slow untimed ±20 %, backspin negative | yes |
+| M4-05 | 2 | Read plan "Filter choice (M4-05, D22)" and D22 | Table of settle time and jitter for 1-Euro vs α-β on same scripts, 1-Euro chosen; recorded as D22 (step's "D13", taken, as D22 states) | yes |
+| M4-05 | 3 | same test run | "dropped messages and the 40 ms stall change the ratio by less than 0.01" passes for all three filters | yes |
+| M4-05 | 4 | same test run | "createSpeedEstimator never throws on a null timer, junk or a throwing sample" and "repeated sample is a no-op" pass | yes |
+| M4-05 | 5 | `npm test` | 868/868 pass | yes |
+| M4-06 | 1 | `node --test tests/platter-state.test.mjs` | 53/53 pass; one test per T1-T14 (T4 stopped→at speed, T7 →held, T9 held→scratching, T11 scratching→settling, T13 settling→at speed, T1 →backspin, T2 backspin→stopped) and "motor_at_speed stays put under ±1 tick jitter" | yes |
+| M4-06 | 2 | same run | "hysteresis: ratio oscillating at ±2 % never flips control", "control leaves beyond ±3 % and returns only within ±1 %", "whole session… control rule holding on every update" pass | yes |
+| M4-06 | 3 | same run | "handback invariant: position is integrated platter position (±1 tick)" and "a rate_ratio change in clock mode changes expectedRatio without a transition" pass | yes |
+| M4-06 | 4 | same run | "update never throws and returns the previous result on malformed input" passes | yes |
+| M4-06 | 5 | `npm test` | 868/868 pass | yes |
+| M4-07 | 1 | `tools/platter-run captures/2026-10-19-quick/platter.jsonl` and `--json` | Timeline of state changes with seconds and ratio; --json prints one object per change | yes |
+| M4-07 | 2 | `node --test tests/platter-run.test.mjs` | 23/23 pass: scratching + positive 3-7 s, negative 10-14 s, motor_at_speed ≤21 s to 36 s ratio 1.00±0.01 no flip, held/stopped 38.5-40.5, at speed by 42.5, stopped after 46 | yes |
+| M4-07 | 3 | Read analysis "What the core sees" | Timeline pasted, both note-0 presses marked `<== note 0 press` | yes |
+| M4-07 | 4 | Same section and tool output | "control flips under 20 ms: 0" stated, count given | yes |
+| M4-07 | 5 | `npm test` | 868/868 pass | yes |
+| M4-08 | 1 | `ls reviews/`; read `M4-findings.md`; `git cat-file -t` on 7 named commits | M4.diff (321 KB) and M4-findings.md exist; 3 Important each with failing test quoted and commit named; all 7 commits exist | yes |
+| M4-08 | 2 | Read header of `mapping/rane-one-platter.js`; `node --check`; platter-pure tests | Header lists constants with capture citation/UNVERIFIED (test "header lists every DEFAULTS constant" passes); `node --check` OK; 18/18 purity tests pass | yes |
+| M4-08 | 3 | Read `docs/spec.md` §2 and §5 M4 | §5 M4 "Done 2026-10-21", cites analysis, D19 (the "D12") and D22 (the "D13"); M5 open-questions list of 7 items from the analysis | yes |
+| M4-08 | 4 | `npm test` | 868 tests, 868 pass, 0 fail | yes |
+
+
 ### 2026-10-21 14:46 · M4-08 · passes
 
 - **What changed:**
