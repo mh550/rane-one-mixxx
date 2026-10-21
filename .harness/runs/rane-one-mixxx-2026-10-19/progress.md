@@ -14,6 +14,16 @@ Every session reads it at startup.
 
 ---
 
+### 2026-10-21 13:20 · M3-03 · passes
+
+- **Changed:** new `tools/lib/wow-flutter.mjs` (`analyze`, `highPass`) and `tools/wow-flutter` (`--channel`, `--json`, `--expect-hz`; prints `no signal` and exits 1 on silence); new `tests/wow-flutter.test.mjs` (28) and 14 bad-argument cases in `tests/tools-usage.test.mjs`. The plan's wow-flutter section has an "As built" list. Tests 458 → 500.
+- **Verified:** CLI on `make-test-audio` files: clean 1 kHz peak 0.0000 %; 0.1 % @ 4 Hz peak 0.1021 %, RMS 0.0707 %; 0.5 % @ 0.5 Hz (10 s) peak 0.5279 %; 1010 Hz peak 0.0012 %, mean 1010.000 Hz; 1 ms of zeros → `dropouts 1`, < 0.01 %; -80 dBFS → `no signal`, exit 1. A 5-minute stereo file takes 0.56 s and 302 MB. `check.sh` green, 500 tests.
+- **Review (Opus):** 1 Critical, 2 Important, 4 Minor (3 fixed, 1 documented). Each fix had its test fail first. **Critical:** the plan's odd-reflection pad made the result depend on the FM phase at t = 0. A 0.1 % tone starting at maximum deviation read 0.1180 %, outside the 0.085–0.115 % window, and the steps' tests missed it because `tone()` always starts at zero deviation. Mirror padding fixes it: 0.1015–0.1021 % across phases. **Important:** a noise floor before the tone gave `no signal`, because it out-votes the tone in the medians. Silence around the tone put the filter edge inside the statistics. The tone is now found by level and trimmed, and the edges count from the tone.
+- **Deviation from the plan:** step 8's padding is now even reflection, not scipy-style odd. The plan's "As built" says why. D12 itself is unchanged.
+- **Sent:** nothing to any MIDI port. No Mixxx was run, and no audio was played or recorded.
+- **Next session (M3-04 drift):** no dependency on this work. For M3-05: `tools/wow-flutter` on an all-zero WAV prints `no signal` and exits 1 (tested).
+- **Questions for Michael:** none.
+
 ### 2026-10-21 12:10 · M3-02 · passes
 
 - **Changed:** new `tools/lib/wav.mjs` (encode/decode/read/write: pcm16/24/32 and float32, extensible headers, LIST/PEAK skipped with pad bytes, streamed headers read to EOF, `{ channel }`), `tools/lib/test-audio.mjs` (`tone` with integrated-phase FM, `clicks`), `tools/make-test-audio`. New `tests/wav.test.mjs` (20) and `tests/make-test-audio.test.mjs` (11), 35 bad-argument cases. Plan § make-test-audio got an "As built" list. Tests 392 → 458.

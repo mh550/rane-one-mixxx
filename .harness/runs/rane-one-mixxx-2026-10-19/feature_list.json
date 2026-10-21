@@ -211,7 +211,7 @@
         "A 1 ms dropout (zeros) in the tone is reported as a `dropouts` count rather than as flutter (test included).",
         "npm test is green."
       ],
-      "passes": false
+      "passes": true
     },
     {
       "id": "M3-04", "milestone": "M3", "kind": "build", "model": "opus",
