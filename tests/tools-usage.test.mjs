@@ -13,6 +13,10 @@ const TOOLS = join(dirname(fileURLToPath(import.meta.url)), "..", "tools");
 const STUBBED = ["flatpak", "pactl", "aplaymidi", "amidi", "aconnect", "pw-cli", "pw-dump", "aseqdump", "arecordmidi", "pw-record"];
 
 const BAD_ARGS = {
+  "analyze-platter": [[], ["a.jsonl", "b.jsonl"], ["--json"], ["a.jsonl", "--phases"], ["a.jsonl", "--phases", "8-2"],
+    ["a.jsonl", "--phases", "2-8,"], ["a.jsonl", "--phases", "x"], ["a.jsonl", "--rpm", "0"], ["a.jsonl", "--rpm", "fast"],
+    ["a.jsonl", "--top", "0"], ["a.jsonl", "--top", "1.5"], ["a.jsonl", "--json", "--json"],
+    ["a.jsonl", "--phases", "1-2", "--phases", "3-4"], ["a.jsonl", "--bogus"], ["-"], ["--help", "a.jsonl"]],
   "capture": [[], ["--out", "x.jsonl"], ["--port", "Rane ONE MIDI 1"], ["--port", "a", "--device", "b", "--out", "x.jsonl"],
     ["--device", "d", "--out", "x.jsonl", "--seconds", "0"], ["--device", "d", "--out", "x.jsonl", "--seconds", "ten"],
     ["--device", "d", "--out", "x.jsonl", "--wait", "-1"], ["--device", "d", "--out"], ["--device", "d", "--out", "x.jsonl", "extra"],
@@ -48,6 +52,9 @@ const BAD_ARGS = {
     ["play", "fourteen", "x.mid"], ["play", "14:0", "a.mid", "b.mid"]],
   "mixxx-dev": [[], ["restart"], ["start", "now"], ["stop", "x"], ["log", "0"], ["log", "ten"], ["log", "5", "6"]],
   "null-sink": [[], ["sideways"], ["up", "now"], ["--help"]],
+  "platter-run": [[], ["a.jsonl", "b.jsonl"], ["--json"], ["a.jsonl", "--expected"], ["a.jsonl", "--expected", "x"],
+    ["a.jsonl", "--expected", "2:1,1:0"], ["a.jsonl", "--expected", "1:-1"], ["a.jsonl", "--json", "--json"],
+    ["a.jsonl", "--expected", "0:0", "--expected", "1:1"], ["a.jsonl", "--bogus"], ["-"], ["--help", "a.jsonl"]],
   "record-output": [[], ["a.wav", "b.wav"], ["--seconds", "3"], ["a.wav", "--seconds"], ["a.wav", "--seconds", "0"],
     ["a.wav", "--seconds", "x"], ["a.wav", "--seconds", "-1"], ["a.wav", "--seconds", "1e3"], ["a.wav", "--seconds", "601"],
     ["a.wav", "--seconds", "0.0001"], ["a.wav", "--seconds", "1", "--seconds", "2"], ["a.wav", "--target"],
@@ -59,6 +66,12 @@ const BAD_ARGS = {
     ["--dry-run", "--speed", "0", "x.jsonl"], ["--dry-run", "--speed", "-1", "x.jsonl"], ["--dry-run", "--to", "1e3", "x.jsonl"],
     ["--dry-run", "--bogus", "x.jsonl"], ["--help", "x.jsonl"], ["--dry-run", "--out", "--from", "1", "x.jsonl"],
     ["--dry-run", "--force", "x.jsonl"]],
+  "synth-platter": [[], ["--script", "a.json"], ["--out", "x.jsonl"], ["--script"], ["--script", "a.json", "--out"],
+    ["--script", "a.json", "--out", "--force"], ["--script", "a.json", "--out", "x.jsonl", "--seed", "x"],
+    ["--script", "a.json", "--out", "x.jsonl", "--seed", "1.5"], ["--script", "a.json", "--out", "x.jsonl", "--seed", "4294967296"],
+    ["--script", "a.json", "--script", "b.json", "--out", "x.jsonl"], ["--script", "a.json", "--out", "x.jsonl", "--force", "--force"],
+    ["--script", "a.json", "--out", "x.jsonl", "extra"], ["--script", "a.json", "--out", "x.jsonl", "--bogus", "1"],
+    ["--help", "--script", "a.json"]],
   "wow-flutter": [[], ["a.wav", "b.wav"], ["--json"], ["a.wav", "--channel"], ["a.wav", "--channel", "-1"],
     ["a.wav", "--channel", "x"], ["a.wav", "--channel", "1.5"], ["a.wav", "--expect-hz", "0"], ["a.wav", "--expect-hz", "1e3"],
     ["a.wav", "--expect-hz", "-1000"], ["a.wav", "--json", "--json"], ["a.wav", "--bogus"], ["a.wav", "-"], ["--help", "a.wav"]],

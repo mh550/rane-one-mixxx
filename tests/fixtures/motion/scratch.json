@@ -1,0 +1,9 @@
+{
+  "rpm": 33.333,
+  "seed": 4,
+  "segments": [
+    { "kind": "constant", "ratio": 1.0, "seconds": 1, "jitterTicks": 1 },
+    { "kind": "scratch", "amplitudeTicks": 200, "periodSeconds": 0.5, "seconds": 2 },
+    { "kind": "constant", "ratio": 1.0, "seconds": 1, "jitterTicks": 1 }
+  ]
+}

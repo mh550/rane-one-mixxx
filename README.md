@@ -41,3 +41,26 @@ Recording the One is read-only; Michael's morning session is in [`HARDWARE-TESTS
 - `tools/wow-flutter <file.wav>`: mean Hz, peak and RMS deviation %, the worst 1 s window and dropouts (need 0).
 - `tools/drift telemetry.jsonl --track-seconds <n>`: platter versus playposition drift (max, final, slope, jumps).
 - `tools/record-output [--seconds 10] <out.wav>`: records a null sink's monitor (default `mixxx-dev.monitor`); refuses real devices.
+
+## Platter core (M4)
+
+- `tools/analyze-platter <file.jsonl> --phases 20-36,…`: per-phase CC 6 rate, tick and timestamp delta histograms,
+  net ticks and ticks/rev ([analysis of the quick capture](docs/research/2026-10-19-quick-capture-analysis.md)).
+- `tools/synth-platter --script tests/fixtures/motion/<name>.json --out x.jsonl [--seed N]`: the messages a motion
+  script (constant, scratch, backspin, slow, drop, stall-burst segments) would make the One send, as M2 JSONL.
+  Tests generate the fixtures with `tests/helpers/synth.mjs`; `tools/lib/synth-platter.mjs` also gives the true
+  ratio at any time (`createMotion`).
+- `tools/platter-run <file.jsonl> [--expected <s>:<ratio>,…] [--json]`: runs a capture through the whole core
+  (decoder → estimator → state machine, a heartbeat every 20 ms) and prints the state changes with time and ratio,
+  the note 0 ch 1 presses, and every control flip under 20 ms. `expectedRatio` toggles with each press (assumed
+  Play) unless `--expected` sets it. The loop is `tools/lib/platter-run.mjs`.
+- `mapping/rane-one-platter.js` (pure, global `RaneOnePlatter`): `createDecoder()` turns CC 6 + pitch-bend pairs
+  into `{ticks, timer, hostTimeUs}` samples (unwraps mod 128 and mod 16384, 16382/16383 as markers), and
+  `createSpeedEstimator()` turns samples and heartbeats into `{ratio, timed}` (1-Euro filter on the device
+  timestamps, D22; host time only for samples without device time, D23), and `createStateMachine()` turns
+  ratios into `{state, control, position}` (six states, clock or platter control with ±3 %/±1 % hysteresis, and a
+  track position that never jumps when control changes; D24 for host stalls). Tests load it with
+  `tests/helpers/load-platter.mjs` (the loader is `tools/lib/load-platter.mjs`) and run it over JSONL with
+  `tests/helpers/run-core.mjs`;
+  `node tests/helpers/filter-bench.mjs` re-measures the filter choice. The
+  [M4 plan](docs/plans/2026-10-19-M4-platter-core.md) has the rules.

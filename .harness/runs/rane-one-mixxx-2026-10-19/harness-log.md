@@ -36,3 +36,14 @@
 - 2026-10-21 11:01 · M3-06 · claude-opus-5-5 · passes=true · 11 min · 20/28 passing
 - 2026-10-21 11:03 · verify M3: M3-05 failed the re-check, back in the queue (one more attempt)
 - 2026-10-21 11:15 · M3-05 · claude-opus-5-5 · passes=true · 11 min · 20/28 passing
+- 2026-10-21 11:17 · M3 verified and tagged run/rane-one-mixxx-2026-10-19/M3
+- 2026-10-21 11:18 · M3 merged into main · https://github.com/mh550/rane-one-mixxx/pull/2
+- 2026-10-21 11:32 · M4-01 · claude-opus-5-5 · passes=true · 14 min · 21/28 passing
+- 2026-10-21 11:48 · M4-02 · claude-opus-5-5 · passes=true · 15 min · 22/28 passing
+- 2026-10-21 11:58 · M4-03 · claude-opus-5-5 · passes=true · 9 min · 23/28 passing
+- 2026-10-21 12:19 · M4-04 · claude-opus-5-5 · passes=true · 20 min · 24/28 passing
+- 2026-10-21 12:52 · M4-05 · claude-opus-5-5 · passes=true · 33 min · 25/28 passing
+- 2026-10-21 13:19 · M4-06 · claude-opus-5-5 · passes=true · 26 min · 26/28 passing
+- 2026-10-21 13:34 · M4-07 · claude-opus-5-5 · passes=true · 15 min · 27/28 passing
+- 2026-10-21 14:56 · M4-08 · claude-opus-5-5 · passes=true · 81 min · 28/28 passing
+- 2026-10-21 14:56 · merged main into harness/rane-one-mixxx-2026-10-19

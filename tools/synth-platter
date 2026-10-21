@@ -1,0 +1,94 @@
+#!/usr/bin/env node
+// Writes the platter messages a motion script would make the Rane One send, as M2 JSONL (M4-04).
+//   tools/synth-platter --script <motion.json> --out <file.jsonl> [--seed N] [--force]
+// The device model and the script format: tools/lib/synth-platter.mjs. Refuses to overwrite unless --force.
+// Exit: 0 written · 1 bad script or I/O failure · 2 usage
+// Spec: docs/plans/2026-10-19-M4-platter-core.md, section "synth-platter".
+import { readFileSync, existsSync, linkSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, basename, join } from "node:path";
+import { parseScript, synthesize } from "./lib/synth-platter.mjs";
+
+const USAGE = readFileSync(new URL(import.meta.url), "utf8").split("\n")[2].replace(/^\/\/ {3}/, "usage: ");
+const HELP = `${USAGE}
+Script: { "rpm": 33.333, "seed": 1, "segments": [ … ] }, plus optional messagePeriodUs (1000), timerJitterCounts
+(4.5), saturate (true), startUs (0), ch (1), ticksPerRev (3600), timerHz (2822400) and comment. Segments:
+  {"kind": "constant", "ratio": 1.0, "seconds": 5, "jitterTicks": 1}
+  {"kind": "scratch", "amplitudeTicks": 200, "periodSeconds": 0.5, "seconds": 2, "ratio": 0}
+  {"kind": "backspin", "fromRatio": -3, "decaySeconds": 0.4, "seconds": 4}
+  {"kind": "slow", "ratio": 0.02, "seconds": 5}
+  {"kind": "drop", "percent": 10, "seconds": 4, "ratio": 1.0, "jitterTicks": 0}
+  {"kind": "stall-burst", "stallMs": 40, "seconds": 1, "ratio": 1.0, "atSeconds": <middle>}
+--seed N overrides the script's seed. A summary goes to stderr.
+Exit: 0 written · 1 bad script or I/O failure · 2 usage
+`;
+
+function usage(why) {
+  if (why) process.stderr.write(`synth-platter: ${why}\n`);
+  process.stderr.write(USAGE + "\n");
+  process.exit(2);
+}
+
+const args = process.argv.slice(2);
+if (args.length === 1 && args[0] === "--help") {
+  process.stdout.write(HELP);
+  process.exit(0);
+}
+let scriptPath = null, out = null, seed = null, force = false;
+const seen = new Set();
+for (let i = 0; i < args.length; i++) {
+  const a = args[i];
+  if (!a.startsWith("--")) usage(`unexpected argument ${a}`);
+  if (seen.has(a)) usage(`${a} given twice`);
+  seen.add(a);
+  if (a === "--force") {
+    force = true;
+    continue;
+  }
+  const v = args[i + 1];
+  if (v === undefined || v === "" || v.startsWith("-")) usage(`${a} needs a value`);
+  i++;
+  if (a === "--script") scriptPath = v;
+  else if (a === "--out") out = v;
+  else if (a === "--seed") {
+    if (!/^\d{1,10}$/.test(v) || Number(v) > 0xffffffff) usage(`bad --seed ${v}`);
+    seed = Number(v);
+  } else usage(`unknown option ${a}`);
+}
+if (scriptPath === null || out === null) usage();
+
+const fail = (msg) => {
+  process.stderr.write(`synth-platter: ${msg}\n`);
+  process.exit(1);
+};
+let result;
+try {
+  let obj;
+  try {
+    obj = JSON.parse(readFileSync(scriptPath, "utf8"));
+  } catch (err) {
+    throw new Error(err.code ? err.message : `not JSON (${err.message})`);
+  }
+  const script = parseScript(obj);
+  result = synthesize(script, seed === null ? {} : { seed });
+} catch (err) {
+  fail(`${scriptPath}: ${err.message}`);
+}
+if (!force && existsSync(out)) fail(`${out} exists; use --force to overwrite`);
+
+// Written to a temp file next to the output, then linked (no --force: fails if the output appeared meanwhile) or
+// renamed over it (--force), so an old file survives any failure.
+const tmp = join(dirname(out), `.${basename(out)}.${process.pid}.tmp`);
+let writeError = null;
+try {
+  writeFileSync(tmp, result.text, { flag: "wx" });
+  if (force) renameSync(tmp, out);
+  else linkSync(tmp, out);
+} catch (err) {
+  writeError = err.code === "EEXIST" && err.dest === out ? `${out} exists; use --force to overwrite` : err.message;
+} finally {
+  rmSync(tmp, { force: true });
+}
+if (writeError !== null) fail(writeError);
+const s = result.stats;
+process.stderr.write(`synth-platter: wrote ${out}: ${s.messages} messages over ${s.seconds} s, net ${s.netTicks} ticks, `
+  + `${s.markers} markers, ${s.dropped} dropped, ${s.stalled} stalled\n`);

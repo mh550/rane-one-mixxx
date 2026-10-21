@@ -150,3 +150,144 @@ rule that holds now, with one "(Updated in place <date>: …)" line naming what 
   (`--target mixxx-dev.monitor`), so the M3 verify failed it. To undo: drop `object.path` from `tools/null-sink`
   and pass `--target <sink>` in `tools/record-output` (the first form). Plan: `docs/plans/2026-10-19-M3-measurement.md`
   § record-output. (2026-10-21)
+- **D19 · Capture wins (D6): the One's platter format, from `captures/2026-10-19-quick/platter.jsonl`.** Where the
+  capture contradicts `docs/research/2026-10-19-prior-art.md` §2 (the Twelve/V7 hypothesis), the M4 core follows the
+  capture. Measured with `tools/analyze-platter`; every number, phase and the command are in
+  `docs/research/2026-10-19-quick-capture-analysis.md`.
+  - **CC 6 is a 7-bit running tick counter (mod 128), not sector + position.** It wraps 127 → 0 continuously (3600
+    is not a multiple of 128); there are no 28 sectors. It is signed by direction: +1 per message by hand forward
+    (3,536 of 3,552, 2–8 s), −1 backward (3,610 of 3,647, 9–15 s), and +2 per message with the motor on (15,679 of
+    15,972, 20–36 s), because the One sends at most about one CC 6 + pitch-bend pair per millisecond (998–999/s)
+    and folds the ticks in between into it (up to +4 seen).
+  - **The timestamp clock is 2,822,400 Hz and 3600 ticks/rev hold within 0.1 %, at an assumed exact 33⅓.** The
+    pitch bend is a 14-bit timestamp that rises even when the ticks fall (9–15 s). 20–36 s: 2,822,469 timer counts
+    per host second (+0.002 %; this needs no rpm), and 31,984 ticks in 16 s = 3598.2 ticks/rev if the motor turned
+    at exactly 33⅓ (−0.05 %; 1411.9 timer counts per tick against 1411.2 is the same figure restated). 3600 against
+    the hypothesis's 3584 (28 × 128, a motor 0.4 % fast) is UNVERIFIED until a mark-to-mark count (spec §6 step 3).
+    The counter spans 5.805 ms; a longer gap arrives as −1 (or −2), UNVERIFIED as a saturation marker. So the
+    timestamp can time ticks only above 1 / 5.805 ms = 172 ticks/s, 0.086 of 33⅓ at one tick per message: the
+    prior art's 0.05 × low-speed limit (§5 "Low speed") is too low for the One.
+  - **Note 0 on channel 1 is a button press (UNVERIFIED which), not a touch sensor.** It came twice (19.236 s for
+    95 ms, 44.670 s for 110 ms), each just before the motor started or stopped: Play is the guess.
+  - **No touch message was seen.** A 3 s hold (38–41 s) and the hand turns sent only CC 6 and pitch bend, so the
+    core infers a touch from speed. The hold sends ≈ 16 pairs/s with CC 6 dithering ±1 and the timestamp falling by
+    1 per pair; that pattern and its M5 checks are in the analysis document.
+  The feature list's M4-01 step 4 names this decision D12, which was already taken (D12 is the wow & flutter
+  measurement). Why: CLAUDE.md and D6, a capture beats the research notes. To undo: none needed; a later capture
+  that contradicts this one wins in turn and amends this entry. (2026-10-21)
+- **D20 *default* (its speed gate superseded by D23) · The M4 platter core's API, constants and rules are those of `docs/plans/2026-10-19-M4-platter-core.md`,
+  with `MIN_TIMED_SPEED_RATIO` 0.1 rather than the 0.05 in M4-02 step 2.** Why 0.1: D19 shows the One's timestamp
+  covers only 5.805 ms (16384 / 2,822,400 Hz) and sends −1/−2 for any longer gap, so a tick can be timed only above
+  172.3 ticks/s, which is 0.086 of 33⅓ (0.064 of 45) at one tick per message (`captures/2026-10-19-quick/platter.jsonl`,
+  analysis document). The estimator re-enters timed mode only at 1.25 × the limit. At 0.05 that re-entry point
+  (0.0625) is itself under the 0.086 floor, so the hysteresis does nothing, and the estimator would flap between
+  timed and host-time speed anywhere from 0.086 to about 0.11. At 0.1 the band is 0.1–0.125, all of it timeable,
+  with a 16 % margin above the floor (the margin is UNVERIFIED). The rest of the plan's defaults:
+  - The decoder reads the timestamp unsigned, and unsigned deltas ≥ 16382 count as saturation markers adding −1/−2,
+    so 0 → 16383 still adds −1 as M4-03 step 2 asks.
+  - `update` takes `ticks` and returns `position`, which M4-06 step 3 needs.
+  - Control leaves the clock beyond ±3 % for 10 ms and returns within ±1 % held for 150 ms.
+  - A motor stop (expectedRatio → 0) spins down under platter control.
+  - `backspin` needs the motor on. With it off, a fast backward hand turn stays `scratching`: the capture reaches
+    −0.6 by hand at 9.4–9.8 s.
+  - A heartbeat moves the ratio only after `STALL_MS` 50 of silence, so a host-side MIDI stall under about 60 ms
+    can't take control from the clock. A longer one does take over (a stall-made `held`); D24 keeps its burst from
+    moving the track twice (corrected in the M4-08 review, #8).
+  - The switch-over snapshot is keyed to the change in `control`, not to particular transitions.
+  - `TIMER_GAP_MAX_US` is 20 ms, `STOPPED_RATIO` 0.03 and `MOVE_RATIO` 0.05.
+
+  Every tuning value is UNVERIFIED and listed with its source in the plan's Constants table. M4-05's filter choice
+  becomes D22, because its step 2 names D13, which is taken (D21 went to M4-03's host-clock rule). To undo: set `MIN_TIMED_SPEED_RATIO: 0.05` in
+  `RaneOnePlatter.DEFAULTS` (the estimator then simply sees markers between 0.05 and 0.086 and falls back to host time
+  for them), or edit the plan's table. Michael: is 0.1 acceptable, or do you want the step's 0.05 kept? (2026-10-21)
+
+- **D21 *default* · The platter decoder absorbs a host clock that steps backwards instead of rejecting messages.**
+  The M4 plan had a decreasing `hostTimeUs` count as malformed. M7's glue passes `Date.now() * 1000`, a wall clock
+  that can step back (NTP, suspend/resume, a manual change), and the M4-03 review showed that a 1 s step back then
+  drops every platter message for 1 s, live. `createDecoder` now adds the step to an internal offset, so its host
+  time carries on from the last value, and counts it in `stats().clockSteps` (test: "a host clock stepping
+  backwards is absorbed" in `tests/platter-decoder.test.mjs`). No capture involved; host-side only. To undo:
+  make `hostTime()` in `mapping/rane-one-platter.js` return null when `t < lastHostUs`. Michael: OK, or would you
+  rather the glue find a monotonic clock in Mixxx's QJSEngine (UNVERIFIED that one exists)? (2026-10-21)
+
+- **D22 *default* · The speed estimator's filter is the 1-Euro filter (min cutoff 1 Hz, beta 10, derivative cutoff
+  20 Hz) on the per-message timed speed, not α-β.** M4-05 step 2 names this decision D13, which is taken (D13 is the
+  standing permission to send to the One), so it is D22. Both candidates were grid-searched on synthetic
+  `constant33` + `step` only (fastest settle to ±0.01 whose constant33 peak stays within 0.001, half the ±0.002
+  acceptance), then measured unseen on the other scripts and the real capture (`node tests/helpers/filter-bench.mjs`;
+  table in the M4 plan, Filter choice). The plan's pick rule is the smaller scratch lag, α-β on a tie within 1 ms:
+  1-Euro 2 ms against α-β (α 0.5, β 0.1) 5.5 ms. 1-Euro is also ahead on settle after a step (3 vs 14 ms), steady
+  peak (0.00038 vs 0.00074) and the real motor phase 20–36 s (peak |r − 1| 0.0036 vs 0.0047,
+  `captures/2026-10-19-quick/platter.jsonl`). Both pass every acceptance test. The parameters are tuned on synthetic
+  data whose fast timer noise is about 4.8× the One's, so they are UNVERIFIED on other decks, speeds and torque
+  settings (M5). Why it matters little: 1-Euro with these values follows the device timestamps nearly raw, and the
+  capture's raw per-message ratio already stays within 0.9945–1.0041. To undo: set `FILTER: "alpha-beta"` in
+  `RaneOnePlatter.DEFAULTS` (its tuned values are kept there). Michael: OK with 1-Euro, or do you prefer α-β
+  because Mixxx's own scratch filter is α-β, at 3.5 ms more lag? (2026-10-21)
+- **D23 *default* · The estimator times every valid timer delta, however slow; host time only covers samples with no
+  device time, and a saturation marker bounds the speed.** This replaces the plan's (and D20's) rule of falling
+  back to host time whenever the filtered |ratio| drops under `MIN_TIMED_SPEED_RATIO` 0.1 and resuming at 0.125,
+  and `MIN_TIMED_SPEED_RATIO` is gone from `DEFAULTS`. Why: with that rule, every scratch reversal crosses 0.1, and
+  the 200 ms host window then reads the last 200 ms of the stroke: about 0.9 at the turn of the synthetic scratch
+  (200 ticks, 0.5 s period), true ratio 0. The bench measured a scratch peak error of 1.02–1.22 with that rule
+  (first run, before the final tuning), from the 15–16 untimed samples at the reversals. A −0.9 there would fire the plan's T1 (backspin when
+  `r < −0.5` with the motor on, at once). D20's reason for the limit doesn't need it: the device only sends a
+  valid delta when its ticks are under 5.8 ms apart, so below 0.086 of 33⅓ every delta is a marker and goes to
+  host time anyway (capture, D20). The rules now (as fixed after the M4-05 review):
+  - A valid delta is always timed. After any untimed sample the filter re-seeds from that delta.
+  - A saturation marker, whatever the host gap, reads the host-time ratio clamped between 0 and the smaller of
+    `dTicks · TIMER_PER_TICK / TIMER_MARKER_MIN` (0.086 per tick) and `dTicks` over the host time since the
+    previous timed-or-marker sample, in the ticks' direction. The device saw at least 5.8 ms since its last tick,
+    so the speed over the span can't be more. That reading of 16382/16383 is the decoder's, UNVERIFIED (M5
+    check 2).
+  - The decoder now flags a sample whose −1 comes from a host gap or an unwrap error (`untrusted: true`), so it is
+    no longer mistaken for a marker. Such a sample keeps the timed ratio within `STALL_MS` of the last timed
+    sample (the first of a host-side burst), as heartbeats do, and otherwise reads the host-time window. A lost
+    pitch bend within `TIMER_GAP_MAX_US` of the last timed sample keeps the timed ratio too.
+  - A heartbeat after `STALL_MS` reads the window clamped to one tick in the silence since the last sample.
+  The review's first version held the timed ratio on any marker after a 20 ms gap. That froze a creep or a held
+  record at its last timed speed, because the capture's hold sends markers 20–90 ms apart. Unclamped heartbeats
+  also read −0.99 after a back-cue and a dead stop. Both now have tests. With these rules, the scratch's peak
+  error is 0.095 with 8 untimed samples and no false backspin (heartbeats included). On the real capture the
+  estimator gives 3–7 s +0.24 to +0.54 (all timed), 10–14 s −0.45 to −0.23, 20–36 s 0.996–1.003, hold 38.5–40.5 s
+  within −0.012 to 0.022, and stopped tail 46–48 s within −0.018 to 0.005. Tests: "every valid timer delta is
+  timed…", "a marker … bounds the speed…", "after timed motion, a creep…", "a back-cue then a dead stop…" and
+  "a scratch … nothing below −0.5…" in `tests/platter-speed.test.mjs`. To undo: restore the 0.1/0.125 gate in
+  `createSpeedEstimator` (git history of M4-05) and drop the marker clamp. Michael: OK to drop the speed gate? It
+  goes against the M4 plan as written, and D20's 0.1 question no longer applies. (2026-10-21)
+- **D24 *default* · After a host-side MIDI stall at speed, the burst's ticks don't move the track a second time.**
+  The plan's switch-over pairs the clock's position with the takeover update's ticks. After a stall those ticks are
+  stale. The estimator reads about 0 after `STALL_MS` (M4-05's known stall-made `held`), and T7 takes over while
+  the clock has already played the stall at speed. The burst then reports that same motion again. Measured on
+  synthetic stalls at 1.0 with the plan's rule: 60–80 ms stalls left the track **116–162 ticks (58–81 ms) ahead**
+  of the untouched clock, and the skip landed when the burst arrived. What D24 does:
+  - **Arming.** It applies to a takeover from `motor_at_speed` that comes `STALL_MS` or more after the last tick
+    change. Any other takeover absorbs nothing.
+  - **Confirmation.** The first tick change after the takeover decides. If that sample is the decoder's
+    `untrusted` one (a host gap of more than 20 ms while the device still timed its ticks under 5.8 ms apart), it
+    was a stall. The next forward ticks are then absorbed, up to the clock's advance since the last tick. If T7
+    fires on that untrusted sample itself, the ticks the sample carries are taken off the advance.
+  - **Dead hand stop.** A dead stop with no dither ends with a saturation marker instead (the device saw no tick),
+    so it absorbs nothing and the track follows the record at once. The first version absorbed about 160 ticks
+    there, a 126 ms dead zone on release (Opus review of M4-06, Important).
+  - **Only the burst.** What has been absorbed `BURST_MS` (20 ms, **UNVERIFIED**) after the confirming sample is
+    final. If a hand slowed the record during the stall, the burst carries fewer ticks than the clock played, and
+    the motion after it still moves the track (review round 2). That motion waits at most `BURST_MS`. Amended in
+    the M4-08 review (#3): the window was `PAIR_WINDOW_US` (2 ms). The synth delivers a backlog at one host time,
+    but a backlog handed over one message after another (50 µs each, on a 1 ms clock) skipped 100 ticks (50 ms)
+    after an 80 ms stall. With 20 ms it skips 0 at 20–100 µs per message and 80–200 ms stalls. How Mixxx really
+    delivers a backlog is M7's to measure.
+  - Backward motion always counts. Position never steps, it only waits.
+  - `update` takes an optional `untrusted`, and only `true` counts. Without it, D24 never confirms, and the plan's
+    rule applies.
+
+  Tests are in `tests/platter-state.test.mjs` ("D24 …"). The 40–150 ms stall sweep ends within 3 ticks of the
+  clock. The dead-stop synth absorbs 0. A first tick that isn't untrusted absorbs 0. So does T5a. Where D24
+  absorbs, the handback position is the plan's integrated platter position minus the absorbed ticks.
+  Two UNVERIFIED dependencies:
+  - **The saturation reading of 16382/16383 (M5 check 2).** Under the Twelve wrap hypothesis (synth
+    `saturate: false`), a dead stop's release reads `untrusted`, and D24 would bring back the 126 ms dead zone.
+    The capture favours saturation (16383 ×274, no delta above 16,304).
+  - **How Mixxx delivers a stalled backlog (M7).** If it keeps the original timestamps, no host gap exceeds
+    20 ms, nothing is untrusted and D24 never confirms. That is safe, and the plan's rule and its skip apply. To undo: drop `armed`/`absorb` from `createStateMachine` and the `untrusted` input. Michael: keep it, or take
+  the plan's rule and the up-to-81 ms skip per stall? (2026-10-21)

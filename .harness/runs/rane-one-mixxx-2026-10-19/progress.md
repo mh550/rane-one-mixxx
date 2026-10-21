@@ -14,6 +14,225 @@ Every session reads it at startup.
 
 ---
 
+### 2026-10-21 15:10 · verify M4
+
+All 8 features hold; `passes` left true everywhere. Three literal mismatches, all recorded decision renumberings or capture-over-hypothesis corrections (D6/CLAUDE.md "capture wins"): decision numbers D12/D13 in the steps are D19/D22 in `docs/decisions.md`; the preview's "29116 of 29325 pairs" is 29,248 of 29,323 in the tool; `MIN_TIMED_SPEED_RATIO` is struck from the plan (D20, D23).
+
+| Feature | Step | What you ran or read | What you saw | Holds |
+|---|---|---|---|---|
+| M4-01 | 1 | `tools/analyze-platter captures/2026-10-19-quick/platter.jsonl --phases 2-8,9-15,20-36,38-41,41-44,45-49`; `tests/analyze-platter.test.mjs` | Per phase: msgs/s, CC-6 histogram, timestamp histogram, net ticks, ticks/rev all printed; 15/15 tests pass, 200-line fixture test first | yes |
+| M4-01 | 2 | Read `docs/research/2026-10-19-quick-capture-analysis.md` vs tool output | 20-36 s: 998.3/s (998-999), CC +2 ×15679, ts 2819-2826, 3598.2 ticks/rev, by hand ±1, note 0 at 19.236 s/95 ms and 44.670 s/110 ms all present. Pair count is 29,248 of 29,323 (the doc explains it replaces the preview's 29116/29325) | yes |
+| M4-01 | 3 | Read "The hold phase anomaly" | 38-41 s: 16.7 msgs/s, CC ±1 (-1 ×24, +1 ×26), ts -1 ×49; "What M5 must check" lists 5 items | yes |
+| M4-01 | 4 | Read `docs/decisions.md` D19, prior-art.md lines 43 and 108 | D19 (the step's "D12", renumbered because D12 was taken; D19 says so) states 7-bit counter, 2,822,400 Hz, 3600 within 0.1 %, note 0 UNVERIFIED button, no touch; prior-art links to the analysis | yes |
+| M4-01 | 5 | `npm test` | 868 tests, 868 pass, 0 fail | yes |
+| M4-02 | 1 | `grep '^##'` on `docs/plans/2026-10-19-M4-platter-core.md` | Loading, Constants, Decoder, Speed estimator, State machine, Switch-over, synth-platter, Real-capture check all present; Loading shows `var RaneOnePlatter` and `vm.runInNewContext` | yes |
+| M4-02 | 2 | Read Constants table | TICKS_PER_REV 3600, TIMER_HZ 2822400, TICK_MOD 128, TIMER_MOD 16384, RPM_33 100/3, RPM_45 45 each with capture citation or UNVERIFIED. MIN_TIMED_SPEED_RATIO is struck through ("removed in M4-05, D23; was 0.1, step says 0.05") | yes (deviation documented) |
+| M4-02 | 3 | Read plan lines 104, 179, 306-309 | `createDecoder`/`feed` (+flush, now), `createSpeedEstimator`/`push`→`{ratio,timed}`, `createStateMachine`/`update`→`{state,control,position}` (a superset, the plan notes the added fields) | yes |
+| M4-02 | 4 | Read State machine table T1-T14 and Switch-over | Every transition has a condition with tolerances, hysteresis (3 %/1 %) and ms timers; handback invariant stated (position = integrated platter position ±1 tick) | yes |
+| M4-02 | 5 | Read Filter choice (D22) | Candidates 1-Euro and α-β, synthetic data and acceptance named (33⅓ ±0.002 after 50 ms, step settles) | yes |
+| M4-02 | 6 | `npm test` | 868/868 pass | yes |
+| M4-03 | 1 | `node --test tests/platter-pure.test.mjs`; read `tests/helpers/load-platter.mjs` | 18/18 pass; refuses engine/midi/print/require/import/export/module; loads in empty vm context | yes |
+| M4-03 | 2 | `node --test tests/platter-decoder.test.mjs` | 29/29 pass, incl. "CC 6 unwraps mod 128: 127→0 +1, 0→127 -1, 126→1 +3, 1→126 -3", timestamp 16383→0 +1, 0→16383 -1, unpaired pitch bend dropped, two CCs → timer null | yes |
+| M4-03 | 3 | same file, "the quick capture decodes to 29323 samples…" | Passes: 29323 samples, net ticks, zero timer unwrap errors | yes |
+| M4-03 | 4 | same file, "malformed input returns null without throwing" | Passes | yes |
+| M4-03 | 5 | `npm test` | 868/868 pass | yes |
+| M4-04 | 1 | `ls tests/fixtures/motion`; `node --test tests/synth-platter.test.mjs` | Scripts for constant/scratch/backspin/slow/drop/stall-burst exist; 21/21 pass incl. "every generated file is M2 JSONL of CC 6 + pitch bend pairs" | yes |
+| M4-04 | 2 | same test run | "constant33, 10 s: 20000 ± 20 ticks, 998-1000 msgs/s, CC advancing 2"; slow: every ts delta is marker 16383 (>8192); drop loses 10 % ± 1 % | yes |
+| M4-04 | 3 | `ls tests/fixtures/motion` | 7 scripts (constant33, constant45, scratch, backspin, slow, drop-and-burst, step); test "holds the seven scripts and no generated JSONL" passes | yes |
+| M4-04 | 4 | same test run | "the M4-03 decoder on each fixture gives the scripted net ticks" passes | yes |
+| M4-04 | 5 | `npm test` | 868/868 pass | yes |
+| M4-05 | 1 | `node --test tests/platter-speed.test.mjs` | 43/43 pass; per filter: constant33 1.000±0.002 after 50 ms, constant45 with RPM_45, step to 0.5±0.02 in 100 ms, slow untimed ±20 %, backspin negative | yes |
+| M4-05 | 2 | Read plan "Filter choice (M4-05, D22)" and D22 | Table of settle time and jitter for 1-Euro vs α-β on same scripts, 1-Euro chosen; recorded as D22 (step's "D13", taken, as D22 states) | yes |
+| M4-05 | 3 | same test run | "dropped messages and the 40 ms stall change the ratio by less than 0.01" passes for all three filters | yes |
+| M4-05 | 4 | same test run | "createSpeedEstimator never throws on a null timer, junk or a throwing sample" and "repeated sample is a no-op" pass | yes |
+| M4-05 | 5 | `npm test` | 868/868 pass | yes |
+| M4-06 | 1 | `node --test tests/platter-state.test.mjs` | 53/53 pass; one test per T1-T14 (T4 stopped→at speed, T7 →held, T9 held→scratching, T11 scratching→settling, T13 settling→at speed, T1 →backspin, T2 backspin→stopped) and "motor_at_speed stays put under ±1 tick jitter" | yes |
+| M4-06 | 2 | same run | "hysteresis: ratio oscillating at ±2 % never flips control", "control leaves beyond ±3 % and returns only within ±1 %", "whole session… control rule holding on every update" pass | yes |
+| M4-06 | 3 | same run | "handback invariant: position is integrated platter position (±1 tick)" and "a rate_ratio change in clock mode changes expectedRatio without a transition" pass | yes |
+| M4-06 | 4 | same run | "update never throws and returns the previous result on malformed input" passes | yes |
+| M4-06 | 5 | `npm test` | 868/868 pass | yes |
+| M4-07 | 1 | `tools/platter-run captures/2026-10-19-quick/platter.jsonl` and `--json` | Timeline of state changes with seconds and ratio; --json prints one object per change | yes |
+| M4-07 | 2 | `node --test tests/platter-run.test.mjs` | 23/23 pass: scratching + positive 3-7 s, negative 10-14 s, motor_at_speed ≤21 s to 36 s ratio 1.00±0.01 no flip, held/stopped 38.5-40.5, at speed by 42.5, stopped after 46 | yes |
+| M4-07 | 3 | Read analysis "What the core sees" | Timeline pasted, both note-0 presses marked `<== note 0 press` | yes |
+| M4-07 | 4 | Same section and tool output | "control flips under 20 ms: 0" stated, count given | yes |
+| M4-07 | 5 | `npm test` | 868/868 pass | yes |
+| M4-08 | 1 | `ls reviews/`; read `M4-findings.md`; `git cat-file -t` on 7 named commits | M4.diff (321 KB) and M4-findings.md exist; 3 Important each with failing test quoted and commit named; all 7 commits exist | yes |
+| M4-08 | 2 | Read header of `mapping/rane-one-platter.js`; `node --check`; platter-pure tests | Header lists constants with capture citation/UNVERIFIED (test "header lists every DEFAULTS constant" passes); `node --check` OK; 18/18 purity tests pass | yes |
+| M4-08 | 3 | Read `docs/spec.md` §2 and §5 M4 | §5 M4 "Done 2026-10-21", cites analysis, D19 (the "D12") and D22 (the "D13"); M5 open-questions list of 7 items from the analysis | yes |
+| M4-08 | 4 | `npm test` | 868 tests, 868 pass, 0 fail | yes |
+
+
+### 2026-10-21 14:46 · M4-08 · passes
+
+- **What changed:**
+  - `reviews/M4.diff` (`f837cbf..4fb6aca`) and `reviews/M4-findings.md`.
+  - The core's header lists every constant with its capture citation or UNVERIFIED. The purity test now fails on a missing or uncited key, and on syntax QJSEngine may not take.
+  - Spec §2 cites the analysis doc and D19/D22 (the feature list's D12/D13). §5 M4 is marked done 2026-10-21, and M5 has a 7-item open-question list.
+  - Tests 853 → 868. `check.sh` is green.
+- **Opus review: 0 Critical, 3 Important, all fixed test-first** (red quoted in the findings):
+  - **#1** (d15b323): a timestamp wrap behind 5–19 lost pairs read 2.8–29.8× for one sample. New decoder rule `WRAP_JUMP` 1.8. The capture's interval never jumps more than 1.40×, so its timeline is unchanged.
+  - **#2** (6f4811e): new `decoder.now()` gives the absorbed clock (D21) for heartbeats. Before, a 1 s wall-clock step back held a dead stop at 0.5 for 1 s.
+  - **#3** (92e0ecb): D24's burst window is now its own `BURST_MS` 20 (was 2 ms). A backlog spread at 50 µs per message skipped 100 ticks; now 0.
+- **Minors:**
+  - Fixed: `analyze-platter` now counts −2 as a marker, and the analysis Output is regenerated. Also D20, the plan API and test-helper duplication.
+  - Documented: the creep dead band, and that the glue must pass the same config to all three factories.
+  - Deferred to M9: a shared CLI library.
+- **Next (M5/M7):** `WRAP_JUMP` and `BURST_MS` are UNVERIFIED. M7 should build a `createDeck`-style wrapper so the glue hands one config to all three factories.
+- **Questions for Michael:** none new. D24 is still open; it is amended with `BURST_MS`. **Sent:** nothing to MIDI, and no Mixxx was run.
+
+### 2026-10-21 13:34 · M4-07 · passes
+
+- **Changed:**
+  - New `tools/platter-run` (decoder → estimator → state machine, a heartbeat every 20 ms; text timeline, `--json` one object per change, `--expected <s>:<ratio>,…`). The loop is `tools/lib/platter-run.mjs`.
+  - `tests/helpers/run-core.mjs` now wraps that loop. The loader moved to `tools/lib/load-platter.mjs`, and the test helper re-exports it.
+  - New `tests/platter-run.test.mjs` (written first, red seen), plus 12 usage cases.
+  - Docs: the analysis doc gains "What the core sees", and the plan and README are updated. Tests 819 → 853.
+- **Verified on the real capture, every update checked:**
+  - 3–7 s: `scratching`, ratio +0.242…+0.537.
+  - 10–14 s: `scratching`, ratio −0.451…−0.232.
+  - `motor_at_speed` from 19.642 s through 36 s, ratio 0.9964–1.0040, control always `clock`.
+  - 38.5–40.5 s: `held`.
+  - `motor_at_speed` again at 42.004 s.
+  - `stopped` from 45.671 s.
+  - **Glitches (control flips under 20 ms): 0.** The 8 flips are at least 681 ms apart, none moves `position` beyond that update's own clock advance or tick change, and the count stays 0 with nearby tuning.
+- **Review (Opus):** 0 Critical/Important, 7 Minor.
+  - Fixed test-first: same-µs ordering around a press, heartbeat timing for presses and `--expected` alike.
+  - Fixed in the docs: Play now marked UNVERIFIED, heartbeat wording, a note on the markers added to the pasted output.
+  - Not changed: no glitch list in `--json`; the `runEstimator` field copy.
+- **Next (M4-08):**
+  - The capture never fires T1–T3, T5a or T6, and has no untrusted sample, so D24 is untested on real data.
+  - T8 and the Play button are still UNVERIFIED.
+- **Questions for Michael:** none new (D24 from M4-06 still open). **Sent:** nothing to MIDI, and no Mixxx was run.
+
+### 2026-10-21 17:30 · M4-06 · passes
+
+- **Changed:**
+  - `mapping/rane-one-platter.js` gains `createStateMachine`: T1–T14 + T5a in the plan's order, condition timers clamped to state entry, ±3 %/±1 % hysteresis, `RETARGET_MS`, and a `position` keyed to control changes.
+  - New `tests/platter-state.test.mjs` (written first, red seen). `run-core.mjs` now reports the decoder's `untrusted` flag.
+  - Plan (as-built, invariant), D24, README. Tests 767 → 819.
+- **D24 *default* (a deviation from the plan, please check):**
+  - A probe found that a host stall of 60–80 ms at speed takes over (M4-05's stall-made `held`), and the burst's ticks then moved the track a second time. The track ended **116–162 ticks (58–81 ms) ahead**, an audible skip.
+  - Now a silent takeover from `motor_at_speed` is armed. It is confirmed only if the first tick after it is decoder-`untrusted`, and then it absorbs only the burst (2 ms window).
+  - Dead hand stops release with a marker, so they absorb 0. The 40–150 ms stall sweep ends within 3 ticks of the clock.
+- **Verified:**
+  - Every transition named in step 1 has its own test.
+  - The control rule is asserted on every scripted update. The ±2 % wobble never flips control.
+  - Handback lands within 1 tick of the integrated position, scripted and on the synth scratch.
+  - A +8 % fader step through the real estimator causes no transition. 22 malformed inputs return the previous result.
+  - Mutation checks: 14 mutants, all killed.
+  - `check.sh` green, 819.
+- **Review (Opus, 2 rounds):**
+  - Round 1: 2 Important, 5 Minor. The worst: the first D24 version absorbed about 160 ticks on a dead stop, a 126 ms dead zone. Fixed by the untrusted confirmation.
+  - Round 2: 3 Minor, all fixed or documented. The burst cap is built. D24's dependence on M5 check 2's saturation reading and on Mixxx's backlog timestamps is written into D24.
+- **Next (M4-07):**
+  - Pass `untrusted` from `runEstimator` output into `update`.
+  - M7 must feed the decoder's monotonic clock. A forward `hostTimeUs` outlier freezes the machine (deferred review Minor).
+  - T5a: the clock plays `HELD_START_MS` while a record is held through Play.
+- **Questions for Michael:** D24: keep it, or take the plan's rule with its up-to-81 ms skip per host stall? **Sent:** nothing to MIDI; no Mixxx was run.
+
+### 2026-10-21 15:10 · M4-05 · passes
+
+- **Changed:**
+  - `mapping/rane-one-platter.js` gains `createSpeedEstimator` with two filters, 1-Euro (default, **D22 *default***) and α-β.
+  - The decoder now flags `untrusted: true` on samples with no device time.
+  - New: `tests/platter-speed.test.mjs` (written first, 31/31 red seen), `tests/helpers/run-core.mjs` (decoder → estimator with 20 ms heartbeats, for M4-07) and `tests/helpers/filter-bench.mjs` (grid search + measurements).
+  - Plan: Filter choice section; README updated. Tests 724 → 767.
+- **D23 *default* (a deviation from the plan, please check):** the speed gate is dropped. Valid timer deltas are timed at any speed, and a marker clamps the host-time ratio to what the device clock allows.
+  - With the plan's 0.1/0.125 gate, every scratch reversal read the 200 ms window: about 0.9 at the turn, with peak errors of 1.02–1.22. A −0.9 there would fire T1 (backspin).
+  - Now: scratch peak error 0.095 and no false backspin.
+  - `MIN_TIMED_SPEED_RATIO` is gone from `DEFAULTS`.
+- **Verified:**
+  - Both filters pass every acceptance: constant33/45 peak ≤ 0.00074, step settle ≤ 14 ms, slow untimed within ±20 %, backspin to < −2.5, drop vs twin ≤ 0.00088.
+  - 1-Euro wins on scratch lag, 2 ms vs 5.5 ms.
+  - Real capture 20–36 s: 0.9964–1.0027. The other phases match the plan's timeline (3–7 s +0.24…+0.54 timed, hold ≤ 0.022).
+  - `node --check` OK, `check.sh` green, 767.
+- **Review (Opus):** 1 Critical, 2 Important, 4 Minor. All fixed test-first and re-verified by the reviewer, except Minor #4.
+  - Critical: a marker after a 20 ms gap froze the ratio at its last timed value (the capture's hold sends markers 20–90 ms apart). Fixed with the decoder flag.
+  - Important: unclamped heartbeats read −0.99 after a back-cue and a dead stop. Now capped at 1 tick in the silence.
+  - Important: the host-time ring grew 70 MB per hour. Now trimmed on every push.
+- **Next session (M4-06):**
+  - Heartbeats must be on the decoder's clock (M7; the open Minor #4: a wall-clock step back holds the ratio for the step's length).
+  - A host stall over 50 ms now drops the ratio to about 0, so expect a stall-made `held`.
+  - T14 acts on a single outlier sample.
+- **Questions for Michael:**
+  - D22: 1-Euro, or α-β (Mixxx-familiar, 3.5 ms more lag)?
+  - D23: OK to drop the speed gate? This makes D20's 0.1 question moot.
+- **Proposed change:** M4-05 step 2 should say D22, not D13. **Sent:** nothing to MIDI; no Mixxx was run.
+
+### 2026-10-21 12:40 · M4-04 · passes
+
+- **Changed:** new `tools/synth-platter` (CLI) + `tools/lib/synth-platter.mjs`: device model, `parseScript`, `createMotion` (true `posAt`/`ratioAt` labels for M4-05/06) and `synthesize`, using seeded mulberry32. Also new: 7 scripts in `tests/fixtures/motion/` (constant33, constant45, step, scratch, backspin, slow, drop-and-burst), `tests/helpers/synth.mjs` (generates them into a temp dir; nothing generated is committed), `tests/synth-platter.test.mjs` (written first, red seen), tools-usage cases, README, fixtures README and the plan's synth-platter "As built" notes. Tests 689 → 724.
+- **Verified:**
+  - constant33 decodes to exactly 20000 ticks at 1000.0 msg/s, with most messages advancing 2.
+  - A 2-tick timer delta has mean 2822.4 and sd 4.5.
+  - slow: every delta is the unsigned marker 16383.
+  - The drop share is 10 % ± 1 %.
+  - The M4-03 decoder gives each fixture's net ticks, computed by the test from the script.
+  - `analyze-platter` reads constant33 back as 1411.2 counts per tick and 3600.0 ticks/rev.
+- **Review (Opus):** 0 Critical, 0 Important, 9 Minor findings, all fixed test-first: ticks-per-message bound, aliasing drops refused, temp-file cleanup, host t_us that no longer swings with the seed, the 1 kHz cap at the ends, whole-ms startUs, `Object.hasOwn`, and two plan notes.
+- **Capture facts found (in the plan):**
+  - After a marker, the pitch bend counts on from the marker message (4 of 4 transitions): it works as an accumulator.
+  - The 4.5-count timer sd is mostly slow motor wow (50-message means 2814–2831, lag-1 autocorrelation +0.93); the synth noise is white.
+- **Next session (M4-05):**
+  - Synth fast noise is about 4.8× the real fast part, and the synth has no wow.
+  - drop-and-burst's 40 ms stall exceeds `TIMER_GAP_MAX_US`, so its first burst sample is untimed.
+  - Use `synthDir()` + `createMotion` for labels.
+- **Proposed change:** M4-04 step 2's "|delta| > 8192" is only possible as an unsigned delta (a signed 14-bit delta never exceeds 8192); suggest "unsigned delta 16383".
+- **Sent:** nothing to MIDI. No Mixxx was run.
+
+### 2026-10-21 11:58 · M4-03 · passes
+
+- **Changed:** `mapping/rane-one-platter.js` is now `var RaneOnePlatter = (function() {…})()` with frozen `DEFAULTS` (every plan constant) and `createDecoder()` (`feed`/`flush`/`pending`/`stats`). New `tests/helpers/load-platter.mjs` (`vm.runInNewContext`, empty context), `tests/platter-pure.test.mjs` (greps the raw source, comments included, for engine/midi/print/require/import/export/module; the mutation `// print me` turns it red), `tests/platter-decoder.test.mjs` (written first, red seen). Plan Decoder section and README updated. **D21 *default*** recorded. Tests 654 → 689.
+- **Verified:** on the real capture the decoder gives 29,323 samples, net ticks 43,547 (= the sum of the signed CC deltas, computed separately in the test), 281 markers, 0 timer errors, 0 orphans and 4 malformed (the note-0 on/off). Undefined, NaN and wrong-status input return null. `node --check` OK. `check.sh` green, 689.
+- **Review (Opus):** 0 Critical, 2 Important and 6 Minor findings; fixed test-first:
+  - A marker or untrusted delta on a dropped pitch bend now makes the next sample untimed.
+  - A host clock stepping back is absorbed and counted in `clockSteps` (D21), instead of every message being rejected.
+  - A `u = 0` after a gap counts as untrusted, not as an error.
+  - A config that throws falls back to the defaults.
+  - Tighter tests.
+  - More than 63 lost ticks wrapping is documented as accepted and UNVERIFIED.
+- **Deviation from the plan, recorded in it:** a dropped pitch bend still advances the cumulative timer. Ticks are a running counter, so this keeps ticks and timer over the same span.
+- **Next session (M4-04/05):** the estimator must take its tick and timer deltas from the last *timed* sample: after a late pitch bend, a null-timer sample's ticks fall inside the next timed span. **M4-05's filter decision is now D22** (D21 is the clock-step rule).
+- **Question for Michael:** D21: OK to absorb backward steps of `Date.now()` in the decoder?
+- **Proposed changes:** M4-05 step 2 should say D22, not D13.
+- **Sent:** nothing to MIDI. No Mixxx was run.
+
+### 2026-10-21 14:20 · M4-02 · passes
+
+- **Changed:** new `docs/plans/2026-10-19-M4-platter-core.md`, with the sections Loading, Constants, Decoder, Speed estimator, State machine (T1–T14 + T5a, each with its condition, tolerance and ms), Switch-over, synth-platter and Real-capture check. Also **D20 *default*** in `docs/decisions.md`. No code. Tests 654 → 654.
+- **Built from the capture, not the hypothesis:**
+  - The timestamp is read unsigned, and deltas of 16382/16383 are saturation markers adding −1/−2 (so M4-03's 0 → 16383 = −1 still holds).
+  - Multi-tick messages carry their last tick's time (1/2/3/4-tick median deltas 1413/2823/4234/5661).
+  - The real 20–36 s per-message ratio runs 0.9945–1.0041. The decoder targets are 29,323 samples, net +43,547 and 281 markers.
+- **Verified:** I grepped every step-1–5 item in the plan and checked each number with Node one-liners over `captures/2026-10-19-quick/platter.jsonl`. An Opus review found 1 Critical and 5 Important problems, all fixed in the plan:
+  - The hand turn back reaches −0.6 at 9.4–9.8 s, so `backspin` now needs the motor on.
+  - T2 couldn't fire.
+  - The switch-over is now keyed to the change in `control`.
+  - The new `STALL_MS` keeps a host MIDI stall from taking control.
+  - A heartbeat can no longer get between a CC and its pitch bend.
+  - synth-platter gets `timerJitterCounts` 4.5, fitted to the capture.
+  - A record held through Play is caught by T5a.
+  `check.sh` green, 654.
+- **Next session (M4-03):** the extras beyond step 3 are `flush`/`pending` on the decoder, `ticks`/`playRatio` in and `position` out of `update`, and stats on every object. M4-05's filter decision is **D21** (its step names D13, which is taken).
+- **Question for Michael:** D20 sets `MIN_TIMED_SPEED_RATIO` to **0.1**, not the 0.05 in M4-02 step 2. The capture's timer can't time anything below 0.086, and at 0.05 the 1.25× re-entry point sits under that floor. OK to keep 0.1?
+- **Proposed changes:**
+  - M4-02 step 2: MIN_TIMED_SPEED_RATIO 0.1.
+  - M4-02 step 3: add `ticks` (and `playRatio`) to `update` and `position` to its result, as M4-06 step 3 needs.
+  - M4-04 step 2: "|delta| > 8192" should say unsigned delta, because the slow script gives 16383 markers.
+  - M4-05 step 2: D21, not D13.
+  - M4-07 step 2: "stopped after 46 s" has a narrow margin (the plan expects stopped at about 45.9 s).
+- **Sent:** nothing to MIDI. No Mixxx was run.
+
+### 2026-10-21 13:05 · M4-01 · passes
+
+- **Changed:** new `tools/analyze-platter` + `tools/lib/platter-analysis.mjs` (per phase: CC-6 rate and per-second counts, signed CC-6 and timestamp delta histograms, net ticks, unsigned net timer with −1s counted apart, ticks/rev at `--rpm`; phases clipped to the data; `--json`, `--top`). `tests/analyze-platter.test.mjs` (200-line synthetic fixture plus edge cases), 16 bad-argument cases in `tests/tools-usage.test.mjs`. New `docs/research/2026-10-19-quick-capture-analysis.md`, decision **D19** (capture wins), prior-art §2 and §5 link to it, README "Platter core (M4)". `parseRpm` moved to `tools/lib/numbers.mjs` (drift.mjs re-exports it). Tests 624 → 654.
+- **Measured (real capture, 20–36 s):** 998–999 CC-6/s, +2 per message (15,679 of 15,972), timestamp 2819–2826 per message, 1411.9 per tick, **2,822,469 counts per host second**, 31,984 ticks in 16 s = **3598.2 ticks/rev at an exact 33⅓**. By hand ±1 per message. Note 0 ch 1 at 19.236 s (95 ms) and 44.670 s (110 ms), each just before the motor starts or stops. No touch message. Hold 38–41 s: 16.7/s, CC ±1, timestamp −1 ×49.
+- **New finding for M4-02/03/05:** the timestamp never shows a delta over 16,304 (5.777 ms). Every longer gap reads −1 (274×) or −2 (7×), so the counter seems to **saturate rather than wrap** (UNVERIFIED). Decode it unsigned, and read −1 as "≥ 5.8 ms". The timed-speed floor is therefore **0.086×** at 33⅓, not the 0.05 in M4-02's MIN_TIMED_SPEED_RATIO.
+- **Review (Opus):** 0 Critical, 2 Important, 6 Minor; all fixed test-first (red seen). Important: my first draft said hand-phase wraps were lost. That came from summing signed deltas; unsigned, the timer accounts for the data span. The draft also leaned on host gaps, which jitter by several ms (an 11 ms host gap held a 4.28 ms device interval).
+- **Sent:** nothing to any MIDI port. No Mixxx was run. `check.sh`: green, 654.
+- **Proposed changes:** M4-01 step 4 says `D12`, which is taken (wow & flutter), so the decision is **D19** and its text says so. Step 2's "29116 of 29325 pairs" is the initializer's preview; the capture gives **29,248 of 29,323** (29,323 CC 6 and 29,323 PB, all adjacent, CC first). The doc cites that and notes the preview. M4-05 step 2 names `D13 *default*`, also taken: the next free number is D20. M4-02 step 2: MIN_TIMED_SPEED_RATIO should default to ≥ 0.086, or be justified against the analysis.
+- **Questions for Michael:** none new.
+
 ### 2026-10-21 12:10 · verify M3
 
 Re-ran every step; scratch files under /tmp/harness/rane-one-mixxx/rane-one-mixxx-2026-10-19. All 6 features hold; no `passes` edited. Live step: null-sink up → record-output → wow-flutter → down, default sink/source diffed unchanged (Default Sink is the Rane One's ALSA sink, untouched; nothing sent to MIDI).

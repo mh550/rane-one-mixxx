@@ -1,0 +1,8 @@
+{
+  "rpm": 33.333,
+  "seed": 5,
+  "segments": [
+    { "kind": "constant", "ratio": 1.0, "seconds": 1, "jitterTicks": 1 },
+    { "kind": "backspin", "fromRatio": -3, "decaySeconds": 0.4, "seconds": 4 }
+  ]
+}
