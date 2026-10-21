@@ -34,3 +34,10 @@ Recording the One is read-only; Michael's morning session is in [`HARDWARE-TESTS
 - `tools/capture-convert <file.mid>`: an `arecordmidi` SMF (the fallback) → M2 JSONL.
 - `tools/replay --to-port 'Midi Through' <file.jsonl>`: plays a capture through `tools/midi-send`, original timing.
 - `tools/census <file.jsonl>… [--diff <mk2.csv>]`: one CSV row per control, and a diff against the MK2 djay map.
+
+## Measurement (M3)
+
+- `tools/make-test-audio tone|clicks --out x.wav`: 48 kHz test signals (1 kHz tone, `--fm-depth`/`--fm-rate` wow).
+- `tools/wow-flutter <file.wav>`: mean Hz, peak and RMS deviation %, the worst 1 s window and dropouts.
+- `tools/drift telemetry.jsonl --track-seconds <n>`: platter versus playposition drift (max, final, slope, jumps).
+- `tools/record-output [--seconds 10] <out.wav>`: records a null sink's monitor (default `mixxx-dev`); refuses real devices.

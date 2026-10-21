@@ -1,0 +1,168 @@
+#!/usr/bin/env node
+// Records a null sink's monitor (default mixxx-dev.monitor) to a 48 kHz, 2 ch, s32 WAV with pw-record, so Mixxx's
+// output is measured without speakers or the Rane One. Capture only: it plays nothing and never touches defaults.
+// Exit: 0 recorded · 1 failed (no sink, short or wrong recording, timeout) · 2 usage · 3 refused target
+// Spec: docs/plans/2026-10-19-M3-measurement.md, section "record-output"; why the target is translated: D18.
+// Env: RECORD_OUTPUT_GRACE_MS (how long past --seconds pw-record may take, default 5000).
+import { spawn, spawnSync } from "node:child_process";
+import { accessSync, constants, renameSync, rmSync, statSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { readWav } from "./lib/wav.mjs";
+
+const RATE = 48000;
+const CHANNELS = 2;
+const FORMAT = "pcm32";
+const USAGE = "usage: tools/record-output [--seconds <s>] [--target <sink>.monitor] <out.wav>";
+const HELP = `${USAGE}
+Records <sink>'s monitor for --seconds (default 10, at most 600, to the millisecond) into <out.wav>:
+  pw-record --target <sink> -P stream.capture.sink=true --rate 48000 --format s32 --channels 2
+            --sample-count <seconds * 48000> -P node.dont-fallback=true -P node.dont-move=true <temp file>
+--target defaults to mixxx-dev.monitor (the tools/null-sink sink, which must be up). Refused (exit 3): anything
+but <name>.monitor with a plain name (letters, digits, _ and -; not auto, a number or a path), a name with rane,
+alsa_ or bluez_ in it, and a sink that pactl doesn't list as a null sink (support.null-audio-sink).
+The recording must be exactly seconds * 48000 frames of 48000 Hz, 2 ch, pcm32, or nothing is written (exit 1).
+Exit: 0 recorded · 1 failed · 2 usage · 3 refused target
+`;
+
+function usage(why) {
+  if (why) process.stderr.write(`record-output: ${why}\n`);
+  process.stderr.write(USAGE + "\n");
+  process.exit(2);
+}
+function fail(why, code = 1) {
+  process.stderr.write(`record-output: ${why}\n`);
+  process.exit(code);
+}
+
+const args = process.argv.slice(2);
+if (args.length === 1 && args[0] === "--help") {
+  process.stdout.write(HELP);
+  process.exit(0);
+}
+let out = null;
+let seconds = 10;
+let target = "mixxx-dev.monitor";
+const seen = new Set();
+for (let i = 0; i < args.length; i++) {
+  const a = args[i];
+  if (!a.startsWith("-")) {
+    if (out !== null) usage(`unexpected argument ${a}`);
+    out = a;
+    continue;
+  }
+  if (seen.has(a)) usage(`${a} given twice`);
+  seen.add(a);
+  const v = args[++i];
+  if (v === undefined) usage(`${a} needs a value`);
+  if (a === "--seconds") {
+    if (!/^(\d{1,3}(\.\d{0,3})?|\.\d{1,3})$/.test(v) || !(Number(v) > 0) || Number(v) > 600) usage(`bad --seconds ${v}`);
+    seconds = Number(v);
+  } else if (a === "--target") {
+    if (v === "") usage("--target needs a value");
+    target = v;
+  } else usage(`unknown option ${a}`);
+}
+if (out === null) usage();
+if (!/\.wav$/i.test(out)) usage(`${out} is not a .wav file`);
+
+// A capture stream on real hardware, or on the default source (the Rane One's capture) by a fallback, would
+// record the wrong thing; only a null sink's monitor is measured. pw-record also reads `auto` as "the default",
+// a number as an object serial and a WirePlumber target as an object.path (`alsa:acp:ONE:…`), so the name must be
+// plain, and pactl must list it as a null sink.
+const sink = target.endsWith(".monitor") ? target.slice(0, -".monitor".length) : "";
+if (!/^[A-Za-z][A-Za-z0-9_-]*$/.test(sink) || /^auto$/i.test(sink)) {
+  fail(`refused: --target ${target} is not <name>.monitor with a plain sink name`, 3);
+}
+if (/rane|alsa_|bluez_/i.test(sink)) {
+  fail(`refused: --target ${target} names the Rane One or real hardware; record a null sink's monitor`, 3);
+}
+
+const frames = Math.round(seconds * RATE);
+const graceMs = Number(process.env.RECORD_OUTPUT_GRACE_MS ?? 5000);
+if (!(graceMs >= 0)) fail(`RECORD_OUTPUT_GRACE_MS must be milliseconds, not '${process.env.RECORD_OUTPUT_GRACE_MS}'`);
+const outDir = dirname(out);
+let outStat = null;
+try {
+  if (!statSync(outDir).isDirectory()) fail(`${outDir} is not a directory`);
+  outStat = statSync(out, { throwIfNoEntry: false });
+} catch {
+  fail(`${outDir} does not exist`);
+}
+if (outStat?.isDirectory()) fail(`${out} is a directory`);
+try {
+  accessSync(outDir, constants.W_OK);
+} catch {
+  fail(`cannot write to ${outDir}`);
+}
+
+// Read-only: the sink list, to see that the name is a null sink that exists.
+const ls = spawnSync("pactl", ["-f", "json", "list", "sinks"], {
+  encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], timeout: 5000, env: { ...process.env, LC_ALL: "C" },
+});
+let sinks;
+try {
+  if (ls.status !== 0) throw new Error(ls.error?.message ?? `exit ${ls.status}`);
+  sinks = JSON.parse(ls.stdout);
+  if (!Array.isArray(sinks)) throw new Error("not a list");
+} catch (err) {
+  fail(`cannot list sinks with pactl -f json list sinks: ${err.message}`);
+}
+const found = sinks.filter((s) => s?.name === sink);
+if (found.length === 0) {
+  fail(sink === "mixxx-dev" ? "the mixxx-dev null sink is not up; run tools/null-sink up" : `no sink named ${sink}`);
+}
+if (found.length !== 1) fail(`refused: ${found.length} sinks are named ${sink}`, 3);
+const factory = found[0].properties?.["factory.name"];
+if (factory !== "support.null-audio-sink") fail(`refused: ${sink} is not a null sink (${factory ?? "no factory.name"})`, 3);
+
+// pw-record writes a temp file beside the output; it replaces <out.wav> only once it reads back complete, so a
+// failed recording never leaves an empty file that could pass for measured silence, nor eats an older one.
+const tmp = join(outDir, `.${basename(out)}.${process.pid}.tmp.wav`);
+const pwArgs = ["--target", sink, "-P", "stream.capture.sink=true", "--rate", String(RATE), "--format", "s32",
+  "--channels", String(CHANNELS), "--sample-count", String(frames), "-P", "node.dont-fallback=true",
+  "-P", "node.dont-move=true", tmp];
+const child = spawn("pw-record", pwArgs, { stdio: ["ignore", "ignore", "inherit"] });
+let stopped = null; // why the tool stopped pw-record, if it did
+function stop(why) {
+  if (stopped) return;
+  stopped = why;
+  child.kill("SIGTERM");
+  setTimeout(() => child.kill("SIGKILL"), 1000).unref();
+}
+const limitS = seconds + graceMs / 1000;
+const timer = setTimeout(() => stop(`pw-record did not finish within ${limitS} s; stopped it. Target not linked?`),
+  limitS * 1000);
+for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => stop(`stopped by ${sig}; nothing recorded`));
+child.on("error", (err) => {
+  clearTimeout(timer);
+  rmSync(tmp, { force: true });
+  fail(`cannot run pw-record: ${err.message}`);
+});
+// pw-record 1.6.8 exits 1 even after --sample-count frames, so only the file it wrote counts.
+child.on("exit", () => {
+  clearTimeout(timer);
+  try {
+    if (stopped) throw new Error(stopped);
+    let wav = null;
+    try {
+      wav = readWav(tmp);
+    } catch (err) {
+      if (err.code !== "ENOENT") process.stderr.write(`record-output: ${err.message}\n`);
+    }
+    const got = wav ? wav.channels[0]?.length ?? 0 : 0;
+    if (got !== frames) throw new Error(`pw-record recorded ${got} of ${frames} frames: target not found or not linked?`);
+    if (wav.sampleRate !== RATE || wav.channels.length !== CHANNELS || wav.format !== FORMAT) {
+      throw new Error(`pw-record wrote ${wav.sampleRate} Hz, ${wav.channels.length} ch, ${wav.format}, ` +
+        `not ${RATE} Hz, ${CHANNELS} ch, ${FORMAT}`);
+    }
+    renameSync(tmp, out);
+    let peak = 0;
+    for (const ch of wav.channels) for (const v of ch) peak = Math.max(peak, Math.abs(v));
+    const peakDb = peak > 0 ? (20 * Math.log10(peak)).toFixed(2) : "-inf";
+    process.stdout.write(`recorded ${seconds.toFixed(3)} s of ${target} to ${out} ` +
+      `(${frames} frames, ${RATE} Hz, ${CHANNELS} ch, ${FORMAT}, peak ${peakDb} dBFS)\n`);
+  } catch (err) {
+    rmSync(tmp, { force: true });
+    fail(err.message);
+  }
+});

@@ -10,7 +10,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const TOOLS = join(dirname(fileURLToPath(import.meta.url)), "..", "tools");
-const STUBBED = ["flatpak", "pactl", "aplaymidi", "amidi", "aconnect", "pw-cli", "pw-dump", "aseqdump", "arecordmidi"];
+const STUBBED = ["flatpak", "pactl", "aplaymidi", "amidi", "aconnect", "pw-cli", "pw-dump", "aseqdump", "arecordmidi", "pw-record"];
 
 const BAD_ARGS = {
   "capture": [[], ["--out", "x.jsonl"], ["--port", "Rane ONE MIDI 1"], ["--port", "a", "--device", "b", "--out", "x.jsonl"],
@@ -48,6 +48,11 @@ const BAD_ARGS = {
     ["play", "fourteen", "x.mid"], ["play", "14:0", "a.mid", "b.mid"]],
   "mixxx-dev": [[], ["restart"], ["start", "now"], ["stop", "x"], ["log", "0"], ["log", "ten"], ["log", "5", "6"]],
   "null-sink": [[], ["sideways"], ["up", "now"], ["--help"]],
+  "record-output": [[], ["a.wav", "b.wav"], ["--seconds", "3"], ["a.wav", "--seconds"], ["a.wav", "--seconds", "0"],
+    ["a.wav", "--seconds", "x"], ["a.wav", "--seconds", "-1"], ["a.wav", "--seconds", "1e3"], ["a.wav", "--seconds", "601"],
+    ["a.wav", "--seconds", "0.0001"], ["a.wav", "--seconds", "1", "--seconds", "2"], ["a.wav", "--target"],
+    ["a.wav", "--target", ""], ["a.wav", "--target", "a.monitor", "--target", "b.monitor"], ["a.txt"], ["a.wav", "--bogus", "1"],
+    ["a.wav", "-"], ["--help", "a.wav"]],
   "replay": [[], ["x.jsonl"], ["--dry-run"], ["--dry-run", "a.jsonl", "b.jsonl"], ["--out", "x.mid", "x.jsonl"],
     ["--to-port"], ["--to-port", "", "x.jsonl"], ["--to-port", "Midi Through", "--to-port", "x", "x.jsonl"],
     ["--dry-run", "--from", "ten", "x.jsonl"], ["--dry-run", "--from", "5", "--to", "5", "x.jsonl"],

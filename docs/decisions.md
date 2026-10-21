@@ -121,3 +121,18 @@ Newest last. `*default*` = taken as the simplest reversible default, waiting for
   prints the 7 groups (24.75 min), then the extras (4.40 min). To undo it: set `extra: false` on those steps in
   `tools/lib/capture-session.mjs` (the total goes to 29.15 min) and change the cap in the two steps. Plan:
   `docs/plans/2026-10-19-M2-capture-replay.md` § Capture session. (2026-10-21)
+- **D18 *default* · `tools/record-output` translates `<sink>.monitor` to `--target <sink> -P stream.capture.sink=true`.**
+  The user-facing target stays `mixxx-dev.monitor`, but `pw-record` never gets that name: WirePlumber 0.5.12
+  resolves a named target by `node.name` or `object.path`, and `mixxx-dev.monitor` exists for Pulse clients alone.
+  Seen live 2026-10-21: `pw-record --target mixxx-dev.monitor … -P node.dont-fallback=true` printed "defined target
+  not found", exited 1 and left a 44-byte header-only WAV; `--target mixxx-dev -P stream.capture.sink=true` linked
+  `mixxx-dev:monitor_FL/FR` to it (nothing from any `alsa_input`) and wrote 96000 frames for `--sample-count 96000`,
+  so COUNT is frames. `pw-record` 1.6.8 also exits 1 after a complete recording, so the tool judges the WAV it
+  wrote (exact frame count, 48000 Hz, 2 ch, pcm32), never the exit code. Because pw-record also reads `auto` as the
+  default sink, a number as an `object.serial` (looked up with no sink check) and a name as an `object.path`
+  (`alsa:acp:ONE:0:playback`, no "rane" in it), the sink name must be plain (`[A-Za-z][A-Za-z0-9_-]*`, not `auto`,
+  no `rane`/`alsa_`/`bluez_`) and `pactl -f json list sinks` must show it as `support.null-audio-sink`; the
+  stream also gets `node.dont-move=true`, so a later move can't relink it. M3-05 step 1 names the untranslated
+  argv; its intent (that monitor, 48000 Hz, s32, 2 ch) holds. To undo: pass `--target` through unchanged in
+  `tools/record-output` (it will then record nothing). Plan: `docs/plans/2026-10-19-M3-measurement.md`
+  § record-output. (2026-10-21)

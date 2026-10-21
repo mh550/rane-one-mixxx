@@ -14,6 +14,16 @@ Every session reads it at startup.
 
 ---
 
+### 2026-10-21 15:40 · M3-05 · passes
+
+- **Changed:** new `tools/record-output` (records a null sink's monitor into a temp WAV next to `<out.wav>`, renamed into place only if it is exactly `seconds·48000` frames at 48000 Hz, 2 ch, pcm32). New `tests/record-output.test.mjs` (39, with stubbed `pw-record` and `pactl`) and 18 bad-argument cases. `D18 *default*`, the plan's "As built" and Evidence, and a 7-line README "Measurement (M3)" listing the four tools. Tests 554 → 611.
+- **Live (capture only, no audio to speakers or the One):** raw `pw-record --target mixxx-dev.monitor` printed "defined target not found" and left a 44-byte WAV, as the plan predicted. So the tool sends `--target mixxx-dev -P stream.capture.sink=true --rate 48000 --format s32 --channels 2 --sample-count N -P node.dont-fallback=true -P node.dont-move=true` (D18). `pw-link -l` showed `mixxx-dev:monitor_FL/FR -> pw-record` and no `alsa_input` link. `--seconds 2` gave 96000 frames, all zero, and `tools/wow-flutter` printed `no signal` (exit 1). Default Sink and Source were unchanged, and no sink-input was added. A 1 kHz tone played into `mixxx-dev` only (`pw-play --target mixxx-dev -P node.dont-fallback=true`) recorded at 1000.000 Hz, peak 0.0000 %, -6.00 dBFS. The null sink was brought up and down again.
+- **Review (Opus), 0 Critical, 2 Important, 3 Minor, all fixed test-first with red seen.** Important 1: the blocklist let `auto.monitor` (pw-record reads it as the default sink, which is the One), numeric serials and object paths (`alsa:acp:ONE:…`) through. It is now an allowlist plus a read-only `pactl -f json list sinks` check that the sink is `support.null-audio-sink`. Important 2: D18 and README overstated the safety. A second review pass found that a sink with no `factory.name` (a filter or loopback) passed the check; that is fixed test-first too. Also fixed: the temp file leaked on errors, signals didn't escalate to SIGKILL (6 mutants, all caught), there was no check for a directory or unwritable output, and the cap is now 600 s (memory).
+- **Next session (M3-06):** pw-record 1.6.8 exits 1 even after a complete recording; the tool judges the WAV instead. M3 commits are `9451137` (M3-01, the plan, made before M2) and everything after `cadb770` (M2 verified).
+- **Sent:** nothing to any MIDI port. No Mixxx was run.
+- **Question for Michael:** D18: is it OK that `--target mixxx-dev.monitor` stays the user-facing name but reaches pw-record as `--target mixxx-dev -P stream.capture.sink=true`?
+- **Proposed change:** M3-05 step 1 should read "calls pw-record with `--target mixxx-dev -P stream.capture.sink=true --rate 48000 --format s32 --channels 2` (D18)". The literal `.monitor` argv records nothing on this machine. I flipped `passes` because the step's intent (that monitor, 48000, s32, 2 ch) holds, the brief says never park, and D18 records the default.
+
 ### 2026-10-21 14:30 · M3-04 · passes
 
 - **Changed:** new `tools/lib/drift.mjs` (`parseTelemetry`, `parseRpm`, `analyzeDrift`, sorted sliding-window medians) and `tools/drift` (`--track-seconds`, `--ticks-per-rev`, `--rpm`, `--deck`, `--jump-ms`, `--smooth-ms`, `--csv | --json`); new `tests/drift.test.mjs` (32) and 22 bad-argument cases in `tests/tools-usage.test.mjs`. The plan's drift section has an "As built" list. Tests 500 → 554.

@@ -343,6 +343,27 @@ input stream and plays nothing.
      table above (mean 1000 Hz, < 0.01 %).
   Undo: `kill` any leftover `pw-record`/`pw-play` this session started (by pid), then remove the WAVs. The null
   sink is left as `tools/null-sink` found it.
+**As built (M3-05, 2026-10-21):** `tools/record-output`; tests in `tests/record-output.test.mjs` (stubbed
+`pw-record` and `pactl` on `PATH`). Where it differs from the text above, and why:
+- **The `.monitor` name is translated (D18):** the live check showed it unlinked, as expected, so `pw-record` gets
+  `--target <sink> -P stream.capture.sink=true --rate 48000 --format s32 --channels 2 --sample-count N
+  -P node.dont-fallback=true -P node.dont-move=true <temp>`.
+- **Refusals are an allowlist (exit 3), not the blocklist above** (M3-05 review): the sink name must match
+  `[A-Za-z][A-Za-z0-9_-]*`, not be `auto` (pw-record: the default sink), and have no `rane`, `alsa_` or `bluez_`;
+  numbers (object serials, looked up with no sink check) and object paths (`alsa:acp:ONE:0:playback`) can't pass.
+  Then `pactl -f json list sinks` (read-only) must list exactly one sink by that name with `factory.name`
+  `support.null-audio-sink`; a real card is exit 3, a missing name exit 1 (`mixxx-dev`: "run tools/null-sink up").
+  That replaces the `tools/null-sink status` call.
+- **pw-record exits 1 even after a full recording** (1.6.8), so its exit code is ignored; only the WAV counts.
+- **A temp file next to the output** (`.<name>.<pid>.tmp.wav`) is renamed into place only once it checks out, so a
+  failed recording leaves neither an empty file nor a damaged older one.
+- **The grace** past `--seconds` is 5 s (`RECORD_OUTPUT_GRACE_MS`, for tests). `--seconds` is at most 600, to
+  the millisecond: the check decodes the whole file (≈ 1 GB of memory at 600 s, 4.6 GB at an hour). On success it
+  prints frames, format and the peak in dBFS (`-inf` for digital silence).
+- **SIGINT/SIGTERM/SIGHUP** stop pw-record like the timeout (SIGTERM, SIGKILL after 1 s), and the tool exits 1 only
+  once it has gone, with the temp file removed. An existing directory as `<out.wav>`, or an unwritable output
+  directory, exits 1 before pw-record runs.
+
 - Through Mixxx (M7/M8, not M3): copy `tone.wav` into `dev-profile/music/` (the Flatpak can't see the
   worktree), load and play it on a deck, record 60 s, run `tools/wow-flutter`. That is spec §3's "1 kHz test
   tone through Mixxx, recorded, analyzed".
@@ -368,3 +389,14 @@ input stream and plays nothing.
   confirmed: with `node.dont-fallback` and an unfound target, WirePlumber destroys the node. That is why
   record-output checks the frame count. The `pw-play --target 0` + `pw-link` pattern, the float64 decode, the
   `--rpm` parsing, `duration`, the smoothing and the backward-`t_us` clamp come from the same review.
+- **2026-10-21, M3-05 session (live, capture only, null sink up then down, defaults unchanged):** the plan's
+  steps 1–5 above. (1) `null-sink status` → `mixxx-dev 536870916`; source `2580 mixxx-dev.monitor`. (2) Raw
+  `pw-record --target mixxx-dev.monitor … -P node.dont-fallback=true` → "defined target not found", 44-byte WAV;
+  `tools/record-output --seconds 10`: `pw-link -l` showed `mixxx-dev:monitor_FL/FR -> pw-record:input_FL/FR`, no
+  `alsa_input` link, `pactl list source-outputs` `Source: 2580`. (3) `pactl list short sink-inputs` unchanged
+  (one pre-existing `speech-dispatcher-dummy` on the Rane sink, not ours). (4) `--seconds 2` → 96000 frames,
+  48000 Hz, 2 ch, pcm32, all zero; `tools/wow-flutter` → `no signal`, exit 1. `--target nosuch.monitor` → exit 1
+  "recorded 0 of 96000 frames" in 50 ms, no file. (5) Instead of `--target 0` + `pw-link`, the tone went in with
+  `pw-play --target mixxx-dev -P node.dont-fallback=true -P node.dont-reconnect=true` (it can't fall back
+  either; `pw-link -l` showed `m3-tone` linked to `mixxx-dev:playback_FL/FR` only). An 8 s recording measured
+  `mean 1000.000 Hz  peak 0.0000 %`, peak -6.00 dBFS.

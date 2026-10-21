@@ -234,7 +234,7 @@
         "npm test is green."
       ],
       "after": ["M1-03", "M3-03"],
-      "passes": false
+      "passes": true
     },
     {
       "id": "M3-06", "milestone": "M3", "kind": "review", "model": "opus",
