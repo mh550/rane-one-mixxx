@@ -5,17 +5,15 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { readJsonl } from "../tools/lib/jsonl.mjs";
-import { loadPlatter } from "./helpers/load-platter.mjs";
+import { loadPlatter, plain, QUICK_CAPTURE } from "./helpers/load-platter.mjs";
 import { synthDir, readMotion } from "./helpers/synth.mjs";
 import { parseScript, createMotion } from "../tools/lib/synth-platter.mjs";
 import { runEstimator } from "./helpers/run-core.mjs";
 import { benchInputs, measure, pick } from "./helpers/filter-bench.mjs";
 
 const P = loadPlatter();
-const CAPTURE = fileURLToPath(new URL("../captures/2026-10-19-quick/platter.jsonl", import.meta.url));
-const plain = (x) => JSON.parse(JSON.stringify(x));
+const CAPTURE = QUICK_CAPTURE;
 const S = (us) => us / 1e6;
 
 let synth;

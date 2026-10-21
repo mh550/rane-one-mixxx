@@ -6,14 +6,13 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { readJsonl } from "../tools/lib/jsonl.mjs";
-import { loadPlatter } from "./helpers/load-platter.mjs";
+import { loadPlatter, plain } from "./helpers/load-platter.mjs";
 import { synthDir } from "./helpers/synth.mjs";
 import { runEstimator } from "./helpers/run-core.mjs";
 
 const P = loadPlatter();
 const D = P.DEFAULTS;
 const NOMINAL = (D.TICKS_PER_REV * D.RPM_33) / 60; // 2000 ticks/s
-const plain = (x) => JSON.parse(JSON.stringify(x));
 const CLOCK_STATES = new Set(["stopped", "motor_at_speed"]);
 
 // A scripted platter: run(ms, {r, e, play}) pushes one update per ms (stepUs) with ticks integrated from the

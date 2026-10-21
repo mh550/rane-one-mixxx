@@ -11,13 +11,13 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readJsonl, formatLine, toRecord } from "../tools/lib/jsonl.mjs";
-import { loadPlatter } from "./helpers/load-platter.mjs";
+import { loadPlatter, QUICK_CAPTURE } from "./helpers/load-platter.mjs";
 import { synthDir } from "./helpers/synth.mjs";
 import { runCore, timeline, glitches, parseExpected, HEARTBEAT_US } from "../tools/lib/platter-run.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const TOOL = join(ROOT, "tools", "platter-run");
-const CAPTURE = join(ROOT, "captures", "2026-10-19-quick", "platter.jsonl");
+const CAPTURE = QUICK_CAPTURE;
 const dir = mkdtempSync(join(tmpdir(), "platter-run-"));
 const synth = synthDir("platter-run-synth-");
 after(() => {

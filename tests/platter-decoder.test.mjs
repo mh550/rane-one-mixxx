@@ -3,17 +3,14 @@
 // sample. Spec: docs/plans/2026-10-19-M4-platter-core.md, Decoder. Capture: captures/2026-10-19-quick/platter.jsonl.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
 import { readJsonl } from "../tools/lib/jsonl.mjs";
-import { loadPlatter } from "./helpers/load-platter.mjs";
+import { loadPlatter, plain, QUICK_CAPTURE } from "./helpers/load-platter.mjs";
 
 const P = loadPlatter();
-const CAPTURE = fileURLToPath(new URL("../captures/2026-10-19-quick/platter.jsonl", import.meta.url));
+const CAPTURE = QUICK_CAPTURE;
 
 const CC = (d2) => [0xb0, 6, d2];
 const PB = (value) => [0xe0, value & 0x7f, value >> 7];
-// vm objects come from another realm, so compare them as plain JSON.
-const plain = (x) => JSON.parse(JSON.stringify(x));
 
 // Feeds a CC and its pitch bend at the same host time; returns the sample the pitch bend completes.
 function pair(dec, ccValue, pbValue, t) {
