@@ -29,10 +29,10 @@ Nobody has done this before: Mixxx ships no Rane One mapping, and no motorized c
 
 | What | How it's measured | Target |
 |---|---|---|
-| Pitch stability, motor on, hands off | 1 kHz test tone through Mixxx, recorded, analyzed | wow & flutter ≤ 0.1 % |
-| Drift, motor on | 5 min: integrated platter position vs Mixxx `playposition` | < 10 ms |
-| Return to mark | cue, scratch routine, platter back to a tape mark | ≤ 1/50 revolution |
-| Switch-over | 20 touch/release cycles, recorded | no audible discontinuity; no sample jump > 1 ms |
+| Pitch stability, motor on, hands off | 1 kHz test tone through Mixxx (`tools/make-test-audio tone`), recorded (`tools/record-output`), analyzed (`tools/wow-flutter`, D12) | wow & flutter ≤ 0.1 % peak, `dropouts 0` |
+| Drift, motor on | 5 min: integrated platter position vs Mixxx `playposition` (`tools/drift` on the D11 telemetry log, M7) | max \|drift\| < 10 ms |
+| Return to mark | cue, scratch routine, platter back to a tape mark | ≤ 1/50 revolution (no M3 tool: by eye, M8) |
+| Switch-over | 20 touch/release cycles, recorded (`tools/record-output`) | no audible discontinuity; no sample jump > 1 ms (no M3 tool yet; `tools/make-test-audio clicks` is for M7/M8) |
 | Failure | unplug USB, garbage MIDI, a script exception | the music keeps playing at the fader rate |
 
 ## 4. Architecture
@@ -80,7 +80,9 @@ and repeatable.
   what to have ready (tape mark on each platter), and how to commit the result. This is the night's handoff;
   give it `after` only on the capture-session feature so nothing else can block it.
 
-**M3 · Measurement tools.** Objective numbers for later milestones, all testable without hardware.
+**M3 · Measurement tools.** **Done 2026-10-21** (plan: `docs/plans/2026-10-19-M3-measurement.md`; review:
+`.harness/runs/rane-one-mixxx-2026-10-19/reviews/M3-findings.md`). Objective numbers for later milestones, all
+testable without hardware.
 - `tools/make-test-audio`: a 1 kHz sine and a click track (48 kHz WAV, written by Node).
 - `tools/wow-flutter`: WAV in → frequency-deviation stats (peak, RMS, weighted if feasible). Tests: synthetic
   tones with a known FM depth come back within tolerance.

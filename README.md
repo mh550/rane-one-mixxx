@@ -38,6 +38,6 @@ Recording the One is read-only; Michael's morning session is in [`HARDWARE-TESTS
 ## Measurement (M3)
 
 - `tools/make-test-audio tone|clicks --out x.wav`: 48 kHz test signals (1 kHz tone, `--fm-depth`/`--fm-rate` wow).
-- `tools/wow-flutter <file.wav>`: mean Hz, peak and RMS deviation %, the worst 1 s window and dropouts.
+- `tools/wow-flutter <file.wav>`: mean Hz, peak and RMS deviation %, the worst 1 s window and dropouts (need 0).
 - `tools/drift telemetry.jsonl --track-seconds <n>`: platter versus playposition drift (max, final, slope, jumps).
 - `tools/record-output [--seconds 10] <out.wav>`: records a null sink's monitor (default `mixxx-dev`); refuses real devices.

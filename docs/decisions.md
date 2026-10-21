@@ -69,7 +69,10 @@ Newest last. `*default*` = taken as the simplest reversible default, waiting for
   `tools/wow-flutter`: rising zero crossings with linear interpolation, per-cycle frequency, then a high-pass
   with its passband from 0.5 Hz (a 2nd-order Butterworth with its corner at 0.2 Hz, run zero-phase; net gain 0.975
   at 0.5 Hz). The target (≤ 0.1 %) applies to the **peak** deviation; RMS and the worst 1-s window are reported
-  too. Dropouts are counted separately, not as flutter. Why: a corner at 0.5 Hz itself halves a 0.5 Hz wow when
+  too. Dropouts are counted separately, not as flutter, and a measurement for §3 needs `dropouts 0` (the peak
+  leaves them out; the tool warns). A run of ≥ 3 full-level cycles off the same way is a speed change, so it is
+  flutter, not a dropout; statistics skip 2 s at each end (filter ringing), down to 1 s for short tones (M3
+  review #1, #2, 2026-10-21). Why: a corner at 0.5 Hz itself halves a 0.5 Hz wow when
   run zero-phase (prototype: 0.252 % for a 0.5 % tone), which would let slow motor wobble pass unseen and fails
   M3-03's 0.5 Hz test. Plan: `docs/plans/2026-10-19-M3-measurement.md` § wow-flutter algorithm. (2026-10-19)
 - **D13 · Sending to the Rane One is allowed, armed standing (Michael, 2026-10-20).** Supersedes D4's "no

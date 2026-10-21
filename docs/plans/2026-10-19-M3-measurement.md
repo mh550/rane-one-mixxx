@@ -113,7 +113,9 @@ peak and RMS deviation in percent.** Steps:
    below half the median cycle peak. Each run of consecutive bad cycles counts as one **dropout**. Bad cycles
    and the 2 cycles on each side of them are excluded from every statistic. For the filter, their deviation is
    bridged by linear interpolation between the neighbouring good cycles. A 1 ms run of zeros therefore shows up
-   as `dropouts: 1`, not as flutter (M3-03 step 3).
+   as `dropouts: 1`, not as flutter (M3-03 step 3). *Amended by the M3 review (#1):* a run of 3 or more bad
+   cycles that are all at full level and all off the same way is a speed change, so it is flutter and is not
+   excluded (an 8 % step for 50 ms read 0.0000 % before). The tool warns on stderr whenever `dropouts > 0`.
 6. **Mean frequency** `f̄ = (number of good cycles) / (sum of their periods)`. This is the reported "mean Hz" (1010
    Hz tone → 1010.000). `--expect-hz f` fails (exit 1) if `f̄` is more than 5 % off `f`, which catches the wrong
    file or a 45/33 mix-up.
@@ -122,11 +124,13 @@ peak and RMS deviation in percent.** Steps:
 8. **0.5 Hz high-pass (removes the pitch offset and slow drift):** the passband starts at 0.5 Hz. It is a
    2nd-order Butterworth biquad (RBJ cookbook, Q = 1/√2) with its −3 dB corner at **0.2 Hz**, run forward then
    backward (zero phase, net gain = |H|²). Both ends are padded with 3 s of odd reflection (`2·d_0 − d_k`, as
-   scipy's `filtfilt` does). Net gain: 0.975 at 0.5 Hz, 1.000 at 4 Hz, 0.059 at 0.1 Hz, 0 at DC.
+   scipy's `filtfilt` does). *Superseded (M3-03 review #1): even (mirror) reflection; see "As built".* Net gain: 0.975 at 0.5 Hz, 1.000 at 4 Hz, 0.059 at 0.1 Hz, 0 at DC.
    *Why not a −3 dB corner at 0.5 Hz:* run zero-phase, it halves a 0.5 Hz wow. The prototype measured 0.252 %
    for a 0.5 % @ 0.5 Hz tone, which fails M3-03's 0.42–0.58 % window. "0.5 Hz high-pass" in this project means
    the band edge (≥ 97 % passed). D12 records it.
-9. **Statistics** over the filtered series, skipping the first and last 1 s (filter edges) and excluded cycles:
+9. **Statistics** over the filtered series, skipping the first and last 1 s (filter edges) and excluded cycles
+   (*amended by the M3 review (#2): 2 s, shortened to no less than 1 s so a 5 s tone keeps one window; with 1 s
+   the edge ringing read 0.1 % of 0.5 Hz wow as 0.1055 %*):
    **peak %** = `100 · max |d|`, **RMS %** = `100 · sqrt(mean d²)`. Unweighted. The upper band edge is half the
    cycle rate (500 Hz for 1 kHz), and per-cycle averaging costs −0.0002 dB at 4 Hz.
 10. **Worst 1-second window:** windows of 1 s at a 0.1 s hop. The window with the largest RMS is reported with
@@ -171,9 +175,10 @@ deferred: a `--weighted` flag could be added later without changing these number
 - `cycles` counts every cycle of the tone between two rising crossings, bad ones included.
 - No signal: stdout `no signal` (or `{"signal":false,"reason":…,"size_from_eof":…}`), the reason on stderr, exit
   1. `--expect-hz` prints the result first, then fails.
-- Known limit: flutter above 5 % makes cycles "bad" (step 5), so it reads as many dropouts and an under-reported
-  peak (6 % @ 4 Hz: peak 5.13 %, `dropouts 40`, mean 1010.5 Hz). A `dropouts` count far above 0 on a test tone means "don't trust
-  the peak". At these levels the platter is plainly broken anyway.
+- Known limit (*fixed by the M3 review #1*): flutter above 5 % made cycles "bad" (step 5), so it read as many
+  dropouts and an under-reported peak (6 % @ 4 Hz: peak 5.13 %, `dropouts 40`), and a full-level speed step over
+  5 % could read 0.0000 %. Now a run of ≥ 3 full-level cycles off the same way is flutter: 6 % @ 4 Hz reads about
+  6 % with `dropouts 0`. A dropped or repeated 256-sample block is still one dropout.
 - Measured with the tool on `make-test-audio` files (pcm32): clean 1 kHz peak 0.0000 %; 0.1 % @ 4 Hz peak 0.1021 %,
   RMS 0.0707 %; 0.5 % @ 0.5 Hz (10 s) peak 0.5279 %; 1010 Hz peak 0.0012 %, mean 1010.000 Hz. A 1 ms gap (at,
   after or before a zero crossing) and a 3 ms dip to 30 % are each `dropouts 1` with deviation < 0.01 %. A 5-minute
@@ -227,7 +232,7 @@ is fixed now (D11 *default*) so the tool and the mapping can be built independen
 ## drift
 
 `tools/drift <telemetry.jsonl> --track-seconds <n> [--ticks-per-rev 3600] [--rpm 33.333] [--deck 1]
-[--jump-ms 20] [--smooth-ms 1000] [--csv] [--json]`. Spec §3: drift with the motor on, 5 min, target < 10 ms.
+[--jump-ms 20] [--smooth-ms 1000] [--csv | --json]` (one of the two, not both). Spec §3: drift with the motor on, 5 min, target < 10 ms.
 
 - **`--rpm`:** `33`, `33.3`, `33.33`, `33.333` and `100/3` all mean exactly 100/3; `45` means 45; any other
   positive number is taken as given. A literal 33.333 is 1.0e-5 low, which alone would be 3 ms of fake drift over
@@ -294,6 +299,8 @@ input stream and plays nothing.
 
 - **The exact command:**
   `pw-record --target mixxx-dev.monitor --rate 48000 --format s32 --channels 2 <file.wav>`.
+  *Superseded live in M3-05 (D18): that argv records nothing on this machine; the tool sends
+  `--target mixxx-dev -P stream.capture.sink=true`. See "As built" below.*
   The tool runs that command with two additions:
   - `--sample-count <seconds · 48000>`: pw-record 1.6.8's `-n`, "Stop after COUNT samples". M3-05's live 2 s
     check confirms that COUNT means frames (expect 96000 frames).
@@ -305,7 +312,8 @@ input stream and plays nothing.
   48000 Hz, 2 ch. Otherwise it exits 1 with "pw-record recorded N of M frames: target not found or not linked?"
   and deletes the short file, so an empty file can never pass for measured silence. A timeout of `seconds + 5` s
   kills `pw-record` and fails the same way.
-- **Refusals (exit 3):** a `--target` containing `Rane` (case-insensitive), `alsa_input`, `alsa_output`, or one
+- **Refusals (exit 3):** *superseded in M3-05 by an allowlist plus a read-only `pactl` null-sink check; see "As
+  built".* A `--target` containing `Rane` (case-insensitive), `alsa_input`, `alsa_output`, or one
   that doesn't end in `.monitor`. A missing `mixxx-dev` sink (`tools/null-sink status` exits 1) also exits 1
   with "run tools/null-sink up". The tool never loads or unloads a sink itself and never touches defaults.
 - **Expected problem with the target name, for M3-05 to settle live:** WirePlumber 0.5.12 resolves
@@ -367,7 +375,7 @@ input stream and plays nothing.
 - Through Mixxx (M7/M8, not M3): copy `tone.wav` into `dev-profile/music/` (the Flatpak can't see the
   worktree), load and play it on a deck, record 60 s, run `tools/wow-flutter`. That is spec §3's "1 kHz test
   tone through Mixxx, recorded, analyzed".
-- Tests (`tests/record-output.test.mjs`, M3-05 step 1): a stubbed `pw-record` and `null-sink` on `PATH` log
+- Tests (`tests/record-output.test.mjs`, M3-05 step 1; *as built the stubs are `pw-record` and `pactl`*): a stubbed `pw-record` and `null-sink` on `PATH` log
   their argv. Checks: the argv contains `--target mixxx-dev.monitor --rate 48000 --format s32 --channels 2`,
   `--sample-count 144000` for `--seconds 3`, and `-P node.dont-fallback=true`; `--target other.monitor`
   overrides; a target containing `Rane` → exit 3 and no `pw-record` call; an absent sink → exit 1 and no call;
