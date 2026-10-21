@@ -124,18 +124,25 @@ Newest last. `*default*` = taken as the simplest reversible default, waiting for
   prints the 7 groups (24.75 min), then the extras (4.40 min). To undo it: set `extra: false` on those steps in
   `tools/lib/capture-session.mjs` (the total goes to 29.15 min) and change the cap in the two steps. Plan:
   `docs/plans/2026-10-19-M2-capture-replay.md` § Capture session. (2026-10-21)
-- **D18 *default* · `tools/record-output` translates `<sink>.monitor` to `--target <sink> -P stream.capture.sink=true`.**
-  The user-facing target stays `mixxx-dev.monitor`, but `pw-record` never gets that name: WirePlumber 0.5.12
-  resolves a named target by `node.name` or `object.path`, and `mixxx-dev.monitor` exists for Pulse clients alone.
-  Seen live 2026-10-21: `pw-record --target mixxx-dev.monitor … -P node.dont-fallback=true` printed "defined target
-  not found", exited 1 and left a 44-byte header-only WAV; `--target mixxx-dev -P stream.capture.sink=true` linked
-  `mixxx-dev:monitor_FL/FR` to it (nothing from any `alsa_input`) and wrote 96000 frames for `--sample-count 96000`,
-  so COUNT is frames. `pw-record` 1.6.8 also exits 1 after a complete recording, so the tool judges the WAV it
-  wrote (exact frame count, 48000 Hz, 2 ch, pcm32), never the exit code. Because pw-record also reads `auto` as the
-  default sink, a number as an `object.serial` (looked up with no sink check) and a name as an `object.path`
-  (`alsa:acp:ONE:0:playback`, no "rane" in it), the sink name must be plain (`[A-Za-z][A-Za-z0-9_-]*`, not `auto`,
-  no `rane`/`alsa_`/`bluez_`) and `pactl -f json list sinks` must show it as `support.null-audio-sink`; the
-  stream also gets `node.dont-move=true`, so a later move can't relink it. M3-05 step 1 names the untranslated
-  argv; its intent (that monitor, 48000 Hz, s32, 2 ch) holds. To undo: pass `--target` through unchanged in
-  `tools/record-output` (it will then record nothing). Plan: `docs/plans/2026-10-19-M3-measurement.md`
+- **D18 *default* · `tools/null-sink` gives `mixxx-dev` the `object.path` `mixxx-dev.monitor`, so `tools/record-output`
+  calls `pw-record --target mixxx-dev.monitor --rate 48000 --format s32 --channels 2 -P stream.capture.sink=true`.**
+  WirePlumber 0.5.12 links the first input-direction node (a sink, or another capture stream) whose `node.name` or
+  `object.path` equals a named target (`find-defined-target.lua`), and `mixxx-dev.monitor` is otherwise a name only Pulse clients see. Seen live
+  2026-10-21: on a plain null sink, `pw-record --target mixxx-dev.monitor … -P node.dont-fallback=true` printed
+  "defined target not found", exited 1 and left a 44-byte header-only WAV. With `object.path=mixxx-dev.monitor` in
+  the module's `sink_properties` (default sink and source unchanged), the same `--target` plus
+  `-P stream.capture.sink=true` linked `mixxx-dev:monitor_FL/FR` to it, nothing from any `alsa_input`, and wrote
+  96000 frames for `--sample-count 96000` (COUNT is frames); a 1 kHz tone played into `mixxx-dev` read 1000.000 Hz,
+  peak 0.0000 %, -6.00 dBFS. `pw-record` 1.6.8 also exits 1 after a complete recording, so the tool judges the WAV
+  it wrote (exact frame count, 48000 Hz, 2 ch, pcm32), never the exit code. Because pw-record also reads `auto` as
+  the default sink and a number as an `object.serial` (looked up with no sink check), the sink name must be plain
+  (`[A-Za-z][A-Za-z0-9_-]*`, not `auto`, no `rane`/`alsa_`/`bluez_`); `pactl -f json list sinks` must show exactly
+  one sink by that name, as `support.null-audio-sink`, with `object.path` `<sink>.monitor`, and no other sink
+  named or pathed `<sink>.monitor`, nor any recording stream in `pactl -f json list source-outputs` (WirePlumber
+  could pick either first; one that appears between that check and the link isn't seen). A `mixxx-dev` made before this lacks the
+  path: the tool exits 1 and says to run `tools/null-sink down && tools/null-sink up`. The stream also gets
+  `node.dont-move=true`, so a later move can't relink it. This replaced the first form of D18 (same day), which
+  sent `--target mixxx-dev -P stream.capture.sink=true`; it recorded the same monitor but didn't match M3-05 step 1
+  (`--target mixxx-dev.monitor`), so the M3 verify failed it. To undo: drop `object.path` from `tools/null-sink`
+  and pass `--target <sink>` in `tools/record-output` (the first form). Plan: `docs/plans/2026-10-19-M3-measurement.md`
   § record-output. (2026-10-21)

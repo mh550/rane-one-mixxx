@@ -33,7 +33,7 @@ case "$*" in
     elif [[ -f $s/loaded || -f $s/foreign ]]; then printf '901\\tmixxx-dev\\tPipeWire\\tfloat32le 2ch 48000Hz\\tIDLE\\n'; fi ;;
   "list short modules")
     printf '536870912\\tlibpipewire-module-protocol-pulse\\t\\n'
-    if [[ -f $s/loaded ]]; then printf '%s\\tmodule-null-sink\\tsink_name=mixxx-dev rate=48000 channels=2\\n' "$(cat "$s/loaded")"; fi
+    if [[ -f $s/loaded ]]; then printf '%s\\tmodule-null-sink\\tsink_name=mixxx-dev rate=48000 channels=2 sink_properties="device.description=mixxx-dev object.path=mixxx-dev.monitor"\\n' "$(cat "$s/loaded")"; fi
     if [[ -f $s/foreign ]]; then printf '536870999\\tmodule-null-sink\\tsink_name=mixxx-dev\\n'; fi
     if [[ -f $s/other ]]; then printf '%s\\tmodule-null-sink\\tsink_name=something-else\\n' "$(cat "$s/other")"; fi ;;
   "list short sink-inputs") [[ -f $s/inputs ]] && cat "$s/inputs"; true ;;
@@ -45,7 +45,7 @@ case "$*" in
     else echo "Default Sink: $(cat "$s/default")"; fi ;;
   load-module*)
     [[ -f $s/loaded ]] && { echo "already loaded" >&2; exit 1; }
-    echo ${MODULE_ID} > "$s/loaded"; echo ${MODULE_ID}
+    printf '%s\\n' "$@" > "$s/load-argv"; echo ${MODULE_ID} > "$s/loaded"; echo ${MODULE_ID}
     [[ -f $s/hijack ]] && echo mixxx-dev > "$s/default"; true ;;
   "unload-module ${MODULE_ID}") rm -f "$s/loaded" ;;
   unload-module*) true ;;
@@ -105,6 +105,10 @@ test("up: loads module-null-sink as mixxx-dev at 48 kHz and records the module i
   assert.match(load, / sink_name=mixxx-dev( |$)/);
   assert.match(load, / rate=48000( |$)/);
   assert.match(load, / channels=2( |$)/);
+  // D18: object.path is the monitor's name, so `pw-record --target mixxx-dev.monitor` finds this sink.
+  const argv = readFileSync(join(t.stub, "load-argv"), "utf8").trim().split("\n");
+  assert.ok(argv.includes('sink_properties="device.description=mixxx-dev object.path=mixxx-dev.monitor"'),
+    JSON.stringify(argv));
   assert.equal(readFileSync(t.moduleFile, "utf8").trim(), MODULE_ID);
   noDefaultChange(t.log());
 });

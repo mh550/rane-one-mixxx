@@ -41,13 +41,18 @@ else {
 }
 `;
 
-// \`pactl -f json list sinks\` prints $STUB/sinks.json; anything else is logged as forbidden and fails.
+// `pactl -f json list sinks` prints $STUB/sinks.json, `… source-outputs` $STUB/source-outputs.json (default []);
+// anything else is logged as forbidden and fails.
 const PACTL = `#!/usr/bin/env bash
 if [[ "$*" == "-f json list sinks" ]]; then echo "pactl $*" >> "$STUB/pactl.log"; cat "$STUB/sinks.json"; exit 0; fi
+if [[ "$*" == "-f json list source-outputs" ]]; then echo "pactl $*" >> "$STUB/pactl.log"
+  cat "$STUB/source-outputs.json" 2> /dev/null || echo "[]"; exit 0; fi
 echo "pactl $*" >> "$STUB/forbidden.log"; exit 99
 `;
-const sinkJson = (name, factory) => ({ index: 1, name, driver: "PipeWire", properties: { "factory.name": factory } });
 const NULL_FACTORY = "support.null-audio-sink";
+// tools/null-sink gives its sink the object.path <name>.monitor (D18); `path` overrides it, null leaves it out.
+const sinkJson = (name, factory, path = factory === NULL_FACTORY ? `${name}.monitor` : null) =>
+  ({ index: 1, name, driver: "PipeWire", properties: { "factory.name": factory, ...(path && { "object.path": path }) } });
 const SINKS = [
   sinkJson("alsa_output.pci-0000_00_1f.3.analog-stereo", "api.alsa.pcm.sink"),
   sinkJson("alsa_output.usb-Rane_Rane_ONE_A-00.analog-surround-40", "api.alsa.pcm.sink"),
@@ -91,15 +96,15 @@ test("the default records mixxx-dev.monitor: the sink's monitor at 48000 Hz, s32
     assert.equal(r.status, 0, r.stderr);
     const [argv] = t.calls();
     assert.equal(t.calls().length, 1);
-    // D18: the .monitor name is Pulse-only, so the native stream targets the sink with stream.capture.sink.
-    assert.ok(hasRun(argv, ["--target", "mixxx-dev", "-P", "stream.capture.sink=true",
-      "--rate", "48000", "--format", "s32", "--channels", "2"]), JSON.stringify(argv));
+    // D18: WirePlumber finds mixxx-dev.monitor as the sink's object.path; stream.capture.sink records its monitor.
+    assert.ok(hasRun(argv, ["--target", "mixxx-dev.monitor", "--rate", "48000", "--format", "s32", "--channels", "2"]),
+      JSON.stringify(argv));
+    assert.ok(hasRun(argv, ["-P", "stream.capture.sink=true"]), JSON.stringify(argv));
     assert.ok(hasRun(argv, ["--sample-count", "144000"]), JSON.stringify(argv));
     assert.ok(hasRun(argv, ["-P", "node.dont-fallback=true"]), JSON.stringify(argv));
     // A move (pavucontrol, metadata) could otherwise relink it to the Rane One's capture mid-recording.
     assert.ok(hasRun(argv, ["-P", "node.dont-move=true"]), JSON.stringify(argv));
     assert.equal(argv.filter((a) => a === "--target").length, 1);
-    assert.ok(!argv.some((a) => /monitor$/.test(a)), "the Pulse-only .monitor name reached pw-record");
     // pw-record writes a temp file next to the output, renamed into place once it checks out.
     assert.equal(dirname(argv.at(-1)), t.out);
     assert.notEqual(argv.at(-1), file);
@@ -112,7 +117,7 @@ test("the default records mixxx-dev.monitor: the sink's monitor at 48000 Hz, s32
     assert.match(r.stdout, /mixxx-dev\.monitor/);
     assert.match(r.stdout, /144000 frames/);
     assert.match(r.stdout, /peak -inf dBFS/);
-    assert.deepEqual(t.log("pactl"), ["pactl -f json list sinks"]);
+    assert.deepEqual(t.log("pactl"), ["pactl -f json list sinks", "pactl -f json list source-outputs"]);
     assert.deepEqual(t.log("forbidden"), []);
   } finally {
     t.done();
@@ -137,7 +142,7 @@ test("--target overrides the monitor with another null sink's", () => {
     const r = t.run(["--seconds", "1", "--target", "other.monitor", join(t.out, "x.wav")]);
     assert.equal(r.status, 0, r.stderr);
     const [argv] = t.calls();
-    assert.ok(hasRun(argv, ["--target", "other", "-P", "stream.capture.sink=true"]), JSON.stringify(argv));
+    assert.ok(hasRun(argv, ["--target", "other.monitor", "--rate", "48000"]), JSON.stringify(argv));
     assert.match(r.stdout, /other\.monitor/);
   } finally {
     t.done();
@@ -200,6 +205,87 @@ test("two sinks by the same name are refused with exit 3", () => {
     const r = t.run(["--seconds", "1", "--target", "other.monitor", join(t.out, "x.wav")]);
     assert.equal(r.status, 3, r.stderr);
     assert.match(r.stderr, /refused: 2 sinks are named other/);
+    assert.deepEqual(t.calls(), []);
+  } finally {
+    t.done();
+  }
+});
+
+test("a mixxx-dev made before D18 (no object.path) exits 1, says to re-create it, and records nothing", () => {
+  const t = setup();
+  try {
+    writeFileSync(join(t.stub, "sinks.json"), JSON.stringify([
+      ...SINKS.filter((x) => x.name !== "mixxx-dev"), sinkJson("mixxx-dev", NULL_FACTORY, null)]));
+    const r = t.run(["--seconds", "1", join(t.out, "x.wav")]);
+    assert.equal(r.status, 1, r.stderr);
+    assert.match(r.stderr, /mixxx-dev has no object\.path mixxx-dev\.monitor.*tools\/null-sink down.*tools\/null-sink up/);
+    assert.deepEqual(t.calls(), []);
+    assert.deepEqual(readdirSync(t.out), []);
+  } finally {
+    t.done();
+  }
+});
+
+// WirePlumber links the first sink whose node.name or object.path is the target, so any other match is refused.
+for (const [what, other] of [
+  ["a real sink with object.path mixxx-dev.monitor", sinkJson("alsa_output.x", "api.alsa.pcm.sink", "mixxx-dev.monitor")],
+  ["a sink named mixxx-dev.monitor", sinkJson("mixxx-dev.monitor", "api.alsa.pcm.sink")],
+]) {
+  test(`${what} besides the null sink is refused with exit 3`, () => {
+    const t = setup();
+    try {
+      writeFileSync(join(t.stub, "sinks.json"), JSON.stringify([...SINKS, other]));
+      const r = t.run(["--seconds", "1", join(t.out, "x.wav")]);
+      assert.equal(r.status, 3, r.stderr);
+      assert.match(r.stderr, /refused: 2 sinks answer to mixxx-dev\.monitor/);
+      assert.deepEqual(t.calls(), []);
+    } finally {
+      t.done();
+    }
+  });
+}
+
+// Review: with stream.capture.sink, WirePlumber also matches other capture streams (direction input), and one of
+// those may be recording the default source, the Rane One's capture.
+for (const key of ["node.name", "object.path"]) {
+  test(`a recording stream whose ${key} is mixxx-dev.monitor is refused with exit 3`, () => {
+    const t = setup();
+    try {
+      writeFileSync(join(t.stub, "source-outputs.json"), JSON.stringify([
+        { index: 7, source: 50, properties: { "node.name": "arecord", "application.name": "x" } },
+        { index: 8, source: 50, properties: { "node.name": "rec", [key]: "mixxx-dev.monitor" } }]));
+      const r = t.run(["--seconds", "1", join(t.out, "x.wav")]);
+      assert.equal(r.status, 3, r.stderr);
+      assert.match(r.stderr, /refused: a recording stream \(source-output 8\) answers to mixxx-dev\.monitor/);
+      assert.deepEqual(t.calls(), []);
+    } finally {
+      t.done();
+    }
+  });
+}
+
+test("a source-output list pactl can't give exits 1 before pw-record runs", () => {
+  const t = setup();
+  try {
+    writeFileSync(join(t.stub, "source-outputs.json"), "not json");
+    const r = t.run(["--seconds", "1", join(t.out, "x.wav")]);
+    assert.equal(r.status, 1, r.stderr);
+    assert.match(r.stderr, /cannot list source-outputs/);
+    assert.deepEqual(t.calls(), []);
+  } finally {
+    t.done();
+  }
+});
+
+test("another null sink without the object.path is told how to add it, not to run tools/null-sink", () => {
+  const t = setup();
+  try {
+    writeFileSync(join(t.stub, "sinks.json"), JSON.stringify([...SINKS.filter((x) => x.name !== "other"),
+      sinkJson("other", NULL_FACTORY, null)]));
+    const r = t.run(["--seconds", "1", "--target", "other.monitor", join(t.out, "x.wav")]);
+    assert.equal(r.status, 1, r.stderr);
+    assert.match(r.stderr, /other has no object\.path other\.monitor.*object\.path=other\.monitor/);
+    assert.doesNotMatch(r.stderr, /tools\/null-sink/);
     assert.deepEqual(t.calls(), []);
   } finally {
     t.done();

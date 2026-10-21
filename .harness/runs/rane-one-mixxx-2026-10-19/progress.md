@@ -14,6 +14,15 @@ Every session reads it at startup.
 
 ---
 
+### 2026-10-21 11:40 · M3-05 · passes
+
+- **Changed (fixes the verify-M3 failure on step 1):** pw-record now really gets `--target mixxx-dev.monitor --rate 48000 --format s32 --channels 2` (plus `-P stream.capture.sink=true`, dont-fallback, dont-move). It resolves because `tools/null-sink up` now loads the sink with `sink_properties="device.description=mixxx-dev object.path=mixxx-dev.monitor"`, and WirePlumber matches a target by `node.name` or `object.path`. Before running pw-record, `tools/record-output` checks that the sink's `object.path` is the target (if not: exit 1, "re-create it"), and that no other sink and no recording stream (`pactl -f json list source-outputs`, read-only) answers to it (exit 3). D18 is amended in place, along with the M3 plan (As built, Evidence), an M1 plan pointer and the README bullet. Tests 617 → 624.
+- **Verified live (capture only, nothing to speakers or the One):** first a probe sink `hprobe` with that `object.path`; then the real tools. `null-sink up` → `record-output --seconds 2 /tmp/silence.wav`: 96000 frames, 48000 Hz, 2 ch, pcm32. `pw-link -l` showed only `mixxx-dev:monitor_FL/FR -> pw-record`, with no `alsa_input`. `wow-flutter` printed `no signal` (exit 1). A 1 kHz tone played into `mixxx-dev` only, recorded for 4 s: `mean 1000.000 Hz peak 0.0000 % dropouts 0`, -6.00 dBFS. Default Sink and Source were unchanged (diffed before and after). The sink was brought down again (`absent`), and no pw-record was left. I re-ran step 2 on the final code. README's M3 section adds 5 lines. `check.sh`: green, 624.
+- **Review (Opus):** 0 Critical, 0 Important, 6 Minor. Fixed test-first, red seen first: capture streams can also match the target; the "re-create" hint was wrong for non-mixxx-dev sinks; stale docs; the null-sink test stub's module line. Not fixed: the race between pactl's check and WirePlumber's link (documented in a code comment and D18).
+- **Next session:** a `mixxx-dev` sink loaded before this commit has no `object.path`. Run `tools/null-sink down && tools/null-sink up` once. The tool tells you so if you forget.
+- **Sent:** nothing to any MIDI port. No Mixxx was run.
+- **Questions for Michael:** none new. The earlier D18 question is replaced: step 1 now holds literally, so no step change is needed.
+
 ### 2026-10-21 11:10 · verify M3
 
 Check ran green (617 tests). Live null-sink step run and torn down; no Mixxx, no MIDI sent. M3-05 set to false: step 1 literal text (`--target mixxx-dev.monitor`) contradicts the test and tool (D18); fix is amending the step with Michael or changing the tool.

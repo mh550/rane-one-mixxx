@@ -299,8 +299,8 @@ input stream and plays nothing.
 
 - **The exact command:**
   `pw-record --target mixxx-dev.monitor --rate 48000 --format s32 --channels 2 <file.wav>`.
-  *Superseded live in M3-05 (D18): that argv records nothing on this machine; the tool sends
-  `--target mixxx-dev -P stream.capture.sink=true`. See "As built" below.*
+  *Amended in M3-05 (D18): that argv records nothing from a plain null sink, so `tools/null-sink` gives the sink
+  the `object.path` `mixxx-dev.monitor` and the tool adds `-P stream.capture.sink=true`. See "As built" below.*
   The tool runs that command with two additions:
   - `--sample-count <seconds · 48000>`: pw-record 1.6.8's `-n`, "Stop after COUNT samples". M3-05's live 2 s
     check confirms that COUNT means frames (expect 96000 frames).
@@ -316,7 +316,8 @@ input stream and plays nothing.
   built".* A `--target` containing `Rane` (case-insensitive), `alsa_input`, `alsa_output`, or one
   that doesn't end in `.monitor`. A missing `mixxx-dev` sink (`tools/null-sink status` exits 1) also exits 1
   with "run tools/null-sink up". The tool never loads or unloads a sink itself and never touches defaults.
-- **Expected problem with the target name, for M3-05 to settle live:** WirePlumber 0.5.12 resolves
+- **Expected problem with the target name, for M3-05 to settle live** (*amended in M3-05, D18: resolved through
+  the sink's `object.path` instead of a translation; see "As built"*): WirePlumber 0.5.12 resolves
   `target.object` against `node.name` or `object.path` only
   (`/usr/share/wireplumber/scripts/linking/find-defined-target.lua`, lines 82–91). The null sink's node is named
   `mixxx-dev`, and `mixxx-dev.monitor` is a name only `pipewire-pulse` gives to Pulse clients. So
@@ -353,14 +354,19 @@ input stream and plays nothing.
   sink is left as `tools/null-sink` found it.
 **As built (M3-05, 2026-10-21):** `tools/record-output`; tests in `tests/record-output.test.mjs` (stubbed
 `pw-record` and `pactl` on `PATH`). Where it differs from the text above, and why:
-- **The `.monitor` name is translated (D18):** the live check showed it unlinked, as expected, so `pw-record` gets
-  `--target <sink> -P stream.capture.sink=true --rate 48000 --format s32 --channels 2 --sample-count N
-  -P node.dont-fallback=true -P node.dont-move=true <temp>`.
+- **The `.monitor` name resolves through `object.path` (D18):** the live check showed it unlinked on a plain null
+  sink, as expected. `tools/null-sink up` now loads the sink with `object.path=mixxx-dev.monitor`, which WirePlumber
+  matches, so `pw-record` gets `--target <sink>.monitor --rate 48000 --format s32 --channels 2
+  -P stream.capture.sink=true --sample-count N -P node.dont-fallback=true -P node.dont-move=true <temp>`. (The
+  first M3-05 build sent `--target <sink>` instead; same monitor, but not the argv M3-05 step 1 names.)
 - **Refusals are an allowlist (exit 3), not the blocklist above** (M3-05 review): the sink name must match
   `[A-Za-z][A-Za-z0-9_-]*`, not be `auto` (pw-record: the default sink), and have no `rane`, `alsa_` or `bluez_`;
   numbers (object serials, looked up with no sink check) and object paths (`alsa:acp:ONE:0:playback`) can't pass.
   Then `pactl -f json list sinks` (read-only) must list exactly one sink by that name with `factory.name`
   `support.null-audio-sink`; a real card is exit 3, a missing name exit 1 (`mixxx-dev`: "run tools/null-sink up").
+  Its `object.path` must be `<sink>.monitor` (else exit 1: "re-create it"), and no other sink, nor any recording
+  stream in `pactl -f json list source-outputs` (WirePlumber matches those too), may be named or pathed
+  `<sink>.monitor` (exit 3).
   That replaces the `tools/null-sink status` call.
 - **pw-record exits 1 even after a full recording** (1.6.8), so its exit code is ignored; only the WAV counts.
 - **A temp file next to the output** (`.<name>.<pid>.tmp.wav`) is renamed into place only once it checks out, so a
@@ -408,3 +414,13 @@ input stream and plays nothing.
   `pw-play --target mixxx-dev -P node.dont-fallback=true -P node.dont-reconnect=true` (it can't fall back
   either; `pw-link -l` showed `m3-tone` linked to `mixxx-dev:playback_FL/FR` only). An 8 s recording measured
   `mean 1000.000 Hz  peak 0.0000 %`, peak -6.00 dBFS.
+- **2026-10-21, M3-05 redo (live, capture only, D18 amended):** a probe null sink `hprobe` loaded with
+  `sink_properties="device.description=hprobe object.path=hprobe.monitor"` (both the quoted and unquoted forms set
+  the path; defaults unchanged) let `pw-record --target hprobe.monitor -P stream.capture.sink=true …
+  --sample-count 48000` link `hprobe:monitor_FL/FR` and write 384044 bytes (48000 frames); unloaded again. Then
+  the new `tools/null-sink up` (`object.path` `mixxx-dev.monitor` in `pactl -f json list sinks`) and
+  `tools/record-output --seconds 2 /tmp/silence.wav`: `pw-link -l` showed only `mixxx-dev:monitor_FL/FR ->
+  pw-record`, no `alsa_input`; 96000 frames, 48000 Hz, 2 ch, pcm32; `tools/wow-flutter` → `no signal`, exit 1.
+  A 1 kHz tone played into `mixxx-dev` (`pw-play --target mixxx-dev -P node.dont-fallback=true`) recorded for 4 s:
+  `mean 1000.000 Hz  peak 0.0000 %  dropouts 0`, peak -6.00 dBFS. Default Sink and Source unchanged throughout
+  (`diff` of `pactl info` before and after); `tools/null-sink down`, `status` → `absent`; no `pw-record` left.

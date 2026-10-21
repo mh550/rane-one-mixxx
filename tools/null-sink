@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The mixxx-dev PipeWire null sink that unattended Mixxx audio goes to (D7, D9). Never changes the default sink.
 #   tools/null-sink up|down|status
-# up: load module-null-sink (48 kHz, 2 ch) unless a mixxx-dev sink exists; its id goes to $PROFILE/null-sink.module.
+# up: load module-null-sink (48 kHz, 2 ch, object.path mixxx-dev.monitor: D18) unless a mixxx-dev sink exists; its id
+#   goes to $PROFILE/null-sink.module.
 # down: unload only that id; refuses while a stream is on mixxx-dev or the dev Mixxx may run (PipeWire would move
 #   the stream to the default sink, the Rane One). status: `mixxx-dev <id>`, `mixxx-dev (not ours)` or `absent`.
 # Env: NULL_SINK_SETTLE (whole seconds `up` watches the default sink, default 2), MIXXX_DEV_LAUNCHER.
@@ -74,8 +75,9 @@ case $1 in
     before=$(default_sink)
     [[ -n $before ]] || {
       echo "refused: pactl info shows no default sink, so a change to it could not be seen" >&2; exit 1; }
+    # object.path is the monitor's name, so `pw-record --target mixxx-dev.monitor` finds this sink (D18).
     id=$(pactl load-module module-null-sink sink_name=$SINK rate=48000 channels=2 \
-      sink_properties=device.description=$SINK)
+      "sink_properties=\"device.description=$SINK object.path=$SINK.monitor\"")
     [[ $id =~ ^[0-9]+$ ]] || { echo "pactl load-module printed '$id', not a module id" >&2; exit 1; }
     if ! write_id "$id"; then
       pactl unload-module "$id"
