@@ -320,7 +320,7 @@
         "`update` never throws and returns the previous state on malformed input (test included).",
         "npm test is green."
       ],
-      "passes": false
+      "passes": true
     },
     {
       "id": "M4-07", "milestone": "M4", "kind": "check", "model": "opus",

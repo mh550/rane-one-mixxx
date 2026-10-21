@@ -1,6 +1,6 @@
 // Rane One (MK1) platter core (docs/spec.md §4, docs/plans/2026-10-19-M4-platter-core.md): decoding and wrap
-// handling (M4-03) and the speed estimator (M4-05); the platter state machine and the hybrid switch-over decision
-// follow in M4-06. Pure: it uses no Mixxx global and no loader syntax, so Node tests load this file as is
+// handling (M4-03), the speed estimator (M4-05), and the platter state machine with the hybrid switch-over decision
+// (M4-06; D24 for a takeover after a host-side stall). Pure: it uses no Mixxx global and no loader syntax, so Node tests load this file as is
 // (tests/helpers/load-platter.mjs) and tests/platter-pure.test.mjs keeps it that way.
 //
 // "Capture" below is captures/2026-10-19-quick/platter.jsonl (one deck, analysed in
@@ -24,7 +24,8 @@
 // There is no speed limit for timing: a valid timer delta is timed however slow (D23), because below 0.086 of
 // 33 1/3 every delta is a saturation marker anyway (capture, D20).
 // The state-machine and estimator constants below are the plan's (M4-05/M4-06 use them); each is a plan choice or
-// a plan one-liner over the capture, and all of them are UNVERIFIED tuning until M4-07 and M5.
+// a plan one-liner over the capture, and all of them are UNVERIFIED tuning until M4-07 and M5. STALL_MS also sets
+// which takeovers count as a host-side stall for the switch-over (D24).
 
 var RaneOnePlatter = (function() {
     "use strict";
@@ -525,9 +526,273 @@ var RaneOnePlatter = (function() {
         };
     };
 
+    const isNumber = function(x) {
+        return typeof x === "number" && Number.isFinite(x);
+    };
+    const CLOCK_STATES = Object.freeze({stopped: true, motor_at_speed: true});
+
+    // Platter state machine and hybrid switch-over (plan: State machine, Switch-over). update() takes
+    // {ratio, hostTimeUs, expectedRatio, ticks, playRatio, untrusted}: the estimator's ratio, the host time in µs,
+    // the speed the untouched platter should turn at (0 with the motor off), the decoder's cumulative ticks, the
+    // rate Mixxx's clock plays at (optional, defaults to expectedRatio) and the decoder sample's `untrusted` flag
+    // (optional; only `true` counts, D24). It returns {state, control, position}:
+    // control is "clock" in stopped and motor_at_speed and "platter" otherwise, and position is the track
+    // position in platter ticks, continuous across every change of control.
+    const createStateMachine = function(config) {
+        const get = function(key, valid) {
+            return option(config, key, valid, DEFAULTS[key]);
+        };
+        const nominal = get("TICKS_PER_REV", isPositive) * option(config, "rpm", isPositive, DEFAULTS.RPM_33) / 60;
+        const takeoverTol = get("TAKEOVER_TOL", isPositive);
+        const handbackTol = get("HANDBACK_TOL", isPositive);
+        const takeoverUs = 1000 * get("TAKEOVER_MS", isNonNegative);
+        const settleUs = 1000 * get("SETTLE_MS", isNonNegative);
+        const spinupUs = 1000 * get("SPINUP_MS", isNonNegative);
+        const heldRatio = get("HELD_RATIO", isPositive);
+        const heldExitRatio = get("HELD_EXIT_RATIO", isPositive);
+        const backspinRatio = get("BACKSPIN_RATIO", isNumber);
+        const backspinExitRatio = get("BACKSPIN_EXIT_RATIO", isNumber);
+        const heldStartUs = 1000 * get("HELD_START_MS", isNonNegative);
+        const stoppedRatio = get("STOPPED_RATIO", isPositive);
+        const stopUs = 1000 * get("STOP_MS", isNonNegative);
+        const moveRatio = get("MOVE_RATIO", isPositive);
+        const retargetUs = 1000 * get("RETARGET_MS", isNonNegative);
+        const stallUs = 1000 * get("STALL_MS", isNonNegative);
+        const burstUs = get("PAIR_WINDOW_US", isNonNegative); // D24: how long a stall's backlog takes to arrive
+
+        const stats = {updates: 0, transitions: {}, malformed: 0};
+        let result = {state: "stopped", control: "clock", position: 0};
+        let state = "stopped";
+        let enteredUs = -Infinity; // host time of the update that entered `state`
+        let lastUs = null;
+        let lastE = 0;
+        let lastPlay = 0;
+        let eRoseUs = -Infinity; // the last update where expectedRatio went from 0 to > 0
+        let oldE = 0; // expectedRatio before its last change, and when that was, for RETARGET_MS
+        let eChangedUs = -Infinity;
+        let clockPosition = 0;
+        let takeoverPosition = 0;
+        let takeoverTicks = 0;
+        let lastTicks = null;
+        let tickUs = -Infinity; // the last update whose ticks changed, and the clock's position then
+        let tickClock = 0;
+        let armed = 0; // D24: the clock's advance at a silent takeover, until the first tick change decides
+        let absorb = 0; // D24: forward ticks after a stall-made takeover that the clock has already played
+        let peak = 0; // the furthest forward the platter has moved since the takeover
+        let burstEndUs = -Infinity; // D24: absorbing stops after this host time
+        // Host time each condition began to hold without a break, or null while it doesn't hold.
+        const since = {band: null, out: null, still: null, move: null, low: null};
+
+        const track = function(name, holds, t) {
+            if (!holds) {
+                since[name] = null;
+            } else if (since[name] === null) {
+                since[name] = t;
+            }
+        };
+        // The condition has held on every update for the last `us`, counted from no earlier than entering the
+        // state (the plan's T13: the settle timer starts on entering settling).
+        const heldFor = function(name, t, us) {
+            const s = since[name];
+            return s !== null && t - Math.max(s, enteredUs) >= us;
+        };
+        const heldOrScratching = function(r) {
+            return Math.abs(r) <= heldRatio ? "held" : "scratching";
+        };
+
+        // The plan's transition table, in its order; the first that matches wins.
+        const next = function(r, e, dev, t) {
+            const inBand = e > 0 && Math.abs(dev) <= handbackTol;
+            if (e > 0 && r < backspinRatio && state !== "stopped" && state !== "backspin") {
+                return "backspin"; // T1
+            }
+            switch (state) {
+            case "backspin":
+                if (e === 0 && heldFor("still", t, stopUs)) {
+                    return "stopped"; // T2
+                }
+                return e > 0 && r >= backspinExitRatio ? "scratching" : state; // T3
+            case "stopped":
+                if (heldFor("band", t, settleUs)) {
+                    return "motor_at_speed"; // T4
+                }
+                if (heldFor("move", t, takeoverUs)) {
+                    return "scratching"; // T5
+                }
+                // "low" needs e > 0, so its run never starts before e rose: T5a counts from the rise at the
+                // earliest.
+                if (heldFor("low", t, heldStartUs)) {
+                    return "held"; // T5a
+                }
+                if (e > 0 && t - eRoseUs > spinupUs && !inBand) {
+                    return heldOrScratching(r); // T6
+                }
+                return state;
+            case "motor_at_speed":
+                if (heldFor("out", t, takeoverUs)) {
+                    return heldOrScratching(r); // T7
+                }
+                return e === 0 ? "scratching" : state; // T8
+            case "held":
+            case "scratching":
+                if (state === "held" && Math.abs(r) > heldExitRatio) {
+                    return "scratching"; // T9
+                }
+                if (state === "scratching" && heldFor("low", t, takeoverUs)) {
+                    return "held"; // T10
+                }
+                if (inBand) {
+                    return "settling"; // T11
+                }
+                return heldFor("still", t, stopUs) ? "stopped" : state; // T12
+            case "settling":
+                if (e === 0) {
+                    return "scratching"; // T8
+                }
+                if (heldFor("band", t, settleUs)) {
+                    return "motor_at_speed"; // T13
+                }
+                return Math.abs(dev) > takeoverTol ? heldOrScratching(r) : state; // T14
+            }
+            return state;
+        };
+
+        const updateUnguarded = function(input) {
+            if (input === null || typeof input !== "object") {
+                return null;
+            }
+            // Each field is read once, so a getter can't answer differently between the check and the use.
+            const r = input.ratio;
+            const t = input.hostTimeUs;
+            const e = input.expectedRatio;
+            const ticks = input.ticks;
+            let play = input.playRatio;
+            const untrusted = input.untrusted === true;
+            if (play === undefined) {
+                play = e;
+            }
+            if (!isNumber(r) || !isNumber(t) || !isNonNegative(e) || !isNumber(ticks) || !isNumber(play) ||
+                (lastUs !== null && t < lastUs)) {
+                return null;
+            }
+            stats.updates++;
+            if (e > 0 && !(lastE > 0)) {
+                eRoseUs = t;
+            }
+            if (e !== lastE) {
+                oldE = lastE;
+                eChangedUs = t;
+            }
+            const dev = e > 0 ? r / e - 1 : NaN;
+            // RETARGET_MS: right after an expectedRatio change the at-speed band also covers the old value.
+            let devAtSpeed = Math.abs(dev);
+            if (retargetUs > 0 && e > 0 && oldE > 0 && t - eChangedUs < retargetUs) {
+                devAtSpeed = Math.min(devAtSpeed, Math.abs(r / oldE - 1));
+            }
+            track("band", e > 0 && Math.abs(dev) <= handbackTol, t);
+            track("out", e > 0 && devAtSpeed > takeoverTol, t);
+            track("still", e === 0 && Math.abs(r) <= stoppedRatio, t);
+            track("move", e === 0 && Math.abs(r) > moveRatio, t);
+            track("low", e > 0 && Math.abs(r) <= heldRatio, t);
+
+            const from = state;
+            const to = next(r, e, dev, t);
+            const wasClock = CLOCK_STATES[state] === true;
+            const isClock = CLOCK_STATES[to] === true;
+            if (to !== state) {
+                const key = state + ">" + to;
+                stats.transitions[key] = (stats.transitions[key] || 0) + 1;
+                state = to;
+                enteredUs = t;
+            }
+            // The switch is keyed to control, not to a transition: takeover snapshots the clock's position and
+            // the ticks, handback resumes the clock from the integrated platter position (the handback invariant).
+            // D24: a takeover from motor_at_speed after STALL_MS without a tick may be a host-side MIDI stall,
+            // whose burst then reports motion the clock has already played. The first tick change after it
+            // decides: if that sample is the decoder's `untrusted` one (a host gap while the device was still
+            // timing ticks under 5.8 ms apart), it was a stall, and the first forward ticks, up to the clock's
+            // advance since the last tick, are absorbed instead of moving the track twice. A dead hand stop
+            // ends with a saturation marker instead (the device saw no tick), and absorbs nothing, as does every
+            // other takeover. When T7 fires on that untrusted sample itself, the ticks it carries already count.
+            // Only the burst is absorbed: PAIR_WINDOW_US after the untrusted sample, what has been absorbed so far
+            // is final, so motion the stall hid (a hand slowing the record) still moves the track after it.
+            let position;
+            if (wasClock) {
+                clockPosition += lastPlay * nominal * (lastUs === null ? 0 : (t - lastUs) / 1e6);
+                const advance = Math.max(0, clockPosition - tickClock); // the clock's play since the last tick
+                const silent = from === "motor_at_speed" && t - tickUs >= stallUs;
+                if (ticks !== lastTicks) {
+                    tickUs = t;
+                    tickClock = clockPosition;
+                }
+                position = clockPosition;
+                if (!isClock) {
+                    takeoverPosition = position;
+                    takeoverTicks = ticks;
+                    peak = 0;
+                    absorb = 0;
+                    armed = 0;
+                    if (silent && ticks === lastTicks) {
+                        armed = advance;
+                    } else if (silent && untrusted) {
+                        absorb = Math.max(0, advance - (ticks - lastTicks));
+                        burstEndUs = t + burstUs;
+                    }
+                }
+            } else {
+                if (armed > 0 && ticks !== lastTicks) {
+                    absorb = untrusted ? armed : 0;
+                    burstEndUs = t + burstUs;
+                    armed = 0;
+                }
+                const moved = ticks - takeoverTicks;
+                if (absorb > 0 && t > burstEndUs) {
+                    absorb = Math.min(absorb, Math.max(0, peak));
+                }
+                peak = Math.max(peak, moved);
+                position = takeoverPosition + moved - Math.min(absorb, peak);
+                if (isClock) {
+                    clockPosition = position;
+                    tickUs = t;
+                    tickClock = position;
+                }
+            }
+            lastTicks = ticks;
+            lastUs = t;
+            lastE = e;
+            lastPlay = play;
+            result = {state: state, control: isClock ? "clock" : "platter", position: position};
+            return result;
+        };
+
+        const previous = function() {
+            stats.malformed++;
+            return Object.assign({}, result);
+        };
+
+        return {
+            update: function(input) {
+                try {
+                    const r = updateUnguarded(input);
+                    return r === null ? previous() : Object.assign({}, r);
+                } catch (ignored) {
+                    return previous();
+                }
+            },
+            stats: function() {
+                return {
+                    updates: stats.updates,
+                    transitions: Object.assign({}, stats.transitions),
+                    malformed: stats.malformed,
+                };
+            },
+        };
+    };
+
     return Object.freeze({
         DEFAULTS: DEFAULTS,
         createDecoder: createDecoder,
         createSpeedEstimator: createSpeedEstimator,
+        createStateMachine: createStateMachine,
     });
 })();

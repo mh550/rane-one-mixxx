@@ -14,6 +14,32 @@ Every session reads it at startup.
 
 ---
 
+### 2026-10-21 17:30 · M4-06 · passes
+
+- **Changed:**
+  - `mapping/rane-one-platter.js` gains `createStateMachine`: T1–T14 + T5a in the plan's order, condition timers clamped to state entry, ±3 %/±1 % hysteresis, `RETARGET_MS`, and a `position` keyed to control changes.
+  - New `tests/platter-state.test.mjs` (written first, red seen). `run-core.mjs` now reports the decoder's `untrusted` flag.
+  - Plan (as-built, invariant), D24, README. Tests 767 → 819.
+- **D24 *default* (a deviation from the plan, please check):**
+  - A probe found that a host stall of 60–80 ms at speed takes over (M4-05's stall-made `held`), and the burst's ticks then moved the track a second time. The track ended **116–162 ticks (58–81 ms) ahead**, an audible skip.
+  - Now a silent takeover from `motor_at_speed` is armed. It is confirmed only if the first tick after it is decoder-`untrusted`, and then it absorbs only the burst (2 ms window).
+  - Dead hand stops release with a marker, so they absorb 0. The 40–150 ms stall sweep ends within 3 ticks of the clock.
+- **Verified:**
+  - Every transition named in step 1 has its own test.
+  - The control rule is asserted on every scripted update. The ±2 % wobble never flips control.
+  - Handback lands within 1 tick of the integrated position, scripted and on the synth scratch.
+  - A +8 % fader step through the real estimator causes no transition. 22 malformed inputs return the previous result.
+  - Mutation checks: 14 mutants, all killed.
+  - `check.sh` green, 819.
+- **Review (Opus, 2 rounds):**
+  - Round 1: 2 Important, 5 Minor. The worst: the first D24 version absorbed about 160 ticks on a dead stop, a 126 ms dead zone. Fixed by the untrusted confirmation.
+  - Round 2: 3 Minor, all fixed or documented. The burst cap is built. D24's dependence on M5 check 2's saturation reading and on Mixxx's backlog timestamps is written into D24.
+- **Next (M4-07):**
+  - Pass `untrusted` from `runEstimator` output into `update`.
+  - M7 must feed the decoder's monotonic clock. A forward `hostTimeUs` outlier freezes the machine (deferred review Minor).
+  - T5a: the clock plays `HELD_START_MS` while a record is held through Play.
+- **Questions for Michael:** D24: keep it, or take the plan's rule with its up-to-81 ms skip per host stall? **Sent:** nothing to MIDI; no Mixxx was run.
+
 ### 2026-10-21 15:10 · M4-05 · passes
 
 - **Changed:**

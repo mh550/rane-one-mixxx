@@ -370,7 +370,8 @@ The state machine decides who drives the track. `position` makes sure the handov
 - **Takeover:** `positionAtTakeover` = the clock position at that update, and `ticksAtTakeover` = that update's
   `ticks`. The first platter-mode position equals the last clock position, so there is no jump.
 - **Handback invariant:** **on the update that hands back, the returned `position`
-  equals the integrated platter position `positionAtTakeover + (ticks − ticksAtTakeover)` to within one tick,
+  equals the integrated platter position `positionAtTakeover + (ticks − ticksAtTakeover)` (minus the ticks D24
+  absorbed after a confirmed host stall, 0 otherwise) to within one tick,
   and the clock resumes from exactly that value.** The clock never snaps back to where it would have been had
   nobody touched the record. So the music continues from where the hand left it, with no jump (M4-06 step 3).
 - **Speed at handback:** T13 only fires after `SETTLE_MS` within ±1 % of `e`. If `playRatio = e`, the speed step
@@ -378,6 +379,30 @@ The state machine decides who drives the track. `position` makes sure the handov
   (`e` 1.0, `playRatio` the fader's rate), the speed steps by \|playRatio − e\| at every handback, however clean
   the position is. M5 (§6 step 5) has to settle that before M7 picks a design. T2 and T12 hand back with the
   platter still (`e = 0`, Mixxx paused), so there is no speed step.
+- **As built (M4-06):**
+  - The condition timers count from no earlier than entering the state, which is the T13 rule made general.
+    Given the conditions, only T13 can tell the difference: on held → T9 → T11 the band holds one update before
+    settling.
+  - T5a needs `e > 0` in its condition, so its run can't start before `e` rose. "Since `e` rose" therefore needs
+    no timer of its own.
+  - Under the clock, each update adds the previous update's `playRatio` over the interval.
+  - Malformed input isn't counted in `updates`.
+  - `RETARGET_MS` keeps the old `e` as a second at-speed reference for T7 only.
+  - **D24 *default*** (a deviation from the takeover rule above): a takeover from `motor_at_speed` with no tick
+    change for `STALL_MS` is armed. If the first tick change after it is the decoder's `untrusted` sample, that
+    confirms a host stall, and the next forward ticks (up to the clock's advance since the last tick) are
+    absorbed, so the burst doesn't move the track twice. Measured: up to 81 ms of skip per stall without it.
+    Absorbing ends `PAIR_WINDOW_US` after the confirming sample (only the burst). D24's dead-stop safety rests
+    on M5 check 2's saturation reading. Under the wrap hypothesis a release would read `untrusted`.
+    A dead hand stop releases with a marker and absorbs nothing. `update` gains an optional `untrusted` input
+    (the glue passes the decoder sample's flag), and `tests/helpers/run-core.mjs` reports it. Where D24 absorbs,
+    the handback invariant reads: position = `positionAtTakeover + (ticks − ticksAtTakeover) − absorbed`.
+  - `playRatio` `null` is malformed, and a negative one runs the clock backwards. A forward jump in
+    `hostTimeUs` is not guarded: one outlier 60 s ahead moves the clock 120,000 ticks, and every later update is
+    then rejected as backwards (review Minor). **M7 must feed the decoder's monotonic clock**, and if that can't
+    be guaranteed, decide on a resync rule there.
+  - Known for M7: in `stopped` with `e > 0` the clock plays at `e` during the spin-up. A record held through
+    Play (T5a) has therefore already played `HELD_START_MS` of audio (300 ticks) before the platter takes over.
 - **What M7 must still decide (not M4):** which Mixxx control carries `position` under platter control. The spec
   names `scratch_position`, so M7 checks that 2.5.6 has it, or picks the best available control and records why.
   M7 also decides how the glue reads Mixxx's position at takeover. The core only promises that `position` is

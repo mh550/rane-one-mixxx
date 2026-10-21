@@ -4,7 +4,8 @@
 // Spec: docs/plans/2026-10-19-M4-platter-core.md, Decoder (Pairing) and Speed estimator (Heartbeat).
 export const HEARTBEAT_US = 20000;
 
-// records → [{ t, ticks, ratio, timed, heartbeat }] (t in µs, one entry per push), plus the estimator's stats.
+// records → [{ t, ticks, ratio, timed, heartbeat, untrusted }] (t in µs, one entry per push; untrusted: the
+// decoder's flag for a sample with no device time behind it), plus the estimator's stats.
 export function runEstimator(P, records, config = undefined) {
   const dec = P.createDecoder();
   const est = P.createSpeedEstimator(config);
@@ -13,7 +14,8 @@ export function runEstimator(P, records, config = undefined) {
   let nextBeat = records.length > 0 ? records[0].t_us + HEARTBEAT_US : 0;
   const push = (sample, heartbeat) => {
     const r = est.push(sample);
-    out.push({ t: sample.hostTimeUs, ticks: sample.ticks, ratio: r.ratio, timed: r.timed, heartbeat });
+    out.push({ t: sample.hostTimeUs, ticks: sample.ticks, ratio: r.ratio, timed: r.timed, heartbeat,
+      untrusted: sample.untrusted === true });
   };
   const beat = (t) => {
     const s = dec.flush(t);

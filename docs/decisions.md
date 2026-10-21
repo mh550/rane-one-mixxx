@@ -250,3 +250,36 @@ Newest last. `*default*` = taken as the simplest reversible default, waiting for
   "a scratch … nothing below −0.5…" in `tests/platter-speed.test.mjs`. To undo: restore the 0.1/0.125 gate in
   `createSpeedEstimator` (git history of M4-05) and drop the marker clamp. Michael: OK to drop the speed gate? It
   goes against the M4 plan as written, and D20's 0.1 question no longer applies. (2026-10-21)
+- **D24 *default* · After a host-side MIDI stall at speed, the burst's ticks don't move the track a second time.**
+  The plan's switch-over pairs the clock's position with the takeover update's ticks. After a stall those ticks are
+  stale. The estimator reads about 0 after `STALL_MS` (M4-05's known stall-made `held`), and T7 takes over while
+  the clock has already played the stall at speed. The burst then reports that same motion again. Measured on
+  synthetic stalls at 1.0 with the plan's rule: 60–80 ms stalls left the track **116–162 ticks (58–81 ms) ahead**
+  of the untouched clock, and the skip landed when the burst arrived. What D24 does:
+  - **Arming.** It applies to a takeover from `motor_at_speed` that comes `STALL_MS` or more after the last tick
+    change. Any other takeover absorbs nothing.
+  - **Confirmation.** The first tick change after the takeover decides. If that sample is the decoder's
+    `untrusted` one (a host gap of more than 20 ms while the device still timed its ticks under 5.8 ms apart), it
+    was a stall. The next forward ticks are then absorbed, up to the clock's advance since the last tick. If T7
+    fires on that untrusted sample itself, the ticks the sample carries are taken off the advance.
+  - **Dead hand stop.** A dead stop with no dither ends with a saturation marker instead (the device saw no tick),
+    so it absorbs nothing and the track follows the record at once. The first version absorbed about 160 ticks
+    there, a 126 ms dead zone on release (Opus review of M4-06, Important).
+  - **Only the burst.** What has been absorbed `PAIR_WINDOW_US` (2 ms) after the confirming sample is final. If a
+    hand slowed the record during the stall, the burst carries fewer ticks than the clock played, and the motion
+    after it still moves the track (review round 2). The synth delivers a backlog at one host time. A real one
+    spread over more than 2 ms would be under-absorbed: a smaller skip, never a dead zone.
+  - Backward motion always counts. Position never steps, it only waits.
+  - `update` takes an optional `untrusted`, and only `true` counts. Without it, D24 never confirms, and the plan's
+    rule applies.
+
+  Tests are in `tests/platter-state.test.mjs` ("D24 …"). The 40–150 ms stall sweep ends within 3 ticks of the
+  clock. The dead-stop synth absorbs 0. A first tick that isn't untrusted absorbs 0. So does T5a. Where D24
+  absorbs, the handback position is the plan's integrated platter position minus the absorbed ticks.
+  Two UNVERIFIED dependencies:
+  - **The saturation reading of 16382/16383 (M5 check 2).** Under the Twelve wrap hypothesis (synth
+    `saturate: false`), a dead stop's release reads `untrusted`, and D24 would bring back the 126 ms dead zone.
+    The capture favours saturation (16383 ×274, no delta above 16,304).
+  - **How Mixxx delivers a stalled backlog (M7).** If it keeps the original timestamps, no host gap exceeds
+    20 ms, nothing is untrusted and D24 never confirms. That is safe, and the plan's rule and its skip apply. To undo: drop `armed`/`absorb` from `createStateMachine` and the `untrusted` input. Michael: keep it, or take
+  the plan's rule and the up-to-81 ms skip per stall? (2026-10-21)

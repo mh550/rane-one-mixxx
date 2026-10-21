@@ -53,7 +53,9 @@ Recording the One is read-only; Michael's morning session is in [`HARDWARE-TESTS
 - `mapping/rane-one-platter.js` (pure, global `RaneOnePlatter`): `createDecoder()` turns CC 6 + pitch-bend pairs
   into `{ticks, timer, hostTimeUs}` samples (unwraps mod 128 and mod 16384, 16382/16383 as markers), and
   `createSpeedEstimator()` turns samples and heartbeats into `{ratio, timed}` (1-Euro filter on the device
-  timestamps, D22; host time only for samples without device time, D23). Tests load it with
+  timestamps, D22; host time only for samples without device time, D23), and `createStateMachine()` turns
+  ratios into `{state, control, position}` (six states, clock or platter control with ±3 %/±1 % hysteresis, and a
+  track position that never jumps when control changes; D24 for host stalls). Tests load it with
   `tests/helpers/load-platter.mjs` and run it over JSONL with `tests/helpers/run-core.mjs`;
   `node tests/helpers/filter-bench.mjs` re-measures the filter choice. The
   [M4 plan](docs/plans/2026-10-19-M4-platter-core.md) has the rules.
