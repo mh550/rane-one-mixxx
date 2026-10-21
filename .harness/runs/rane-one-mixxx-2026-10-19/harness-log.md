@@ -34,3 +34,4 @@
 - 2026-10-21 10:28 · M3-04 · claude-opus-5-5 · passes=true · 10 min · 18/28 passing
 - 2026-10-21 10:49 · M3-05 · claude-opus-5-5 · passes=true · 20 min · 19/28 passing
 - 2026-10-21 11:01 · M3-06 · claude-opus-5-5 · passes=true · 11 min · 20/28 passing
+- 2026-10-21 11:03 · verify M3: M3-05 failed the re-check, back in the queue (one more attempt)
