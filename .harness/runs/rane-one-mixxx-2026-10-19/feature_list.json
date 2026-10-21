@@ -151,7 +151,7 @@
         "The session directory name is `captures/<YYYY-MM-DD>-<label>/` and the tool refuses to overwrite an existing session unless `--resume` is given.",
         "npm test is green."
       ],
-      "passes": false
+      "passes": true
     },
     {
       "id": "M2-07", "milestone": "M2", "kind": "docs", "model": "sonnet",

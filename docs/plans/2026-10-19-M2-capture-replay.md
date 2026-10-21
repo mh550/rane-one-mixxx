@@ -372,7 +372,9 @@ faders at centre (the centre detent), 33 selected, Stop Time and torque as Micha
 them into the setup note), both platters still, source selectors on USB.
 
 The §6 steps, with each recording's prompt, file and expected duration. Durations include reading the prompt.
-Timed steps stop by themselves.
+Timed steps stop by themselves. **As built (M2-06, D17):** the numbers and the 28.15 min total below are the plan's.
+The tool numbers the recordings 01–34, with 8 of them as optional extras at the end. See "As built" after the
+totals; `tools/capture-session --list` is the source of truth.
 
 **§6.1 Power-on dump:** "power the One off, start recording, power it on, wait 10 s."
 
@@ -464,8 +466,43 @@ writes one fixed JSONL line and records its arguments, or with `--device <fifo>`
 that `r` overwrites, that `s` writes `skipped`, the README lines, that an existing directory is refused without
 `--resume`, the `--list` total, and the power-off/Enter/power-on wording and the align/ten-turns wording.
 
+**As built (M2-06):**
+- **Numbering and extras (D17 *default*):** the main session is `01-power-on` … `26-strip`, 24.75 min in the 7
+  groups. The order is §6.1 `01`, §6.2 `02`–`06`, §6.3 deck 1 `07`–`11` (slow, fast, ten, touch, alt) and deck 2
+  `12`–`14` (slow, ten, touch), §6.4 deck 1 `15`–`20` and deck 2 `21`–`22` (33, 45), §6.5 `23`–`24`, §6.6 `25` and
+  §6.7 `26`. Optional extras come after it, each skippable with `s`, 4.40 min in all: `27`/`28-census-d<n>-pads-shift`
+  (Shift pads in every mode but the first), `29-hand-d2-fast`, `30-hand-d2-alt`, `31-motor-d2-hold`,
+  `32-motor-d2-backspin`, `33-motor-d2-stop-min` and `34-motor-d2-stop-max`. The main pad steps keep each mode
+  unshifted plus Shift in the first mode (1.4 min each). The 45 step rings its bell at 5 s and 65 s. The hold step
+  starts the motor itself if it isn't running. `23-pitch-d1` says to stop deck 2's motor first.
+- **Input:** each answer is a line (Enter, `s`, `r` or `k`). A line typed while a recording runs stops it, timed
+  steps included. At a terminal, keys pressed before a question is shown are dropped, so an extra Enter can't
+  answer "keep" unseen. Piped input is a script, so the tests' lines all count. A take with 0 messages needs `k`
+  to be kept. A stop waits until the capture has created its output file (or 2 s have passed). tools/capture
+  installs its SIGINT handler before it creates the file, so an early stop can't kill it before the take exists.
+  End of input exits 1, telling you to resume with `--resume`.
+- **Takes:** each attempt records to `<nn>-<step>.jsonl.part`, which `*.jsonl` globs (census) don't pick up. It is
+  renamed to `.jsonl` only when kept, and tools/capture is never given `--force`. A take interrupted by Ctrl-C
+  stays as `.part`; `--resume` shows its message count and offers it for review (Enter keeps it, `r`
+  re-records). A capture that fails after recording something (exit 1, "device gone") offers `k` to keep the
+  partial take, marked `partial: capture exit 1` in README.
+- **Power-on:** the port must leave `amidi -l` within 30 s of Enter. If it doesn't (a standby that keeps USB
+  alive), the tool asks Michael to leave the One off and unplug its USB cable, then waits 30 s more. Only once
+  the port is gone does it record with `--wait 60 --seconds 10`, saying "don't press Enter: it cancels". If the
+  port never goes away, the attempt fails and is offered again; it is never recorded with the port still there.
+- **Resume after midnight:** with `--resume` and no session for today, the newest `<date>-<label>` is resumed.
+- **README:** the header holds the date, `git rev-parse --short HEAD`, `Port: <name> = hw:…` (or "not listed by
+  amidi -l at the start", or `Device: <path>`) and the setup note. After it comes `## Steps`, with lines in session
+  order (lines for files not in the step list, from an older numbering, are kept after them). The message count
+  comes from the take's file. The seconds come from capture's summary line (wall time if
+  there is none), plus `dropped <n>` when the parser dropped bytes. On `--resume` the header is kept as it is.
+- **Options for tests:** `--capture-cmd <cmd>` (a stub given capture's arguments) and `--captures-dir <dir>`.
+  `--device <path>` skips the power-on port watch: there is no name to watch.
+- `amidi -l` parsing moved to `tools/lib/amidi.mjs`, which tools/capture now uses too.
+
 **Live use is Michael's, staged** (so `HARDWARE-TESTS.md` copies it):
-1. Dry run with no hardware involved: `tools/capture-session --list` shows the 7 groups and 28.15 min.
+1. Dry run with no hardware involved: `tools/capture-session --list` shows the 7 groups, 24.75 min, and the
+   extras, 4.40 min (D17).
 2. A 5 s check with the One on and Mixxx closed: `tools/capture --port 'Rane ONE MIDI 1' --seconds 5 --out
    /tmp/check.jsonl`, wiggling one knob. The file should have `cc` lines. Exit 5 means another program holds the
    port: close it.
@@ -484,8 +521,8 @@ M2-07 writes `HARDWARE-TESTS.md` at the repo root. Its sections and what each ho
 - **Run:** the staged commands above: `--list`, the 5 s `tools/capture` check, then `tools/capture-session --label
   census`, with what `r`, `s` and Enter do. The fallback for when `tools/capture` itself fails: `arecordmidi -p
   'Rane ONE' -b 60 -t 1000 captures/<session>/<nn>-<step>.mid`, Ctrl-C, then `tools/capture-convert` on the file.
-- **Time needed:** the table above, per group: 28.15 min of steps (D15 *default*; over M2-07's 25 until Michael
-  decides), plus about 5 min of setup that is not a step.
+- **Time needed:** per group as `--list` prints it: 24.75 min of steps in the 7 groups, then 4.40 min of
+  optional extras (D17 *default*), plus about 5 min of setup that is not a step.
 - **Commit:** `git add captures/<date>-census && git commit -m "captures: <date>-census (capture session, <n>
   steps, <skipped> skipped)"`, then push. About 100 MB of JSONL, ≈ 12 MB once git packs it. Every file stays far
   under GitHub's limits.

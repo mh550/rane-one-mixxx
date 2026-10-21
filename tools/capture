@@ -12,6 +12,7 @@ import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { createParser } from "./lib/midi-parse.mjs";
 import { createJsonlWriter, toRecord } from "./lib/jsonl.mjs";
+import { parseAmidiList, findInputs } from "./lib/amidi.mjs";
 
 const USAGE = "usage: tools/capture (--port <name> | --device <path>) --out <file.jsonl> [--seconds <n>] [--wait <s>] [--force]";
 const HELP = `${USAGE}
@@ -116,7 +117,6 @@ const fail = (msg, code = 1) => {
   process.exit(code);
 };
 
-// `amidi -l` rows: "IO  hw:2,0,0  Rane ONE MIDI 1". The name is everything after the device column.
 async function listPorts() {
   let stdout;
   try {
@@ -124,12 +124,7 @@ async function listPorts() {
   } catch (err) {
     fail(`amidi -l failed: ${err.message.trim()}`);
   }
-  const ports = [];
-  for (const line of stdout.split("\n").slice(1)) {
-    const m = /^\s*(\S+)\s+hw:(\d+),(\d+)(?:,(\d+))?\s+(.*?)\s*$/.exec(line);
-    if (m) ports.push({ dir: m[1], hw: `hw:${m[2]},${m[3]}${m[4] === undefined ? "" : `,${m[4]}`}`, card: m[2], dev: m[3], sub: m[4], name: m[5] });
-  }
-  return ports;
+  return parseAmidiList(stdout);
 }
 
 let stopping = null; // why the capture stops, once a stop was asked for
@@ -148,7 +143,7 @@ if (opts.port !== undefined) {
   let found = [];
   for (;;) {
     ports = await listPorts();
-    found = ports.filter((p) => p.name === opts.port && p.dir.includes("I"));
+    found = findInputs(ports, opts.port);
     if (found.length || Date.now() >= deadline || stopping) break;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }

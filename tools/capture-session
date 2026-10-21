@@ -1,0 +1,381 @@
+#!/usr/bin/env node
+// Walks Michael through the spec §6 capture session, one tools/capture recording per step, into
+// captures/<YYYY-MM-DD>-<label>/<nn>-<step>.jsonl with a README.md line per step. It only records: nothing is sent
+// to the One and ~/.rane-armed is not read. The steps and README rules live in tools/lib/capture-session.mjs.
+// Exit: 0 every step kept or skipped · 1 refused, input ended or a failure · 2 usage · 130 Ctrl-C
+// Spec: docs/plans/2026-10-19-M2-capture-replay.md, section "Capture session".
+import fs from "node:fs";
+import { join } from "node:path";
+import { spawn, execFileSync } from "node:child_process";
+import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
+import { setTimeout as sleep } from "node:timers/promises";
+import { parseAmidiList, findInputs } from "./lib/amidi.mjs";
+import { STEPS, BEFORE, LABEL, plural, formatList, localDate, stepLine, readmeHeader, parseReadme, formatReadme } from "./lib/capture-session.mjs";
+
+const USAGE = "usage: tools/capture-session [--label <label>] [--resume] [--port <name> | --device <path>] [--capture-cmd <cmd>] [--captures-dir <dir>]\n       tools/capture-session --list";
+const HELP = `${USAGE}
+Walks you through the spec §6 capture session, one recording per step, into captures/<YYYY-MM-DD>-<label>/:
+<nn>-<step>.jsonl per step (tools/capture's M2 JSONL) and README.md with one line per step and your note.
+  --label <label>      the session directory's label (default census; a-z, 0-9 and -)
+  --resume             continue an existing session at the first step with no README line
+  --list               print the §6 groups, the steps and their expected minutes, then exit
+  --port <name>        the MIDI input to record (default 'Rane ONE MIDI 1'), as \`amidi -l\` names it
+  --device <path>      record this rawmidi device or FIFO instead (tests, last resort)
+  --capture-cmd <cmd>  run this instead of tools/capture, with the same arguments (tests)
+  --captures-dir <dir> where session directories go (default: this checkout's captures/)
+Keys, each followed by Enter:
+  at a step:           Enter starts the recording, s skips the step (you are asked for a note)
+  while recording:     Enter stops it (timed steps also stop by themselves, with a bell)
+  after a recording:   Enter keeps the take, r re-records it; then a one-line note (an empty take needs k)
+  after a failure:     Enter tries again, s skips; k keeps what it recorded, as a partial take
+  Ctrl-C               stops: a recording in progress is kept unreviewed and --resume offers it for review
+Takes are recorded to <nn>-<step>.jsonl.part and renamed to .jsonl when kept.
+Only tools/capture runs (read-only): nothing is sent to the One, and ~/.rane-armed is not needed.
+Exit: 0 every step kept or skipped · 1 refused, input ended or a failure · 2 usage · 130 Ctrl-C
+`;
+
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
+const CAPTURE = fileURLToPath(new URL("capture", import.meta.url));
+const PORT = "Rane ONE MIDI 1";
+const READY_MS = 2000; // a stop waits up to this long for the capture to have created its output
+// How long the power-on step waits for the port to go away after Enter, then as long again after asking to unplug
+// USB. CAPTURE_SESSION_VANISH_S shortens it for the tests.
+const VANISH_S = Number(process.env.CAPTURE_SESSION_VANISH_S) || 30;
+
+function usage(why) {
+  if (why) process.stderr.write(`capture-session: ${why}\n`);
+  process.stderr.write(USAGE + "\n");
+  process.exit(2);
+}
+const say = (msg) => process.stdout.write(msg + "\n");
+const fail = (msg, code = 1) => {
+  process.stderr.write(`capture-session: ${msg}\n`);
+  process.exit(code);
+};
+
+const args = process.argv.slice(2);
+if (args.length === 1 && args[0] === "--help") {
+  process.stdout.write(HELP);
+  process.exit(0);
+}
+const opt = {};
+for (let i = 0; i < args.length; i++) {
+  const a = args[i];
+  if (a === "--resume" || a === "--list") {
+    if (opt[a.slice(2)]) usage(`${a} given twice`);
+    opt[a.slice(2)] = true;
+  } else if (["--label", "--port", "--device", "--capture-cmd", "--captures-dir"].includes(a)) {
+    const key = a.slice(2);
+    if (key in opt) usage(`${a} given twice`);
+    const v = args[i + 1];
+    if (v === undefined || v === "" || v.startsWith("--")) usage(`${a} needs a value`);
+    opt[key] = args[++i];
+  } else usage(`unknown argument ${a}`);
+}
+if (opt.list) {
+  if (Object.keys(opt).length > 1) usage("--list takes no other option");
+  process.stdout.write(formatList());
+  process.exit(0);
+}
+if ("port" in opt && "device" in opt) usage("give at most one of --port and --device");
+const label = opt.label ?? "census";
+if (!LABEL.test(label)) usage(`--label must be lowercase letters, digits and -, starting with a letter or digit`);
+const port = opt.device === undefined ? opt.port ?? PORT : null;
+const captureCmd = opt["capture-cmd"] ?? CAPTURE;
+
+// Lines from stdin. A wait can be cancelled, so a line typed later stays queued for the next question.
+const lines = (() => {
+  const queue = [], waiters = [];
+  let ended = false;
+  const rl = createInterface({ input: process.stdin, terminal: false });
+  rl.on("line", (l) => (waiters.length ? waiters.shift()(l) : queue.push(l)));
+  rl.on("close", () => {
+    ended = true;
+    while (waiters.length) waiters.shift()(null);
+  });
+  return {
+    // { promise: the line, or null at the end of input; cancel() }
+    next() {
+      if (queue.length) return { promise: Promise.resolve(queue.shift()), cancel() {} };
+      if (ended) return { promise: Promise.resolve(null), cancel() {} };
+      let w;
+      const promise = new Promise((resolve) => (w = resolve));
+      waiters.push(w);
+      return { promise, cancel: () => waiters.includes(w) && waiters.splice(waiters.indexOf(w), 1) };
+    },
+    drain: () => void queue.splice(0),
+  };
+})();
+
+let current = null; // the step being worked on, for the input-ended message
+async function ask(question, answers) {
+  // At a terminal, keys pressed before the question was shown (an extra Enter after a timed step) are dropped, so
+  // they can't answer it unseen. Piped input (the tests) is a script: every line is meant.
+  if (process.stdin.isTTY) lines.drain();
+  for (;;) {
+    process.stdout.write(question + " ");
+    const line = await lines.next().promise;
+    if (line === null) {
+      process.stdout.write("\n");
+      fail(`input ended${current ? ` at ${current.file}` : ""}; continue with: tools/capture-session --label ${label} --resume`);
+    }
+    const a = line.trim();
+    if (answers === null || answers.includes(a)) return a;
+    say(`  (type ${answers.map((x) => x === "" ? "Enter" : x).join(" or ")})`);
+  }
+}
+
+function amidiPorts() {
+  try {
+    return parseAmidiList(execFileSync("amidi", ["-l"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }));
+  } catch (err) {
+    process.stderr.write(`capture-session: amidi -l failed: ${String(err.message).trim()}\n`);
+    return [];
+  }
+}
+const portListed = () => findInputs(amidiPorts(), port).length > 0;
+
+function gitSha() {
+  try {
+    return execFileSync("git", ["-C", ROOT, "rev-parse", "--short", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  } catch {
+    return "unknown";
+  }
+}
+
+// --- The session directory -------------------------------------------------------------------------------------
+const date = localDate(new Date());
+const root = opt["captures-dir"] ?? join(ROOT, "captures");
+let name = `${date}-${label}`;
+if (opt.resume && !fs.existsSync(join(root, name))) {
+  // A session started before midnight: resume the newest one with this label.
+  const older = (fs.existsSync(root) ? fs.readdirSync(root) : []).filter((f) => f.length === 11 + label.length
+    && /^\d{4}-\d\d-\d\d-/.test(f) && f.slice(11) === label).sort();
+  if (older.length) name = older.at(-1);
+}
+const dir = join(root, name);
+const readmePath = join(dir, "README.md");
+if (fs.existsSync(dir) && !opt.resume) fail(`${dir} exists; continue it with --resume, or pick another --label`);
+if (!fs.existsSync(dir) && opt.resume) fail(`no session at ${dir} (or an earlier date with label ${label}) to resume`);
+const resumeHint = () => `tools/capture-session --label ${label} --resume`;
+
+let interrupted = false;
+let recording = null; // { child, closed } while a capture runs
+process.on("SIGINT", () => {
+  interrupted = true;
+  if (!recording) {
+    process.stdout.write("\n");
+    fail(fs.existsSync(dir) ? `stopped; continue with: ${resumeHint()}` : "stopped; nothing was recorded", 130);
+  }
+  stopRecording(); // in a terminal the capture got the Ctrl-C too; its stop is idempotent
+});
+
+// SIGINT is tools/capture's clean stop, but one sent before its handlers are set up kills it outright, losing the
+// take. Its output file appearing shows they are, so a stop waits for that (or READY_MS: it may be waiting for
+// a port to appear).
+async function stopRecording() {
+  const r = recording;
+  if (!r) return;
+  while (!r.closed() && !fs.existsSync(r.out) && Date.now() - r.t0 < READY_MS) await sleep(20);
+  if (!r.closed()) r.child.kill("SIGINT");
+}
+process.on("exit", () => {
+  if (recording && recording.child.exitCode === null && recording.child.signalCode === null) recording.child.kill("SIGINT");
+});
+
+let header, done;
+const existing = opt.resume && fs.existsSync(readmePath) ? parseReadme(fs.readFileSync(readmePath, "utf8")) : null;
+if (existing) {
+  ({ header } = existing);
+  done = existing.lines;
+} else {
+  let source;
+  if (port === null) source = `Device: ${opt.device}`;
+  else {
+    const found = findInputs(amidiPorts(), port);
+    source = found.length ? `Port: ${port} = ${found.map((p) => p.hw).join(", ")}` : `Port: ${port} (not listed by amidi -l at the start)`;
+  }
+  say(BEFORE);
+  const setup = await ask("\nSetup note (Stop Time and torque switch positions, anything unusual), then Enter:", null);
+  header = readmeHeader({ name, date, sha: gitSha(), source, setup });
+  done = new Map();
+}
+fs.mkdirSync(dir, { recursive: true });
+const writeReadme = () => fs.writeFileSync(readmePath, formatReadme(header, done));
+writeReadme();
+say(`\nSession ${dir}`);
+
+// --- One recording -----------------------------------------------------------------------------------------------
+// Each take is recorded to <file>.part and renamed to <file> only when kept, so a rejected, failed or interrupted
+// take never replaces or removes a kept one; an interrupted take stays as .part and --resume offers it for review.
+const elapsed = (t0) => (Date.now() - t0) / 1000;
+const partOf = (step) => join(dir, `${step.file}.part`);
+const countLines = (path) => fs.existsSync(path) ? fs.readFileSync(path, "utf8").split("\n").filter(Boolean).length : 0;
+
+// Runs one capture into the step's .part file; resolves with { code, signal, seconds, dropped } once it has closed.
+async function record(step, extraArgs) {
+  const out = partOf(step);
+  const capArgs = [...(port === null ? ["--device", opt.device] : ["--port", port]), "--out", out, ...extraArgs];
+  if (step.seconds) capArgs.push("--seconds", String(step.seconds));
+  // The previous attempt's .part goes first: the new capture's output appearing then shows it is running, with its
+  // stop handlers installed (tools/capture sets them up before it creates the file).
+  fs.rmSync(out, { force: true });
+  const t0 = Date.now();
+  // stdin ignored: the session owns the keyboard. Same process group, so a terminal Ctrl-C reaches it too.
+  const child = spawn(captureCmd, capArgs, { stdio: ["ignore", "ignore", "pipe"] });
+  let stderr = "";
+  child.stderr.on("data", (d) => {
+    stderr += d;
+    process.stderr.write(d);
+  });
+  let hasClosed = false;
+  const result = new Promise((resolve) => {
+    child.on("error", (err) => resolve({ code: null, error: err }));
+    child.on("close", (code, signal) => resolve({ code, signal }));
+  }).finally(() => (hasClosed = true));
+  recording = { child, out, t0, closed: () => hasClosed };
+  const timers = (step.bells ?? []).map(([at, what]) => setTimeout(() => say(`\x07  ${at} s: ${what}`), at * 1000));
+  const tick = process.stdout.isTTY ? setInterval(() => process.stdout.write(`\r  ${elapsed(t0).toFixed(0)} s `), 1000) : null;
+  if (extraArgs.includes("--wait")) say(`  RECORDING ${step.file}: waiting up to 60 s for the port, then recording ${step.seconds} s from when it appears. Don't press Enter: it cancels.`);
+  else if (step.seconds) say(`  RECORDING ${step.file}: stops by itself after ${step.seconds} s (Enter stops it early)`);
+  else say(`  RECORDING ${step.file}: Enter stops it`);
+
+  const stop = lines.next();
+  const first = await Promise.race([result.then(() => "closed"), stop.promise.then(() => "line")]);
+  const stopped = first === "line";
+  if (stopped) await stopRecording();
+  else stop.cancel();
+  const { code, signal, error } = await result;
+  timers.forEach(clearTimeout);
+  if (tick) {
+    clearInterval(tick);
+    process.stdout.write("\n");
+  }
+  recording = null;
+  if (error) fail(`cannot run ${captureCmd}: ${error.message}`);
+  if (interrupted) fail(`stopped; the take is kept unreviewed as ${out} and --resume offers it: ${resumeHint()}`, 130);
+  if (!stopped && code === 0 && step.seconds) say("\x07  time's up");
+  // capture's summary line: "stopped: 1532 messages (cc 1500, pb 32), dropped 0, 31.2 s"
+  const m = /(\d+) messages \(.*\), dropped (\d+), ([\d.]+) s\s*$/.exec(stderr);
+  return { code, signal, stopped, seconds: m ? Number(m[3]) : elapsed(t0), dropped: m ? Number(m[2]) : 0 };
+}
+
+// Waits up to s seconds for the port to leave `amidi -l`; true once it has.
+async function vanished(s) {
+  const deadline = Date.now() + s * 1000;
+  while (portListed()) {
+    if (Date.now() >= deadline) return false;
+    await sleep(250);
+  }
+  return true;
+}
+
+// The power-on step: the port has to be gone before recording starts, so the recording catches it appearing.
+// Resolves with { args, remark } for the capture, or { fail } when the port never went away.
+async function powerOn() {
+  if (port === null) {
+    say("  RECORDING: power on now");
+    return { args: [], remark: "" };
+  }
+  let remark = "";
+  if (portListed()) {
+    say("  still there: is it off? Wait for RECORDING before powering on");
+    if (!(await vanished(VANISH_S))) {
+      say(`  The port is still listed after ${VANISH_S} s: the One may be in a standby that keeps USB alive.`);
+      say("  Leave it off and unplug its USB cable; plug it back in when RECORDING shows.");
+      if (!(await vanished(VANISH_S))) return { fail: `the port never went away (${2 * VANISH_S} s)` };
+      remark = `port stayed listed ${VANISH_S} s after power-off`;
+    }
+  }
+  say(`  RECORDING: power on now${remark ? " (or plug the USB cable back in)" : ""}`);
+  return { args: ["--wait", "60"], remark };
+}
+
+function why(step, r) {
+  if (r.code === 4) return "the One's MIDI port isn't there: is it powered on, and is its USB cable plugged in?";
+  if (r.code === 5) return "the port is busy: close Mixxx (and Serato, aseqdump or arecordmidi), then try again";
+  if (r.stopped) return "it was stopped before it got going (see capture's message above)";
+  if (step.powerOn) return "see capture's message above: the port didn't appear within 60 s, or a USB re-enumeration cut the recording";
+  return "see capture's message above";
+}
+
+async function runStep(step) {
+  current = step;
+  const part = partOf(step);
+  const header = `\n[${step.nn}/${STEPS.length}] ${step.file} · §6.${step.group} ${step.title}${step.extra ? " (optional extra)" : ""} · about ${step.minutes} min`;
+  say(header);
+  say(`  ${step.prompt}`);
+  let take = null; // { messages, seconds, dropped, remark } once there is one to review
+  let a;
+  const before = countLines(part);
+  if (before > 0) {
+    // Last recorded in an interrupted run: its duration is up to its last message.
+    const last = JSON.parse(fs.readFileSync(part, "utf8").trimEnd().split("\n").at(-1)).t_us;
+    say(`  There is an unreviewed take from before: ${plural(before, "message")}.`);
+    take = { messages: before, seconds: last / 1e6, dropped: 0, remark: "unreviewed take from an interrupted run" };
+  } else a = await ask("  Enter starts the recording, s skips:", ["", "s"]);
+  for (;;) {
+    if (!take) {
+      if (a === "s") {
+        const note = await ask("  Note for the README (Enter for none):", null);
+        fs.rmSync(part, { force: true });
+        done.set(step.file, stepLine(step, { skipped: true, note }));
+        return writeReadme();
+      }
+      const p = step.powerOn ? await powerOn() : { args: [], remark: "" };
+      if (p.fail) {
+        say(`  ${p.fail}`);
+        a = await ask("  Enter tries again, s skips this step:", ["", "s"]);
+        continue;
+      }
+      const r = await record(step, p.args);
+      const got = countLines(part);
+      if (r.code !== 0) {
+        say(`  The capture failed (${r.code === null ? `killed by ${r.signal}` : `exit ${r.code}`}): ${why(step, r)}`);
+        if (r.code === 2) fail("capture refused its arguments; this is a bug in capture-session");
+        if (got > 0) {
+          a = await ask(`  Enter tries again, k keeps the partial take (${plural(got, "message")}), s skips this step:`, ["", "k", "s"]);
+          if (a !== "k") continue;
+          take = { partial: true, messages: got, seconds: r.seconds, dropped: r.dropped, remark: [p.remark, `partial: capture exit ${r.code ?? r.signal}`].filter(Boolean).join("; ") };
+        } else {
+          a = await ask("  Enter tries again, s skips this step:", ["", "s"]);
+          continue;
+        }
+      } else take = { messages: got, seconds: r.seconds, dropped: r.dropped, remark: p.remark };
+    }
+    let keep = "k"; // a partial take kept with k is not asked again
+    if (!take.partial) {
+      say(`  ${plural(take.messages, "message")} in ${take.seconds.toFixed(1)} s${take.messages ? "" : ": nothing came in. Is the One on?"}`);
+      keep = take.messages
+        ? await ask("  Enter keeps the take, r re-records it:", ["", "r"])
+        : await ask("  k keeps it anyway, r re-records it:", ["k", "r"]);
+    }
+    if (keep === "r") {
+      take = null;
+      say(`  ${step.prompt}`);
+      a = await ask("  Enter starts the recording again, s skips:", ["", "s"]);
+      continue;
+    }
+    const note = await ask("  Note for the README (Enter for none):", null);
+    fs.renameSync(part, join(dir, step.file));
+    const { messages, seconds, dropped, remark } = take;
+    done.set(step.file, stepLine(step, { messages, seconds, dropped, remark, note }));
+    return writeReadme();
+  }
+}
+
+let announcedExtras = false;
+for (const step of STEPS) {
+  if (done.has(step.file)) continue;
+  if (step.extra && !announcedExtras) {
+    announcedExtras = true;
+    say("\nThe 7 groups of spec §6 are done. What follows are optional extras: s skips each one.");
+  }
+  await runStep(step);
+}
+current = null;
+const skipped = [...done.values()].filter((l) => / · skipped · /.test(l)).length;
+say(`\nDone: ${done.size} steps in ${readmePath} (${skipped} skipped). Commit with:`);
+say(`  git add ${opt["captures-dir"] === undefined ? join("captures", name) : dir} && git commit -m "captures: ${name} (capture session, ${done.size} steps, ${skipped} skipped)"`);
+process.exit(0);

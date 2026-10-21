@@ -100,6 +100,7 @@ Newest last. `*default*` = taken as the simplest reversible default, waiting for
   controller, and dropping §6 content loses census rows M6 needs. If Michael wants 25: pads with Shift in one mode
   only (−2 min), and the 45 step at 30 s (−1 min). Plan: `docs/plans/2026-10-19-M2-capture-replay.md` § Capture
   session. (2026-10-20)
+  **Superseded in part by D17** (2026-10-21): the timing stays honest, but some recordings became optional extras.
 - **D16 *default* · `tools/capture-convert` accepts divided SysEx and refuses dropped bytes.** The M2 plan said an
   F0 event must make exactly one message. SMF 1.0 lets a long SysEx be split into an F0 packet without F7 plus F7
   continuations, and arecordmidi is believed to write long SysEx that way (UNVERIFIED: no SysEx from the One
@@ -109,3 +110,14 @@ Newest last. `*default*` = taken as the simplest reversible default, waiting for
   `--allow-dropped`, because `bytes` is the ground truth and the JSONL can't show them. `--force` replaces the
   output through a temp file and rename; without it, an existing output identical to the conversion is a no-op
   (exit 0), so the step command re-runs on a committed file. Found by the M2-02 review. (2026-10-20)
+- **D17 *default* · The capture session is 24.75 min of §6 steps, plus 4.4 min of optional extras at the end.**
+  M2-06 step 2 (and M2-07 step 1) still say "under 25 minutes", and D15's two cuts only reach 25.15. Estimates are
+  kept honest (D15) and no §6 content is dropped. Eight recordings move to the end of the session as extras that
+  `tools/capture-session` offers after §6.7, each skippable with `s`: deck pads with Shift in every mode but the
+  first (deck 1 and 2, 1.1 min each), and deck 2's fast and other-mode hand turns, motor hold, backspin and both
+  Stop Time stops (2.2 min). Why these: deck 1 covers each behaviour in the main session, deck 2's channel and
+  rates are still in it (slow, ten turns, touch, 33, 45, pitch), and the Shift pattern on pads shows in one mode.
+  The main pad steps grew from 2.0 to 1.4 + 1.1 min, because 2.0 was under the 128 presses it asked for. `--list`
+  prints the 7 groups (24.75 min), then the extras (4.40 min). To undo it: set `extra: false` on those steps in
+  `tools/lib/capture-session.mjs` (the total goes to 29.15 min) and change the cap in the two steps. Plan:
+  `docs/plans/2026-10-19-M2-capture-replay.md` § Capture session. (2026-10-21)

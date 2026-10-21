@@ -14,6 +14,15 @@ Every session reads it at startup.
 
 ---
 
+### 2026-10-21 09:55 · M2-06 · passes
+
+- **Changed:** new `tools/capture-session`, plus `tools/lib/capture-session.mjs` (pure: the 34 steps, prompts, durations and README rules). New `tools/lib/amidi.mjs`; `tools/capture` now uses it, so there is one `amidi -l` parser. New `tests/capture-session.test.mjs` (22), `tests/amidi.test.mjs` (3) and 13 usage cases. Also **D17 *default*** and an "As built" list in the plan's Capture session section. Tests 349 → 387; `check.sh` green.
+- **Verified:** a full scripted session with a `--capture-cmd` stub gives 33 files plus 1 skipped, 34 README lines in order, and `r` replacing the take. Also covered: `--resume` (including after midnight), refusing an existing session, Ctrl-C (to the session, and to the whole process group with the real `tools/capture` on a FIFO) keeping the take as `.part` for review, exits 4/5, `k` keeping a partial take, an empty take needing `k`, and the standby power-on path. `--list`: 7 groups, **24.75 min**, then 4.40 min of extras. Sabotages: 11 of 11 caught. Session tests stable 3× in parallel.
+- **D17 *default* (step 2):** honest times total 28.15 min (D15). So 8 recordings became optional extras at the end, nothing dropped: Shift pads in modes 2–8, and deck 2's fast/alt turns, hold, backspin and both stops. **Question:** OK, or raise the cap to 30 and fold them back (`extra: false`)?
+- **Review:** an Opus reviewer found 1 Critical, 8 Important and 9 Minor issues. All are fixed test-first except two Minors: skipped steps can't be redone on resume, and a stub slower than 2 s to start under load. Critical: the standby branch recorded with the port present, so a power-cycle killed the take. Takes now go to `.part`, renamed when kept. A prompt bug is also fixed: "align the marks" now comes before Enter, so the ten-turn take holds no alignment motion.
+- **Sent:** nothing to any MIDI port. No Mixxx started. Nothing live (build-only); Michael's staged run is in the plan's "Live use" list.
+- **Next session (M2-07):** copy times from `tools/capture-session --list` (24.75 + 4.40 extras). Takes are `.jsonl.part` until kept.
+
 ### 2026-10-21 09:20 · M2-05 · passes
 
 - **Changed:** new `tools/census` (CLI) and `tools/lib/census.mjs` (pure rules: rows, CSV read/write, MK2 reader, diff). New synthetic `tests/fixtures/census-small.jsonl` (140 lines) and `tests/fixtures/README.md`. New `reference/rane-one-mk1-midi-map.csv` (3 rows, marked partial). New `tests/census.test.mjs` (20) and 13 usage cases. The plan's Census section gained an "As built" list. Tests 315 → 349; `check.sh` green.
