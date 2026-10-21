@@ -45,6 +45,9 @@ const BAD_ARGS = {
     ["--dry-run", "--speed", "0", "x.jsonl"], ["--dry-run", "--speed", "-1", "x.jsonl"], ["--dry-run", "--to", "1e3", "x.jsonl"],
     ["--dry-run", "--bogus", "x.jsonl"], ["--help", "x.jsonl"], ["--dry-run", "--out", "--from", "1", "x.jsonl"],
     ["--dry-run", "--force", "x.jsonl"]],
+  "wow-flutter": [[], ["a.wav", "b.wav"], ["--json"], ["a.wav", "--channel"], ["a.wav", "--channel", "-1"],
+    ["a.wav", "--channel", "x"], ["a.wav", "--channel", "1.5"], ["a.wav", "--expect-hz", "0"], ["a.wav", "--expect-hz", "1e3"],
+    ["a.wav", "--expect-hz", "-1000"], ["a.wav", "--json", "--json"], ["a.wav", "--bogus"], ["a.wav", "-"], ["--help", "a.wav"]],
 };
 
 function setup() {

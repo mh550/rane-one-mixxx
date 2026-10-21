@@ -1,0 +1,249 @@
+// tools/wow-flutter measures the frequency deviation of a recorded test tone (spec §3: wow & flutter ≤ 0.1 %, D12).
+// The tolerances are M3-03's; the signals come from tools/lib/test-audio.mjs, and every file goes to a temp dir.
+// Spec: docs/plans/2026-10-19-M3-measurement.md, section "wow-flutter algorithm".
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { writeWav, encodeWav, decodeWav } from "../tools/lib/wav.mjs";
+import { tone, dbToAmplitude } from "../tools/lib/test-audio.mjs";
+import { analyze, highPass } from "../tools/lib/wow-flutter.mjs";
+
+const dirs = [];
+const tempDir = () => {
+  const d = mkdtempSync(join(tmpdir(), "wow-flutter-"));
+  dirs.push(d);
+  return d;
+};
+after(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })));
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const TOOL = join(ROOT, "tools", "wow-flutter");
+const RATE = 48000;
+const A = dbToAmplitude(-6);
+
+const sine = (opts) => tone({ rate: RATE, frames: Math.round((opts.seconds ?? 5) * RATE), freq: 1000, amplitude: A, ...opts });
+
+// A tone whose instantaneous frequency is f(t) Hz, phase accumulated sample by sample.
+function fromFreq(seconds, f) {
+  const x = new Float64Array(Math.round(seconds * RATE));
+  let phi = 0;
+  for (let n = 0; n < x.length; n++) {
+    x[n] = A * Math.sin(phi);
+    phi += (2 * Math.PI * f(n / RATE)) / RATE;
+  }
+  return x;
+}
+
+function writeTone(x, { format = "pcm32", name = "tone.wav", channels = [x, x] } = {}) {
+  const file = join(tempDir(), name);
+  writeWav(file, { sampleRate: RATE, format, channels });
+  return file;
+}
+
+const run = (args) => spawnSync(TOOL, args, { encoding: "utf8" });
+
+const between = (v, lo, hi, what) => assert.ok(v >= lo && v <= hi, `${what} ${v} not in [${lo}, ${hi}]`);
+
+// --- The algorithm on synthetic tones (M3-03 step 1) ---
+
+test("a clean 1 kHz tone: peak and RMS deviation below 0.01 %, mean 1000 Hz", () => {
+  const r = analyze(sine({}), RATE);
+  assert.equal(r.signal, true);
+  assert.ok(r.peak_pct < 0.01, `peak ${r.peak_pct} %`);
+  assert.ok(r.rms_pct < 0.01, `rms ${r.rms_pct} %`);
+  assert.ok(Math.abs(r.mean_hz - 1000) < 0.01, `mean ${r.mean_hz} Hz`);
+  assert.equal(r.dropouts, 0);
+  // Crossings at 1 … 4999 ms, and at 0 when the DC removal leaves sample 0 just below zero: 4998 or 4999 cycles.
+  between(r.cycles, 4998, 4999, "cycles");
+});
+
+test("a clean 1 kHz tone through 16-bit PCM: still below 0.01 %", () => {
+  const w = decodeWav(encodeWav({ sampleRate: RATE, format: "pcm16", channels: [sine({})] }));
+  const r = analyze(w.channels[0], RATE);
+  assert.ok(r.peak_pct < 0.01 && r.rms_pct < 0.01, `peak ${r.peak_pct} %, rms ${r.rms_pct} %`);
+});
+
+test("0.1 % FM at 4 Hz: peak 0.085–0.115 %, RMS near 0.1/√2", () => {
+  const r = analyze(sine({ fmDepth: 0.1, fmRate: 4 }), RATE);
+  between(r.peak_pct, 0.085, 0.115, "peak %");
+  between(r.rms_pct, 0.0707 * 0.95, 0.0707 * 1.05, "rms %");
+  assert.ok(Math.abs(r.mean_hz - 1000) < 0.05, `mean ${r.mean_hz} Hz`);
+  assert.equal(r.dropouts, 0);
+});
+
+test("0.5 % FM at 0.5 Hz over 10 s (slow wow, inside the 0.5 Hz band edge): peak 0.42–0.58 %", () => {
+  const r = analyze(sine({ seconds: 10, fmDepth: 0.5, fmRate: 0.5 }), RATE);
+  between(r.peak_pct, 0.42, 0.58, "peak %");
+  assert.ok(Math.abs(r.mean_hz - 1000) < 0.5, `mean ${r.mean_hz} Hz`);
+});
+
+test("a 1010 Hz tone (constant pitch offset): deviation below 0.01 %, mean 1010 ± 0.5 Hz", () => {
+  const r = analyze(sine({ freq: 1010 }), RATE);
+  assert.ok(r.peak_pct < 0.01 && r.rms_pct < 0.01, `peak ${r.peak_pct} %, rms ${r.rms_pct} %`);
+  assert.ok(Math.abs(r.mean_hz - 1010) <= 0.5, `mean ${r.mean_hz} Hz`);
+});
+
+test("a slow drift of the pitch (0.05 Hz, below the band) is removed, a 4 Hz flutter on top is kept", () => {
+  const x = fromFreq(10, (t) => 1000 * (1 + 0.003 * Math.sin(2 * Math.PI * 0.05 * t) + 0.001 * Math.sin(2 * Math.PI * 4 * t)));
+  const r = analyze(x, RATE);
+  between(r.peak_pct, 0.085, 0.13, "peak %");
+});
+
+test("the high-pass passes 4 Hz, keeps ≥ 97 % at 0.5 Hz and removes DC (zero phase, net gain |H|²)", () => {
+  const fs = 1000;
+  const amp = (f) => {
+    const d = Float64Array.from({ length: 20 * fs }, (_, k) => 0.01 + Math.sin((2 * Math.PI * f * k) / fs));
+    const y = highPass(d, fs);
+    let m = 0;
+    for (let k = 5 * fs; k < 15 * fs; k++) m = Math.max(m, Math.abs(y[k]));
+    return m;
+  };
+  between(amp(4), 0.999, 1.001, "gain at 4 Hz");
+  between(amp(0.5), 0.97, 0.98, "gain at 0.5 Hz");
+  const flat = highPass(new Float64Array(5000).fill(0.02), fs);
+  assert.ok(flat.every((v) => Math.abs(v) < 1e-12), "a constant comes out as 0, edges included");
+});
+
+// --- Dropouts (M3-03 step 3) ---
+
+for (const [where, start] of [["at a zero crossing", 120000], ["in a positive half-cycle", 120007], ["in a negative half-cycle", 120030]]) {
+  test(`1 ms of zeros at 2.5 s, ${where}: dropouts 1, not flutter`, () => {
+    const x = sine({});
+    x.fill(0, start, start + 48);
+    const r = analyze(x, RATE);
+    assert.equal(r.signal, true);
+    assert.equal(r.dropouts, 1);
+    assert.ok(r.peak_pct < 0.01 && r.rms_pct < 0.01, `peak ${r.peak_pct} %, rms ${r.rms_pct} %`);
+    assert.ok(Math.abs(r.mean_hz - 1000) < 0.01, `mean ${r.mean_hz} Hz`);
+  });
+}
+
+test("a level dip to 30 % for 3 ms is one dropout; two separate 1 ms gaps are two", () => {
+  const dip = sine({});
+  for (let n = 96000; n < 96144; n++) dip[n] *= 0.3;
+  const r1 = analyze(dip, RATE);
+  assert.equal(r1.dropouts, 1);
+  assert.ok(r1.peak_pct < 0.01, `peak ${r1.peak_pct} %`);
+  const two = sine({});
+  two.fill(0, 100000, 100048);
+  two.fill(0, 150000, 150048);
+  assert.equal(analyze(two, RATE).dropouts, 2);
+});
+
+// --- Worst window, no signal ---
+
+test("worst 1-second window: flutter only after 3 s is found there, with its own peak and RMS", () => {
+  const x = fromFreq(7, (t) => 1000 * (1 + (t < 3 ? 0 : 0.002 * Math.sin(2 * Math.PI * 4 * (t - 3)))));
+  const r = analyze(x, RATE);
+  between(r.worst.start_s, 3, 5, "worst window start s");
+  assert.equal(Math.round(r.worst.start_s * 10), r.worst.start_s * 10, "on the 0.1 s hop");
+  between(r.worst.peak_pct, 0.17, 0.23, "worst peak %");
+  between(r.worst.rms_pct, 0.1414 * 0.9, 0.1414 * 1.1, "worst rms %");
+  assert.ok(r.worst.rms_pct >= r.rms_pct);
+});
+
+test("silence, a -70 dBFS tone and a 2.5 s tone are no signal, never a crash", () => {
+  for (const [what, x] of [
+    ["silence", new Float64Array(5 * RATE)],
+    ["empty", new Float64Array(0)],
+    ["-70 dBFS", sine({}).map((v) => (v / A) * dbToAmplitude(-70))],
+    ["2.5 s", sine({ seconds: 2.5 })],
+  ]) {
+    const r = analyze(x, RATE);
+    assert.equal(r.signal, false, what);
+    assert.equal(typeof r.reason, "string", what);
+  }
+});
+
+// --- The tool (M3-03 step 2) ---
+
+test("tools/wow-flutter tone.wav prints mean Hz, peak %, RMS %, the worst 1 s window, dropouts and cycles", () => {
+  const r = run([writeTone(sine({ fmDepth: 0.1, fmRate: 4 }))]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stderr, "");
+  assert.match(r.stdout,
+    /^mean 1000\.\d{3} Hz {2}peak 0\.(09|10|11)\d{2} % {2}rms 0\.0\d{3} % {2}worst 1 s @ \d+\.\d{2} s: peak 0\.\d{4} % rms 0\.\d{4} % {2}dropouts 0 {2}cycles 499[89]\n$/);
+});
+
+test("--json prints the same numbers as one JSON object", () => {
+  const file = writeTone(sine({ fmDepth: 0.1, fmRate: 4 }));
+  const r = run([file, "--json"]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout.trim().split("\n").length, 1, "one line");
+  const j = JSON.parse(r.stdout);
+  assert.deepEqual(Object.keys(j), ["signal", "mean_hz", "peak_pct", "rms_pct", "worst", "dropouts", "cycles", "size_from_eof"]);
+  assert.deepEqual(Object.keys(j.worst), ["start_s", "peak_pct", "rms_pct"]);
+  assert.equal(j.signal, true);
+  assert.equal(j.size_from_eof, false);
+  between(j.peak_pct, 0.085, 0.115, "peak %");
+  const text = run([file]).stdout;
+  assert.ok(text.includes(`peak ${j.peak_pct.toFixed(4)} %`), text);
+  assert.ok(text.includes(`mean ${j.mean_hz.toFixed(3)} Hz`), text);
+  assert.ok(text.includes(`@ ${j.worst.start_s.toFixed(2)} s`), text);
+});
+
+test("--channel picks the channel; the dropout file reports dropouts 1 from the tool", () => {
+  const gap = sine({});
+  gap.fill(0, 120000, 120048);
+  const file = writeTone(gap, { channels: [new Float64Array(gap.length), gap] });
+  const r0 = run([file]);
+  assert.equal(r0.status, 1);
+  assert.equal(r0.stdout, "no signal\n");
+  const r1 = JSON.parse(run([file, "--channel", "1", "--json"]).stdout);
+  assert.equal(r1.dropouts, 1);
+  assert.ok(r1.peak_pct < 0.01);
+  const bad = run([file, "--channel", "2"]);
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /channel 2: the file has 2/);
+});
+
+test("silence: prints `no signal` (JSON: signal false) and exits 1", () => {
+  const file = writeTone(new Float64Array(2 * RATE), { name: "silence.wav" });
+  const t = run([file]);
+  assert.equal(t.status, 1);
+  assert.equal(t.stdout, "no signal\n");
+  assert.match(t.stderr, /^wow-flutter: .*silence\.wav: /);
+  const j = run([file, "--json"]);
+  assert.equal(j.status, 1);
+  assert.equal(JSON.parse(j.stdout).signal, false);
+});
+
+test("--expect-hz fails (exit 1) when the mean is more than 5 % off, after printing the result", () => {
+  const file = writeTone(sine({ freq: 1010 }));
+  assert.equal(run([file, "--expect-hz", "1000"]).status, 0);
+  const off = run([file, "--expect-hz", "1350"]);
+  assert.equal(off.status, 1);
+  assert.match(off.stdout, /^mean 1010\.000 Hz/);
+  assert.match(off.stderr, /mean 1010\.000 Hz is more than 5 % off --expect-hz 1350/);
+});
+
+test("a streamed header (size from EOF) is measured and warned about; a missing or broken file exits 1", () => {
+  const buf = encodeWav({ sampleRate: RATE, format: "pcm16", channels: [sine({})] });
+  const data = buf.indexOf("data");
+  buf.writeUInt32LE(0xffffffff, data + 4);
+  const dir = tempDir();
+  writeFileSync(join(dir, "streamed.wav"), buf);
+  const r = run([join(dir, "streamed.wav"), "--json"]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(JSON.parse(r.stdout).size_from_eof, true);
+  assert.match(r.stderr, /size read from the end of the file/);
+  const missing = run([join(dir, "nope.wav")]);
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /^wow-flutter: /);
+  writeFileSync(join(dir, "junk.wav"), "not a wav");
+  const junk = run([join(dir, "junk.wav")]);
+  assert.equal(junk.status, 1);
+  assert.match(junk.stderr, /not a RIFF file/);
+  assert.equal(junk.stdout, "");
+});
+
+test("--help prints the options and exits 0", () => {
+  const r = run(["--help"]);
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /^usage: tools\/wow-flutter /);
+  for (const o of ["--channel", "--json", "--expect-hz"]) assert.ok(r.stdout.includes(o), o);
+});

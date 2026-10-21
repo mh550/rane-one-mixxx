@@ -153,6 +153,19 @@ interpolation error (crossings drift across the sample grid). It is 8× under th
 a fancier interpolator. Weighting (IEC 60386's 4 Hz-centred curve), which spec §5 calls "if feasible", is
 deferred: a `--weighted` flag could be added later without changing these numbers.
 
+**As built (M3-03, 2026-10-21):**
+- `tools/lib/wow-flutter.mjs` exports `analyze(x, rate)` (pure, never throws on samples) and `highPass(d, fs)`;
+  `tools/wow-flutter` reads the file and prints. Besides the reflection pad, each filter pass starts in the steady
+  state for its first sample (scipy's `lfilter_zi`), so a constant gives exactly 0, edges included.
+- `cycles` counts every cycle between two rising crossings, bad ones included. Windows start on the 0.1 s grid
+  from 1 s up to `duration − 2` s; a window holds the good cycles that start in it.
+- No signal: stdout `no signal` (or `{"signal":false,"reason":…,"size_from_eof":…}`), the reason on stderr, exit
+  1. Also when the samples aren't all finite. `--expect-hz` prints the result first, then fails.
+- Measured with the tool on `make-test-audio` files (pcm32): clean 1 kHz peak 0.0000 %; 0.1 % @ 4 Hz peak 0.1010 %,
+  RMS 0.0707 %; 0.5 % @ 0.5 Hz (10 s) peak 0.4914 %; 1010 Hz peak 0.0012 %, mean 1010.000 Hz. A 1 ms gap (at,
+  after or before a zero crossing) and a 3 ms dip to 30 % are each `dropouts 1` with deviation < 0.01 %. A 5-minute
+  stereo pcm32 file: 0.44 s, 316 MB peak memory.
+
 ## Telemetry format
 
 M7 adds a debug setting to the mapping that writes platter telemetry; `tools/drift` (M3-04) reads it. The format
