@@ -15,6 +15,14 @@ over the spec on scope: **M5 then M6, nothing else, no M7 platter wiring.**
 
 ---
 
+### 2026-10-24 10:05 · M5-09 · passes
+
+- `HARDWARE-TESTS.md` gains **`## Round 2`**: 9 steps, **14.3 min** (13.3 plus 1 min setup), by-hand `tools/capture --port 'Rane ONE MIDI 1' --seconds N` commands (a `rec` helper), because `tools/capture-session`'s list is fixed at 34 recordings. Covers FX with Shift, Play/Shift+Play per deck, the deck contour section, the reverse pad per deck, 5 taps on the vinyl top and 5 on the platter edge per deck at timed seconds, torque HIGH takes (both decks, with the record and the platter edge held, deck 2 at the fader's bottom), the fader's fast end and a fast slam, and the 84 `unknown`/`mk2` rows of the controls CSV by name. 3 optional extras (replug, motor-off mode with Play, deck 2 sag) are not counted. The section ends with what to write in INBOX.md.
+- `docs/spec.md` §5 M5 has an **Answers** list (A1–A6, torque, items 1–7, each with takes or UNVERIFIED and its round 2 step); §2 is updated for deck 2, 45 rpm, torque LOW and the touch finding. Tests 1050 → 1050 (docs only); `check.sh` green.
+- Nothing sent to the One; Mixxx not run. Next free decision: **D30**.
+- **Question for Michael: can you do Round 2 (about 14 min at the One, plus 3 optional minutes)?** Steps are in `HARDWARE-TESTS.md`; answers go in INBOX.md under `## Answers`.
+- Proposed change: none.
+
 ### 2026-10-24 09:20 · M5-08 · passes
 
 - New **`tools/platter-run-all`** (lib `tools/lib/platter-run-all.mjs`, shared arg parsing `tools/lib/platter-run-cli.mjs`): the 24 platter takes (07–15, 17–21, 23–26, 29–34) with each one's `--deck`/`--expected`, one line each. **Glitches 0 on every take.** Doc § Platter runs has the table (what Michael did, the arguments, the states in words, glitches) and a WRAP_JUMP table. Tests 1022 → 1050 (`tests/platter-run-all.test.mjs`, step 3 pins in `tests/platter-run.test.mjs`, D29 mirror tests, WRAP_JUMP pins, pipe tests).

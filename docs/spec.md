@@ -27,8 +27,10 @@ Nobody has done this before: Mixxx ships no Rane One mapping, and no motorized c
   `docs/research/2026-10-19-quick-capture-analysis.md`, from `captures/2026-10-19-quick/platter.jsonl`): CC 6 is
   a 7-bit running tick counter (about 3600 ticks/rev), and the pitch bend paired with it is a 14-bit timestamp at
   about 2,822,400 Hz. The timestamp covers only 5.8 ms, so below 0.086× of 33⅓ the speed is bounded rather than
-  timed (D20, D23). The filter is the 1-Euro (D22, the decision M4-05 called D13). UNVERIFIED on the second deck,
-  at 45 rpm and at torque LOW (M5).
+  timed (D20, D23). The filter is the 1-Euro (D22, the decision M4-05 called D13). VERIFIED on the second deck (same
+  format on channel 2, M5-04) and at torque LOW; 45 rpm is not data (the MK1 has no hardware switch, D26) and torque
+  HIGH is UNVERIFIED (round 2). Motor at pitch centre: 33.31–33.32 rpm (deck 1), 33.24–33.28 (deck 2); the pitch fader
+  is ±50 % on both decks (D27).
 - The One sends **no touch message**, so a hand on the record is inferred from speed (the M4 state machine).
   VERIFIED for taps on the vinyl top with the motor off (census takes 10 and 14: only CC 6 + pitch bend, 6 and 3
   one-tick moves over five taps each; `docs/research/2026-10-24-census-analysis.md` § Platter format). Motor on and the
@@ -141,6 +143,51 @@ captures (if `captures/` already holds real platter data, use it and say so).
   7. The state-machine tuning (`TAKEOVER_MS`, `SETTLE_MS`, `SPINUP_MS`, `HELD_START_MS`, `STALL_MS`, …) and the
      review's `WRAP_JUMP` are plan choices to check against the session captures. Whether the spin-down should run
      under platter control (T8), and how Mixxx delivers a stalled backlog (`BURST_MS`, D24), are M7's.
+  **Answers** (M5-09; `captures/2026-10-23-census/` takes, details in `docs/research/2026-10-24-census-analysis.md`
+  by section; "round 2 N" is step N of `HARDWARE-TESTS.md` `## Round 2`):
+  - **A1 Platter format and resolution.** Both decks send CC 6 (7-bit running tick counter, wraps 127 ↔ 0) followed by
+    a pitch bend (14-bit timestamp, about 2,822,400 counts/s) on the deck's own channel: ch 1 deck 1, ch 2 deck 2.
+    **3600 ticks per revolution**: takes 09 (deck 1, net +36,008, +35,994 after the start backlog) and 13 (deck 2,
+    net +35,987); the period, without the mark, is 3599.8–3600.0 (§ Platter format). Timer rate: deck 1 2,822,403,
+    deck 2 2,822,501 (take 21, § Motor).
+  - **A2 Can the host command the motor?** UNVERIFIED. No take can show it: the One runs its own motor, the host
+    sent nothing in any take. Nothing is sent to find out (D13 rules, no SysEx); **D26 *default***: 33⅓ only.
+    Needs Serato's traffic (D8). Not a round 2 step.
+  - **A3 Shift+Slip.** Note 10 on ch 5 (deck 1) / ch 6 (deck 2), on and off, sent with Shift (note 50 ch 16); it
+    toggles motor-off mode (Michael: Play no longer spins the platter; again turns it back). Take 25. Whether the
+    One sends Play in that mode: round 2 optional 11.
+  - **A4 Stop Time knob.** CC 72 on the deck's channel, 0 / 60 / 127 at min / 12 o'clock / max; spin-down to 0.1:
+    0.2–0.4 s at min, 2.7 s at 12 o'clock, 6.2–6.3 s at max (takes 19, 20, 33, 34, § Shift+Slip and Stop Time).
+  - **A5 33/45.** The MK1 has no hardware switch; 45 rpm is set in Serato (Michael's notes on takes 16 and 22,
+    which are not data). `RPM_45` stays UNVERIFIED and unused (**D26**). No round 2 step.
+  - **A6 Power-on dump.** Take 01: 193 messages in two bursts (133 at 1.993 s, 60 at 3.003 s): every button released
+    and every knob, fader and the torque switch at its position. A state dump, not stray note-offs. Whether it
+    comes on every port open: UNVERIFIED (CLAUDE.md saw nothing on a second listen); round 2 optional 10 (replug).
+  - **Torque.** Switch = CC 96 on ch 15 (0 LOW, 127 HIGH; take 25 at 34.571 s and 37.606 s). Every motor take is at
+    LOW; HIGH: UNVERIFIED, **round 2 steps 6 and 7**.
+  - **1 Hold pattern.** Repeats on both decks at 33 and torque LOW: ±1 tick, all markers, 16.4 messages/s (deck 1,
+    take 17) and 10.2/s (deck 2, take 31). 45 rpm: not data (D26). Torque HIGH and the hand on the platter edge:
+    UNVERIFIED, **round 2 steps 6 and 7**.
+  - **2 Saturation.** Confirmed with one exception: −1/−2 mean "5.8 ms or more"; three −1s in 08 and 15 that follow a
+    fast timed delta are mis-timed messages (**D28 *default***). Takes 07, 08, 12, 15, 29.
+  - **3 Motor-off ±1 dither.** Real motion, not encoder noise: a 0–13 tick roll-back after each stop (≤ 0.015×), then
+    silence. `STOPPED_RATIO` 0.03 stays. Takes 19, 20, 33, 34.
+  - **4 Ticks per revolution.** 3600 (A1). Takes 09, 13.
+  - **5 Note 0, and touch.** Note 0 on ch 1/2 is **Play/Stop** (every motor start and stop in 15, 19, 20, 23, 25 and 21,
+    24, 33, 34 follows it). **No touch message**: five taps on the vinyl top with the motor off
+    gave only CC 6 + pitch bend, 12 messages in 10 and 6 in 14. With the motor on and on the platter edge:
+    UNVERIFIED, **round 2 steps 5 and 7**.
+  - **6 Glitches.** `tools/platter-run-all` over 24 platter takes on both decks: 0 control flips under 20 ms on every
+    take (§ Platter runs). Backspin (18, 32), held through Play (17, 31) and `untrusted` samples all occur.
+  - **7 Constants.** Every `RaneOnePlatter.DEFAULTS` key checked; one new, `MARKER_GLITCH_FRACTION` 0.25 (**D28**);
+    `WRAP_JUMP` 1.8 stands (max shrink 1.48× after a ≥ 2.9 ms gap); torque HIGH values UNVERIFIED (**round 2 steps 6,
+    7**); `RPM_45` and `BURST_MS` need no hardware round (D26, M7). Also settled: the pitch fader is ±50 % on both
+    decks, Range sends only note 43 and changes nothing on the motor (**D27 *default***, takes 23, 24; which physical
+    end is fast: **round 2 step 8**); deck 1's reverse pad runs the motor backward (take 15, **D29 *default***); the
+    strip sends CC 43 + CC 75 as 14 bits (take 26; release UNVERIFIED).
+  - **Still open, all in round 2:** FX with Shift (1), Play per deck in a census take (2), the deck contour section (3),
+    the reverse pad's own message (4), deck/layer buttons (photos), and the `unknown`/`mk2` rows of
+    `reference/rane-one-mk1-controls.csv` (9).
 - **M6 · Non-platter mapping.** Every control from the MK1 census: transport, mixer, EQ/filter, pads and their
   modes, loops, FX, shift layers, soft takeover for faders/knobs. A replayed census drives the right Mixxx
   controls (checked in the log).

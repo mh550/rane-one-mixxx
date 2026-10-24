@@ -150,7 +150,7 @@
         "The progress entry asks Michael for round 2 as a question, with the time it needs.",
         "npm test is green."
       ],
-      "passes": false
+      "passes": true
     },
     {
       "id": "M5-10",
