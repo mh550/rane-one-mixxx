@@ -6,10 +6,12 @@
 import { readJsonl } from "./lib/jsonl.mjs";
 import { parsePhases, analyzePlatter, TICK_MOD, TIMER_MOD } from "./lib/platter-analysis.mjs";
 import { parseRpm } from "./lib/numbers.mjs";
+import { parseDeck, deckChannels, deckHelp } from "./lib/deck.mjs";
 
-const USAGE = "usage: tools/analyze-platter <capture.jsonl> [--phases <from>-<to>,…] [--rpm 33.333] [--top 8] [--json]";
+const USAGE = "usage: tools/analyze-platter <capture.jsonl> [--deck 1|2] [--phases <from>-<to>,…] [--rpm 33.333] [--top 8] [--json]";
 const HELP = `${USAGE}
-Per-phase numbers for the CC 6 tick counter and the pitch-bend timestamp on channel 1 of an M2 capture:
+Per-phase numbers for one deck's CC 6 tick counter and pitch-bend timestamp in an M2 capture:
+${deckHelp(19)}
   --phases <list>  windows in seconds of t_us, [from, to), e.g. 2-8,9-15,20-36 (default: the whole capture)
   --rpm <n>        the speed assumed for "ticks per revolution"; 33, 33.3, 33.333 and 100/3 all mean 100/3 (default)
   --top <n>        timestamp deltas shown, most frequent first (default 8; --json has them all)
@@ -18,8 +20,8 @@ Per phase: CC 6 messages and messages/s (and per whole second), the CC 6 delta h
 timestamp delta histogram (mod ${TIMER_MOD}, signed), net ticks, the net timer (unsigned; a delta of -1 is a marker,
 counted apart), timer per tick and per second, and ticks per revolution = net ticks / (seconds · rpm / 60). A delta
 is taken from the previous message of its kind and counted in the phase the message falls in; a phase's seconds are
-clipped to the capture's first and last message. Also: how CC 6 and pitch bend pair up, and every other message
-(a note's length in ms).
+clipped to the capture's first and last message. Also: how CC 6 and pitch bend pair up, how many CC 6 and pitch
+bends the other deck sent (counted, not analysed), and every other message (a note's length in ms).
 Exit: 0 analysed · 1 unreadable file or a line that breaks the M2 format · 2 usage
 `;
 
@@ -34,7 +36,7 @@ if (args.length === 1 && args[0] === "--help") {
   process.stdout.write(HELP);
   process.exit(0);
 }
-let file = null, phases = null, rpm = 100 / 3, top = 8, json = false;
+let file = null, deck = 1, phases = null, rpm = 100 / 3, top = 8, json = false;
 const seen = new Set();
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
@@ -52,7 +54,10 @@ for (let i = 0; i < args.length; i++) {
   }
   const v = args[++i];
   if (v === undefined) usage(`${a} needs a value`);
-  if (a === "--phases") {
+  if (a === "--deck") {
+    deck = parseDeck(v);
+    if (deck === null) usage(`bad --deck ${v}`);
+  } else if (a === "--phases") {
     phases = parsePhases(v);
     if (phases === null) usage(`bad --phases ${v}`);
   } else if (a === "--rpm") {
@@ -74,10 +79,11 @@ try {
 }
 const last = recs.length ? recs[recs.length - 1].t_us : 0;
 phases ??= [{ from: 0, to: Math.max(1, Math.ceil((last + 1) / 1e6)) }]; // clipped to the data below
-const r = analyzePlatter(recs, phases, { rpm });
+const { ch, otherCh } = deckChannels(deck);
+const r = analyzePlatter(recs, phases, { rpm, ch, otherCh });
 
 if (json) {
-  process.stdout.write(JSON.stringify({ file, rpm, ...r }) + "\n");
+  process.stdout.write(JSON.stringify({ file, deck, rpm, ...r }) + "\n");
   process.exit(0);
 }
 const signed = (d) => (d > 0 ? `+${d}` : String(d));
@@ -112,6 +118,11 @@ for (const p of r.phases) {
 }
 const { cc, pb, adjacent, sameMs } = r.pairs;
 out.push(`${cc} CC 6, ${adjacent} followed directly by a pitch bend (${sameMs} in the same millisecond); ${pb} pitch bends`);
+const od = r.otherDeck;
+if (od.cc + od.pb > 0) {
+  out.push(`other deck (ch ${od.ch}): ${od.cc} CC 6, ${od.pb} pitch bend${od.pb === 1 ? "" : "s"}, not analysed ` +
+    `(--deck ${3 - deck})`);
+}
 const NUMBERED = new Set(["cc", "pc", "pat"]); // types whose d1 names the control, program or note
 for (const o of r.others) {
   const note = o.type === "on" || o.type === "off";

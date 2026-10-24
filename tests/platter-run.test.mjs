@@ -6,7 +6,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -275,4 +275,91 @@ test("runCore: a wall clock stepping back 1 s doesn't hold the ratio after a dea
   assert.ok(late.every((u) => Math.abs(u.ratio) <= 0.01), `ratio ${late[0].ratio} at ${late[0].t} µs`);
   assert.equal(stepped.stats.clampedTimes ?? 0, 0, "no heartbeat clamped to the last sample's time");
   assert.equal(stepped.stateStats.malformed, 0);
+});
+
+// M5-02: --deck 1|2 reads that deck's CC 6, pitch bend and note 0 (Play, assumed) on MIDI channel 1 or 2. Twins from
+// tools/synth-platter (the step script, ch 1 and ch 2, the same seed) with a note 0 press at 0.3 s on their channel.
+const STEP = JSON.parse(readFileSync(join(ROOT, "tests", "fixtures", "motion", "step.json"), "utf8"));
+const twin = (ch) => {
+  const lines = readFileSync(synth.generate({ ...STEP, ch }), "utf8").trimEnd().split("\n");
+  const press = [formatLine(toRecord({ status: 0x90 | (ch - 1), data: [0, 127] }, 300000)),
+    formatLine(toRecord({ status: 0x80 | (ch - 1), data: [0, 0] }, 395000))];
+  const all = [...lines.map((l) => l + "\n"), ...press];
+  const f = join(dir, `step-ch${ch}.jsonl`);
+  writeFileSync(f, all.sort((a, b) => JSON.parse(a).t_us - JSON.parse(b).t_us).join(""));
+  return f;
+};
+const CH1 = twin(1), CH2 = twin(2);
+const noCh = (cs) => cs.map((c) => (c.kind === "press" ? { ...c, ch: null } : c));
+// Compared as JSON text: a deepEqual failure on thousands of updates makes node's diff run out of memory.
+const same = (a, b, what) => assert.ok(JSON.stringify(a) === JSON.stringify(b), `${what} differ`);
+
+test("runCore with deck 2 on the channel 2 twin makes the updates deck 1 makes on the channel 1 twin", () => {
+  const one = runCore(P, readJsonl(CH1), { deck: 1 });
+  const dflt = runCore(P, readJsonl(CH1));
+  const two = runCore(P, readJsonl(CH2), { deck: 2 });
+  assert.ok(one.updates.length > 500, `${one.updates.length} updates`);
+  same(two.updates, one.updates, "deck 2's and deck 1's updates");
+  same(dflt.updates, one.updates, "the default's and deck 1's updates");
+  assert.deepEqual(two.presses.map((p) => [p.t_us, p.ms, p.ch]), [[300000, 95, 2]]);
+  assert.deepEqual(one.presses.map((p) => [p.t_us, p.ms, p.ch]), [[300000, 95, 1]]);
+  assert.ok(two.updates.some((u) => u.state === "motor_at_speed"), "the press started the motor");
+  assert.deepEqual(two.decoderStats.samples, one.decoderStats.samples);
+  assert.equal(two.decoderStats.timerErrors, 0);
+  same(noCh(timeline(two)), noCh(timeline(one)), "the timelines");
+});
+
+test("runCore with the wrong deck reads nothing: no sample, no press", () => {
+  const r = runCore(P, readJsonl(CH2), { deck: 1 });
+  assert.equal(r.decoderStats.samples, 0);
+  assert.deepEqual(r.updates, []);
+  assert.deepEqual(r.presses, []);
+});
+
+test("tools/platter-run --deck 2 on the twin prints what --deck 1 (the default) prints on channel 1", () => {
+  const out = (f, ...args) => {
+    const r = spawnSync(TOOL, [f, ...args], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout;
+  };
+  const strip = (s) => s.replace(/^[^:]*step-ch[12]\.jsonl:/m, "").replace(/ ch [12]\b/g, " ch N");
+  const one = out(CH1, "--deck", "1"), two = out(CH2, "--deck", "2");
+  same(out(CH1), one, "the default's and --deck 1's text");
+  same(strip(two), strip(one), "--deck 2's and --deck 1's text");
+  assert.match(two, /^ *0\.300 s +press note 0 ch 2 \(95 ms\)$/m);
+  assert.match(two, /expectedRatio: note 0 ch 2 presses toggle it/);
+  assert.match(two, /^decoder: \d+ samples, 0 timer unwrap errors, \d+ untrusted, \d+ markers, 0 orphan pitch bends$/m);
+  assert.match(two, /^control flips under 20 ms: \d+$/m);
+  const j1 = out(CH1, "--json").trimEnd().split("\n").map((l) => JSON.parse(l));
+  const j2 = out(CH2, "--deck", "2", "--json").trimEnd().split("\n").map((l) => JSON.parse(l));
+  same(noCh(j2), noCh(j1), "the --json lines");
+  assert.deepEqual(j2.filter((c) => c.kind === "press").map((c) => c.ch), [2]);
+});
+
+test("tools/platter-run prints the decoder's timer unwrap errors: 0 on the quick capture", () => {
+  const r = spawnSync(TOOL, [CAPTURE], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  const d = run.decoderStats;
+  assert.match(r.stdout, new RegExp(`^decoder: 29323 samples, 0 timer unwrap errors, ${d.untrustedTimers} untrusted, ` +
+    `${d.markers} markers, 0 orphan pitch bends$`, "m"));
+});
+
+test("tools/platter-run --deck 3 (or 0, or none) exits 2 with the usage text, which names --deck", () => {
+  for (const args of [["--deck", "3"], ["--deck", "0"], ["--deck"], ["--deck", "2", "--deck", "2"]]) {
+    const r = spawnSync(TOOL, [CH1, ...args], { encoding: "utf8" });
+    assert.equal(r.status, 2, `${args}: ${r.stderr}`);
+    assert.match(r.stderr, /^usage: tools\/platter-run .*\[--deck 1\|2\]/m);
+    assert.equal(r.stdout, "");
+  }
+});
+
+test("tools/platter-run --help documents --deck: channel and Play note per deck, deck 1 by default, takes 12 and 21", () => {
+  const r = spawnSync(TOOL, ["--help"], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /--deck <1\|2>/);
+  assert.match(r.stdout, /default 1/);
+  assert.match(r.stdout, /deck 1: CC 6, pitch bend and Play \(note 0\) on MIDI channel 1/);
+  assert.match(r.stdout, /deck 2: the same on channel 2/);
+  assert.match(r.stdout, /12-hand-d2-slow\.jsonl/);
+  assert.match(r.stdout, /21-motor-d2-33\.jsonl/);
 });

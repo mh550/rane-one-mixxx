@@ -24,18 +24,19 @@ after(() => rmSync(dir, { recursive: true, force: true }));
 //   5 s       note 0 on, off 95 ms later
 //   6-7 s     17 pairs 10 ms apart: CC +1, -1, +1, … (net +1), PB +3000
 //   8 s       note 0 on, off 110 ms later
-function fixture() {
+// fixture(2) is the same capture with every message on channel 2 (deck 2's channel, M5-02).
+function fixture(ch = 1) {
   const lines = [];
   let cc = 120, pb = 16000;
   const pair = (t_us, dcc, dpb, pbLate = 0) => {
     cc = (cc + dcc + 128) % 128;
     pb = (pb + dpb + 16384) % 16384;
-    lines.push(formatLine(toRecord({ status: 0xb0, data: [6, cc] }, t_us)));
-    lines.push(formatLine(toRecord({ status: 0xe0, data: [pb & 0x7f, pb >> 7] }, t_us + pbLate)));
+    lines.push(formatLine(toRecord({ status: 0xb0 | (ch - 1), data: [6, cc] }, t_us)));
+    lines.push(formatLine(toRecord({ status: 0xe0 | (ch - 1), data: [pb & 0x7f, pb >> 7] }, t_us + pbLate)));
   };
   const note = (t_us, ms) => {
-    lines.push(formatLine(toRecord({ status: 0x90, data: [0, 127] }, t_us)));
-    lines.push(formatLine(toRecord({ status: 0x80, data: [0, 0] }, t_us + ms * 1000)));
+    lines.push(formatLine(toRecord({ status: 0x90 | (ch - 1), data: [0, 127] }, t_us)));
+    lines.push(formatLine(toRecord({ status: 0x80 | (ch - 1), data: [0, 0] }, t_us + ms * 1000)));
   };
   pair(500_000, 0, 0);
   for (let k = 0; k < 60; k++) pair(1_000_000 + k * 1000, 2, k % 2 ? 2823 : 2821);
@@ -47,6 +48,8 @@ function fixture() {
 }
 const FIXTURE = join(dir, "synthetic.jsonl");
 writeFileSync(FIXTURE, fixture());
+const FIXTURE_CH2 = join(dir, "synthetic-ch2.jsonl");
+writeFileSync(FIXTURE_CH2, fixture(2));
 const run = (...args) => spawnSync(TOOL, args, { encoding: "utf8" });
 
 test("the fixture is 200 lines", () => {
@@ -196,7 +199,8 @@ test("notes pair on, velocity-0 on and off; other messages are listed once", () 
   assert.match(r.stdout, /^note 2 ch 1 at 2\.000 s \(note-off without a note-on\)$/m);
   assert.match(r.stdout, /^note 3 ch 1 at 3\.000 s \(no note-off\)$/m);
   assert.match(r.stdout, /^cc 7 ch 1 at 4\.000 s$/m);
-  assert.match(r.stdout, /^pb ch 2 at 4\.500 s$/m);
+  assert.doesNotMatch(r.stdout, /^pb ch 2/m); // the other deck's platter messages are counted, not listed
+  assert.match(r.stdout, /^other deck \(ch 2\): 0 CC 6, 1 pitch bend, not analysed \(--deck 2\)$/m);
   assert.match(r.stdout, /net ticks 0, timer 0 unsigned \(no net ticks\)/);
   assert.match(r.stdout, /^0 CC 6, 0 followed directly by a pitch bend \(0 in the same millisecond\); 0 pitch bends$/m);
 });
@@ -222,4 +226,62 @@ test("a -2 delta (16382 unsigned) is a marker too, as in the core: counted apart
   const [p] = analyzePlatter(recs, parsePhases("0-2"), { rpm: 100 / 3 }).phases;
   assert.equal(p.markers, 3);
   assert.equal(p.netTimer, 0);
+});
+
+// M5-02: --deck 1|2 reads that deck's channel. The channel 2 twin of the fixture gives the same numbers under
+// --deck 2 as the fixture under --deck 1 (the deck default); only the notes' channel differs.
+const sameButChannel = (o) => ({ ...o, file: null, deck: null,
+  others: o.others.map((x) => ({ ...x, ch: null })), otherDeck: { ...o.otherDeck, ch: null } });
+
+test("--deck 2 on the channel 2 twin gives the numbers --deck 1 gives on the fixture, and deck 1 is the default", () => {
+  const one = run(FIXTURE, "--phases", "1-2,3-4,6-7", "--json", "--deck", "1");
+  const dflt = run(FIXTURE, "--phases", "1-2,3-4,6-7", "--json");
+  const two = run(FIXTURE_CH2, "--phases", "1-2,3-4,6-7", "--json", "--deck", "2");
+  for (const r of [one, dflt, two]) assert.equal(r.status, 0, r.stderr);
+  const [a, d, b] = [one, dflt, two].map((r) => JSON.parse(r.stdout));
+  assert.deepEqual(d, a);
+  assert.equal(a.deck, 1);
+  assert.equal(b.deck, 2);
+  assert.equal(b.phases[0].netTicks, 120);
+  assert.deepEqual(b.pairs, { cc: 98, pb: 98, adjacent: 98, sameMs: 97 });
+  assert.deepEqual(b.others.map((o) => [o.type, o.ch, o.d1, o.ms]), [["on", 2, 0, 95], ["on", 2, 0, 110]]);
+  assert.deepEqual(b.otherDeck, { ch: 1, cc: 0, pb: 0 });
+  assert.deepEqual(sameButChannel(b), sameButChannel(a));
+  const text = (f, deck) => run(f, "--phases", "1-2,3-4,6-7", "--deck", deck).stdout
+    .replace(/^.*: 200 messages/m, "").replace(/ ch [12] /g, " ch N ");
+  assert.equal(text(FIXTURE_CH2, "2"), text(FIXTURE, "1"));
+});
+
+test("the wrong deck reads no CC 6 and counts the other deck's platter messages on one line", () => {
+  const recs = readFileSync(FIXTURE_CH2, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  const r = analyzePlatter(recs, parsePhases("0-9"), { rpm: 100 / 3 });
+  assert.equal(r.phases[0].messages, 0);
+  assert.deepEqual(r.pairs, { cc: 0, pb: 0, adjacent: 0, sameMs: 0 });
+  assert.deepEqual(r.otherDeck, { ch: 2, cc: 98, pb: 98 });
+  assert.deepEqual(r.others.map((o) => [o.type, o.ch, o.d1]), [["on", 2, 0], ["on", 2, 0]]);
+  const t = run(FIXTURE_CH2);
+  assert.equal(t.status, 0, t.stderr);
+  assert.match(t.stdout, /^0 CC 6, 0 followed directly by a pitch bend \(0 in the same millisecond\); 0 pitch bends$/m);
+  assert.match(t.stdout, /^other deck \(ch 2\): 98 CC 6, 98 pitch bends, not analysed \(--deck 2\)$/m);
+  assert.equal(t.stdout.trimEnd().split("\n").length, 10, t.stdout); // header, 5 phase lines, pairs, other deck, 2 notes
+});
+
+test("--deck 3 (or 0, or none) exits 2 with the usage text, which names --deck", () => {
+  for (const args of [["--deck", "3"], ["--deck", "0"], ["--deck"], ["--deck", "1", "--deck", "2"]]) {
+    const r = run(FIXTURE, ...args);
+    assert.equal(r.status, 2, `${args}: ${r.stderr}`);
+    assert.match(r.stderr, /^usage: tools\/analyze-platter .*\[--deck 1\|2\]/m);
+    assert.equal(r.stdout, "");
+  }
+});
+
+test("--help documents --deck: channel and Play note per deck, deck 1 by default, takes 12 and 21 for deck 2", () => {
+  const r = run("--help");
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /--deck <1\|2>/);
+  assert.match(r.stdout, /default 1/);
+  assert.match(r.stdout, /deck 1: CC 6, pitch bend and Play \(note 0\) on MIDI channel 1/);
+  assert.match(r.stdout, /deck 2: the same on channel 2/);
+  assert.match(r.stdout, /12-hand-d2-slow\.jsonl/);
+  assert.match(r.stdout, /21-motor-d2-33\.jsonl/);
 });

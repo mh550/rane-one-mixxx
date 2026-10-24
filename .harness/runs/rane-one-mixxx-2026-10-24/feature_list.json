@@ -33,7 +33,7 @@
         "Both tools' `--help` document `--deck`, name the channel and Play note per deck, and cite takes 12 and 21 for deck 2's channel; tests/tools-usage.test.mjs still passes.",
         "npm test is green."
       ],
-      "passes": false
+      "passes": true
     },
     {
       "id": "M5-03",

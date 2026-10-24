@@ -15,6 +15,14 @@ over the spec on scope: **M5 then M6, nothing else, no M7 platter wiring.**
 
 ---
 
+### 2026-10-24 01:00 · M5-02 · passes
+
+- `--deck 1|2` on `tools/analyze-platter` and `tools/platter-run` (default 1, anything else exits 2 with usage). New `tools/lib/deck.mjs` (deck N = CC 6, pitch bend, note 0 on channel N; cites takes 12 and 21; `deckHelp(col)` for both `--help`s). `runCore(P, recs, { deck })` sets the decoder's `ccStatus`/`pbStatus` and the press channel; presses carry `ch`. Tests 868 → 886 (4 analyze-platter, 6 platter-run, 8 tools-usage).
+- Also: analyze-platter now counts the other deck's CC 6/pitch bends on one `other deck (ch N): … not analysed (--deck N)` line instead of listing ~13,000 lines (one older test updated for it); platter-run's text ends with `decoder: N samples, N timer unwrap errors, N untrusted, N markers, N orphan pitch bends`.
+- Verified: `analyze-platter 12-hand-d2-slow.jsonl --deck 2` → 6,631 CC 6, deltas −2 ×364, −1 ×2870, +1 ×3198, +2 ×198, net −4 ticks; without `--deck` → 0 CC 6. `platter-run 21-motor-d2-33.jsonl --deck 2` → 62,850 samples, 0 timer unwrap errors, 1 untrusted, 2 markers, press note 0 ch 2 at 2.103 s, motor_at_speed at 2.526 s, 0 control flips under 20 ms. `check.sh` green, 886 tests. Nothing sent to the One, no Mixxx run.
+- For M5-05/M5-08: take 21 is `scratching` at +0.861 for 0.02–0.32 s, before Play. The platter was still moving when the take started (coasting, or the One's state dump?). Look at it with `platter-windows`.
+- Test note: compare big arrays as JSON text (`same()` in `tests/platter-run.test.mjs`). A failing `deepEqual` on thousands of updates made node's diff use up memory and get killed.
+
 ### 2026-10-24 00:45 · M5-01 · passes
 
 - New `docs/plans/2026-10-24-M5-truth.md`: a `Questions` table (spec §5 M5 A1–A6 and 1–7, brief items B1–B10, each → takes → command → doc section/decision/constant → feature), `Tool changes` (`--deck 1|2`; new `tools/take-events`, `tools/platter-windows`, `tools/platter-run-all`; `RaneOnePlatter.motorRatioFromFader` with `MOTOR_RANGE`/`FADER_DIRECTION` in M5-06), `Constants to re-check` (every DEFAULTS key), `Hardware round 2 candidates` (11), `Done when`. Tests 868 → 868 (docs only).

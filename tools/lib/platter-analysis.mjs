@@ -36,7 +36,9 @@ const count = (hist, k) => {
 
 // recs: M2 records, t_us non-decreasing. phases: [{from, to}] in s. rpm: the speed assumed for ticks per revolution.
 // cc/ch: the counter's controller number and its 1-based channel; the pitch bends read are on the same channel.
-export function analyzePlatter(recs, phases, { rpm, cc = 6, ch = 1 }) {
+// otherCh: the other deck's channel (default: 2 for channel 1, 1 for channel 2); its CC `cc` and pitch bends are
+// counted in otherDeck instead of listed in others (a deck 2 take has some 25,000 of them).
+export function analyzePlatter(recs, phases, { rpm, cc = 6, ch = 1, otherCh = 3 - ch }) {
   const first = recs.length ? recs[0].t_us / 1e6 : Infinity;
   const last = recs.length ? recs[recs.length - 1].t_us / 1e6 : -Infinity;
   const ps = phases.map(({ from, to }) => {
@@ -50,6 +52,7 @@ export function analyzePlatter(recs, phases, { rpm, cc = 6, ch = 1 }) {
   const phaseOf = (t_us) => ps.filter((p) => t_us >= p.from * 1e6 && t_us < p.to * 1e6);
   const pairs = { cc: 0, pb: 0, adjacent: 0, sameMs: 0 };
   const others = [];
+  const otherDeck = { ch: otherCh, cc: 0, pb: 0 };
   const open = new Map(); // "ch:note" → the note-on record still held
   let lastCc = null, lastPb = null;
   recs.forEach((r, i) => {
@@ -83,6 +86,8 @@ export function analyzePlatter(recs, phases, { rpm, cc = 6, ch = 1 }) {
         }
       }
       lastPb = r.value;
+    } else if (r.ch === otherCh && (r.type === "pb" || (r.type === "cc" && r.d1 === cc))) {
+      otherDeck[r.type]++;
     } else if (r.type === "on" && r.value > 0) {
       const o = { type: r.type, ch: r.ch, d1: r.d1, t_us: r.t_us, ms: null };
       others.push(o);
@@ -107,5 +112,5 @@ export function analyzePlatter(recs, phases, { rpm, cc = 6, ch = 1 }) {
     p.timerPerTick = p.netTicks !== 0 ? p.netTimer / p.netTicks : null;
     p.ticksPerRev = p.netTicks / ((p.seconds * rpm) / 60);
   }
-  return { phases: ps, pairs, others };
+  return { phases: ps, pairs, others, otherDeck };
 }

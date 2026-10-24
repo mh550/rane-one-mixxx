@@ -1,16 +1,18 @@
 // Runs capture-format records (a real capture or tools/synth-platter output) through the whole pure platter core
 // the way the glue will: every message is fed to the decoder with its t_us, every HEARTBEAT_US of t_us a heartbeat
 // is pushed after flush() (unless a CC is still waiting for its pitch bend), and every estimator result goes to the
-// state machine. expectedRatio comes from note 0 ch 1 presses (off at the start, toggled by each press; the button
-// is Play: UNVERIFIED, D19) unless a list of changes is given. Used by tools/platter-run (M4-07) and, through
+// state machine. opts.deck (1 or 2, default 1) picks the deck: its CC 6, pitch bend and note 0 on MIDI channel 1 or 2
+// (tools/lib/deck.mjs). expectedRatio comes from that deck's note 0 presses (off at the start, toggled by each press;
+// the button is Play: UNVERIFIED, D19) unless a list of changes is given. Used by tools/platter-run (M4-07) and, through
 // tests/helpers/run-core.mjs, by the estimator tests.
 // Spec: docs/plans/2026-10-19-M4-platter-core.md, Decoder (Pairing), Speed estimator (Heartbeat), Real-capture check.
 import { DECIMAL } from "./numbers.mjs";
+import { deckChannels, PLAY_NOTE } from "./deck.mjs";
 
 export const HEARTBEAT_US = 20000;
 
-const isPress = (r) => r.type === "on" && r.ch === 1 && r.d1 === 0 && r.d2 > 0;
-const isRelease = (r) => (r.type === "off" || (r.type === "on" && r.d2 === 0)) && r.ch === 1 && r.d1 === 0;
+const isPress = (r, ch) => r.type === "on" && r.ch === ch && r.d1 === PLAY_NOTE && r.d2 > 0;
+const isRelease = (r, ch) => (r.type === "off" || (r.type === "on" && r.d2 === 0)) && r.ch === ch && r.d1 === PLAY_NOTE;
 
 // "<seconds>:<ratio>,…" with strictly rising times → [{ t_us, e }], or null.
 export function parseExpected(s) {
@@ -28,14 +30,16 @@ export function parseExpected(s) {
 // records → { updates, presses, expectedChanges, stats, decoderStats, stateStats }.
 //   updates: one per estimator push, { t, ticks, ratio, timed, heartbeat, untrusted, expectedRatio, state, control,
 //     position } (t in µs; untrusted: the decoder's flag for a sample with no device time behind it).
-//   presses: note 0 ch 1 presses, { t_us, ms, at } (ms: null without a release).
+//   presses: the deck's note 0 presses, { t_us, ms, ch, at } (ms: null without a release).
 //   expectedChanges: { t_us, e, source, at } whenever expectedRatio changes ("press" or "option").
 //   at: the index of the first update made after it, so updates in the same µs keep their order around it.
 // A change takes effect from the first message at or after its time, in file order; a heartbeat at exactly that
 // time comes before it (heartbeats run before the messages of their µs), for presses and --expected alike.
-// opts: { estimator, stateMachine } configs for the core; expected: [{ t_us, e }] instead of the presses.
+// opts: { deck, estimator, stateMachine }: the deck and configs for the core; expected: [{ t_us, e }] instead of the
+// presses.
 export function runCore(P, records, opts = {}) {
-  const dec = P.createDecoder();
+  const { ch, ccStatus, pbStatus } = deckChannels(opts.deck ?? 1);
+  const dec = P.createDecoder({ ccStatus, pbStatus });
   const est = P.createSpeedEstimator(opts.estimator);
   const sm = P.createStateMachine(opts.stateMachine);
   const given = opts.expected ?? null;
@@ -80,11 +84,11 @@ export function runCore(P, records, opts = {}) {
       nextBeat += HEARTBEAT_US;
     }
     applyGiven(r.t_us, false);
-    if (isPress(r)) {
-      open = { t_us: r.t_us, ms: null, at: updates.length };
+    if (isPress(r, ch)) {
+      open = { t_us: r.t_us, ms: null, ch, at: updates.length };
       presses.push(open);
       if (given === null) setE(r.t_us, e > 0 ? 0 : 1, "press");
-    } else if (isRelease(r) && open !== null) {
+    } else if (isRelease(r, ch) && open !== null) {
       open.ms = (r.t_us - open.t_us) / 1000;
       open = null;
     }
@@ -100,13 +104,13 @@ export function runCore(P, records, opts = {}) {
 }
 
 // runCore's result → the time-ordered changes: { kind: "state", t_us, t_s, from, state, control, ratio, timed } for
-// the first update and every state change, { kind: "press", t_us, t_s, note: 0, ch: 1, ms } and { kind: "expected",
+// the first update and every state change, { kind: "press", t_us, t_s, note: 0, ch, ms } and { kind: "expected",
 // t_us, t_s, expectedRatio, source } (t_s: t_us in seconds), in the order runCore met them: a press and the
 // expectedRatio change it makes come after the updates made before the press (even in the same µs) and before the
 // ones made after it.
 export function timeline(run) {
   const events = [
-    ...run.presses.map((x) => ({ at: x.at, c: { kind: "press", t_us: x.t_us, t_s: x.t_us / 1e6, note: 0, ch: 1, ms: x.ms } })),
+    ...run.presses.map((x) => ({ at: x.at, c: { kind: "press", t_us: x.t_us, t_s: x.t_us / 1e6, note: PLAY_NOTE, ch: x.ch, ms: x.ms } })),
     ...run.expectedChanges.map((x) => ({ at: x.at,
       c: { kind: "expected", t_us: x.t_us, t_s: x.t_us / 1e6, expectedRatio: x.e, source: x.source } })),
   ].sort((a, b) => a.at - b.at || a.c.t_us - b.c.t_us); // stable: a press before the change it makes
