@@ -12,3 +12,5 @@
 - 2026-10-24 05:28 · M5-10 · claude-opus-5-5 · passes=true · 89 min · 10/19 passing
 - 2026-10-24 05:28 · merged main into harness/rane-one-mixxx-2026-10-24
 - 2026-10-24 05:33 · verify M5: M5-06 failed the re-check, back in the queue (one more attempt)
+- 2026-10-24 05:37 · M5-06 · claude-opus-5-5 · passes=false · 4 min · 9/19 passing
+- 2026-10-24 05:37 · M5-06 parked (waiting on Michael): Michael to reword M5-06 step 4 (deck 2 bottom pinned as a sag) or wait for the round 2 torque-HIGH take
