@@ -47,3 +47,9 @@
 - 2026-10-21 13:34 · M4-07 · claude-opus-5-5 · passes=true · 15 min · 27/28 passing
 - 2026-10-21 14:56 · M4-08 · claude-opus-5-5 · passes=true · 81 min · 28/28 passing
 - 2026-10-21 14:56 · merged main into harness/rane-one-mixxx-2026-10-19
+- 2026-10-21 14:58 · M4 verified and tagged run/rane-one-mixxx-2026-10-19/M4
+- 2026-10-21 14:58 · M4 merged into main · https://github.com/mh550/rane-one-mixxx/pull/3
+- 2026-10-21 14:58 · M1 merged into main with M4
+- 2026-10-21 14:58 · M2 merged into main with M4
+- 2026-10-21 14:58 · every feature passes
+- 2026-10-21 14:58 · run ended (done): 28/28 passing · 41 sessions (41 real) · 28 features passed · $130.50 · 9.3 h · by kind: init 1 ($4.44), coding 32 ($123.36), verify 6 ($2.44), retro 2 ($0.26) · by model: claude-fable-5-1 1 ($4.44), claude-opus-5-5 31 ($123.12), claude-sonnet-5-5 9 ($2.95)
