@@ -19,11 +19,8 @@
 //   state        the state machine's state at the window's last update
 // Ratios are signed: a platter turning backward reads negative. Pure: nothing here opens a port.
 import { runCore } from "./platter-run.mjs";
-import { platterSamples, BACKLOG_US, GAP_MAX_US, TIMER_HZ, MINUS_2 } from "./platter-format.mjs";
+import { platterSamples, BACKLOG_US, GAP_MAX_US, TIMER_HZ, MINUS_2, NOMINAL } from "./platter-format.mjs";
 import { deckChannels } from "./deck.mjs";
-
-// The core's DEFAULTS.TICKS_PER_REV (census 09, 13, 15, 21) at 33 1/3 rpm.
-const NOMINAL = (3600 * 100) / (3 * 60);
 
 // "0.1,-0.5,.99" → [0.1, -0.5, 0.99], or null if any part is not a plain signed decimal.
 export function parseThresholds(s) {
@@ -50,7 +47,7 @@ export function crossings(updates, thresholds, fromUs, toUs = Infinity) {
   });
 }
 
-const timedDelta = (s, markerMin) => s.u !== null && s.u > 0 && s.u < markerMin && s.gapUs <= GAP_MAX_US &&
+const timedDelta = (s) => s.u !== null && s.u > 0 && s.u < MINUS_2 && s.gapUs <= GAP_MAX_US &&
   s.t_us >= BACKLOG_US;
 
 function summarize(samples, updates, fromUs, toUs, posBefore, nominal) {
@@ -60,7 +57,7 @@ function summarize(samples, updates, fromUs, toUs, posBefore, nominal) {
     n++;
     pos = s.pos;
     if (s.u !== null && s.u >= MINUS_2) markers++;
-    if (!timedDelta(s, MINUS_2)) continue;
+    if (!timedDelta(s)) continue;
     ticks += s.dTicks;
     u += s.u;
     if (s.dTicks !== 0) {

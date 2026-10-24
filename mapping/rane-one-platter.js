@@ -313,18 +313,16 @@ var RaneOnePlatter = (function() {
                     const dTicks = Math.abs(ticks - lastPbTicks);
                     perTick = dTicks > 0 ? u / dTicks : null;
                     const gapped = hostTimeUs - lastPbHostUs >= wrapGapUs;
-                    if (perTick !== null && lastPerTick !== null) {
-                        const shrink = lastPerTick / perTick;
-                        if (shrink > stats.maxShrink) {
-                            stats.maxShrink = shrink;
-                            stats.maxShrinkUs = hostTimeUs;
-                        }
-                        if (gapped && shrink > stats.maxGapShrink) {
-                            stats.maxGapShrink = shrink;
-                            stats.maxGapShrinkUs = hostTimeUs;
-                        }
+                    const shrink = perTick !== null && lastPerTick !== null ? lastPerTick / perTick : null;
+                    if (shrink !== null && shrink > stats.maxShrink) {
+                        stats.maxShrink = shrink;
+                        stats.maxShrinkUs = hostTimeUs;
                     }
-                    if (perTick !== null && lastPerTick !== null && gapped && lastPerTick >= wrapJump * perTick) {
+                    if (shrink !== null && gapped && shrink > stats.maxGapShrink) {
+                        stats.maxGapShrink = shrink;
+                        stats.maxGapShrinkUs = hostTimeUs;
+                    }
+                    if (shrink !== null && gapped && lastPerTick >= wrapJump * perTick) {
                         stats.untrustedTimers++;
                         timer -= 1;
                         status = "untrusted";

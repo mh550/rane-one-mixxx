@@ -19,14 +19,13 @@
 //                 2 ms steps) took to cover 90 % of the section's change, and the difference
 // Pure: nothing here opens a port.
 import { runCore } from "./platter-run.mjs";
-import { platterSamples, BACKLOG_US, GAP_MAX_US, TIMER_HZ, MINUS_2 } from "./platter-format.mjs";
+import { platterSamples, BACKLOG_US, GAP_MAX_US, TIMER_HZ, MINUS_2, NOMINAL } from "./platter-format.mjs";
 import { deckChannels, PLAY_NOTE } from "./deck.mjs";
 
 export const FADER_MSB = 9;
 export const FADER_LSB = 41;
 export const RANGE_NOTE = 43;
 const CENTRE = 8192;
-const NOMINAL = (3600 * 100) / (3 * 60); // ticks/s at ratio 1: the core's TICKS_PER_REV at 33 1/3 rpm
 
 // The deck's 14-bit fader values: [{ t_us, value }], one per CC 41 that has a CC 9 before it.
 export function faderValues(recs, { ch }) {

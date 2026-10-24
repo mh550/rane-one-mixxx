@@ -12,6 +12,8 @@ import { TIMER_MOD } from "./platter-analysis.mjs";
 
 export const BACKLOG_US = 1000;
 export const TIMER_HZ = 2822400; // the core's DEFAULTS.TIMER_HZ (captures/2026-10-19-quick/platter.jsonl)
+// Ticks per second at ratio 1: the core's DEFAULTS.TICKS_PER_REV (census 09, 13, 15, 21) at 33 1/3 rpm.
+export const NOMINAL = (3600 * 100) / (3 * 60);
 export const MINUS_1 = TIMER_MOD - 1;
 export const MINUS_2 = TIMER_MOD - 2;
 export const BAND_LO = TIMER_MOD - 80; // 16,304: the quick capture's largest real delta
