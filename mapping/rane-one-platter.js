@@ -4,16 +4,24 @@
 // tests load this file as is (tests/helpers/load-platter.mjs) and tests/platter-pure.test.mjs keeps it that way.
 //
 // "Capture" below is captures/2026-10-19-quick/platter.jsonl (one deck, analysed in
-// docs/research/2026-10-19-quick-capture-analysis.md, decision D19). Constants in RaneOnePlatter.DEFAULTS:
-//   TICKS_PER_REV 3600          capture 20-36 s: 3598.2 ticks/rev if the motor ran at exactly 33 1/3. UNVERIFIED
-//                               against 3584 until a mark-to-mark count (M5).
+// docs/research/2026-10-19-quick-capture-analysis.md, decision D19); "census NN" is take NN of
+// captures/2026-10-23-census/ (docs/research/2026-10-24-census-analysis.md). Constants in RaneOnePlatter.DEFAULTS:
+//   TICKS_PER_REV 3600          census 09 and 13 (ten turns mark to mark): +35,994 ticks on deck 1 after the start
+//                               backlog, +35,987 on deck 2, 3584 excluded; census 15 and 21 (motor, both decks): the
+//                               per-tick interval's once-per-revolution pattern repeats every 3600.0 ticks, 3598
+//                               excluded (tools/analyze-platter --period; deck 1 +-0.2, deck 2 +-0.5).
 //   TIMER_HZ 2822400            capture 20-36 s: 2,822,469 timer counts per host second.
-//   TICK_MOD 128                capture: CC 6 is a 7-bit running tick counter wrapping 127 -> 0 (D19).
-//   TIMER_MOD 16384             capture: the pitch bend is a 14-bit timestamp, rising even when ticks fall (9-15 s).
+//   TICK_MOD 128                capture, census 07 and 12: CC 6 is a 7-bit running tick counter wrapping 127 -> 0
+//                               forward and 0 -> 127 backward on both decks (D19).
+//   TIMER_MOD 16384             capture, census 07, 12 and 21: the pitch bend is a 14-bit timestamp on both decks,
+//                               rising even when ticks fall (capture 9-15 s).
 //   RPM_33 100/3                capture 20-36 s fits 33 1/3 at 3600 ticks/rev; exactly 100/3 is UNVERIFIED.
 //   RPM_45 45                   UNVERIFIED: no 45 rpm capture yet.
 //   TIMER_MARKER_MIN 16382      capture: unsigned deltas 16383 (274x) and 16382 (7x) read as "5.8 ms or more", a
-//                               saturating counter. UNVERIFIED (M5 check 2).
+//                               saturating counter. Census 07, 12 and 29 (check 2): saturation confirmed, the deltas
+//                               just under it (16338-16373) sit beside -1s, and the 11 -1s device time can test read
+//                               0.80-0.99 of the limit, except 3 at speed on a backward pass through CC 0 (census 08
+//                               at 4.284 s, 15 at 5.207 and 37.989 s) between ~1 ms neighbours: not saturation (M5-07).
 //   PAIR_WINDOW_US 2000         capture: every CC 6 is followed by its pitch bend within 1 ms (29,248 of 29,323 in
 //                               the same host millisecond).
 //   TIMER_GAP_MAX_US 20000      plan choice, UNVERIFIED: the capture's largest host gap before a real delta is 11 ms.
@@ -29,7 +37,8 @@
 // There is no speed limit for timing: a valid timer delta is timed however slow (D23), because below 0.086 of
 // 33 1/3 every delta is a saturation marker anyway (capture, D20).
 //   ccStatus 0xB0, cc 6, pbStatus 0xE0 (createDecoder options, not in DEFAULTS): capture, deck 1 on MIDI channel 1.
-//                               Deck 2's channel is UNVERIFIED (M5).
+//                               Deck 2 is 0xB1, cc 6, 0xE1: census 12, 13 and 21, the same pairing and timer on
+//                               MIDI channel 2. Shift held (census 11, 30) changes nothing; no touch message (10, 14).
 // The estimator and state-machine constants are the plan's (Constants table). Each is a plan choice or a plan
 // one-liner over the capture, and all of them are UNVERIFIED tuning until M5. M4-07 ran the capture through them
 // (tools/platter-run: the timeline Michael played, 0 control flips under 20 ms); that is one deck at one speed.

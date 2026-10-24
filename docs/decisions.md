@@ -239,8 +239,15 @@ rule that holds now, with one "(Updated in place <date>: …)" line naming what 
   - A saturation marker, whatever the host gap, reads the host-time ratio clamped between 0 and the smaller of
     `dTicks · TIMER_PER_TICK / TIMER_MARKER_MIN` (0.086 per tick) and `dTicks` over the host time since the
     previous timed-or-marker sample, in the ticks' direction. The device saw at least 5.8 ms since its last tick,
-    so the speed over the span can't be more. That reading of 16382/16383 is the decoder's, UNVERIFIED (M5
-    check 2).
+    so the speed over the span can't be more. That reading of 16382/16383 is the decoder's. **VERIFIED
+    (M5-04, 2026-10-24):** the deltas just under the limit (16,338–16,373, five in takes 07, 12 and 29) sit beside
+    −1s, where the interval crosses 5.8 ms. Of the 11 −1s in the session that device time can test (both
+    neighbours timed), 7 read 0.97–0.99 of the limit and 1 reads 0.80 (`docs/research/2026-10-24-census-analysis.md`
+    § Platter format). **Amended:** the other three are not saturation. Each is on a backward pass through CC 0 at
+    speed, between neighbours about 1 ms apart: take 08 at 4.284 s, take 15 at 5.207 and 37.989 s (3 of 1,306
+    backward passes with timed neighbours; 0 of 5,077 forward; `tools/analyze-platter --markers`). This rule bounds each of them at 0.17 for one sample, and
+    take 15 flips `backspin` → `scratching` → `backspin` for 1 ms each time. M5-07 decides, test-first, how the
+    estimator treats a −1 between two timed neighbours.
   - The decoder now flags a sample whose −1 comes from a host gap or an unwrap error (`untrusted: true`), so it is
     no longer mistaken for a marker. Such a sample keeps the timed ratio within `STALL_MS` of the last timed
     sample (the first of a host-side burst), as heartbeats do, and otherwise reads the host-time window. A lost
@@ -288,7 +295,11 @@ rule that holds now, with one "(Updated in place <date>: …)" line naming what 
   Two UNVERIFIED dependencies:
   - **The saturation reading of 16382/16383 (M5 check 2).** Under the Twelve wrap hypothesis (synth
     `saturate: false`), a dead stop's release reads `untrusted`, and D24 would bring back the 126 ms dead zone.
-    The capture favours saturation (16383 ×274, no delta above 16,304).
+    The capture favours saturation (16383 ×274, no delta above 16,304). **VERIFIED (M5-04, 2026-10-24),
+    within what the census can test:** saturation holds on both decks: the near-limit deltas sit beside −1s in
+    slow and fast hand turns, and the device-time-testable −1s read 0.80–0.99 of the limit (D23's amendment covers
+    the three backward-wrap −1s at speed). So the dead-stop path (a release ending in a saturation marker,
+    absorbing nothing) is the real one. A dead stop itself was not captured on its own (round 2 could add one).
   - **How Mixxx delivers a stalled backlog (M7).** If it keeps the original timestamps, no host gap exceeds
     20 ms, nothing is untrusted and D24 never confirms. That is safe, and the plan's rule and its skip apply. To undo: drop `armed`/`absorb` from `createStateMachine` and the `untrusted` input. Michael: keep it, or take
   the plan's rule and the up-to-81 ms skip per stall? (2026-10-21)

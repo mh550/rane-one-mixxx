@@ -15,6 +15,16 @@ over the spec on scope: **M5 then M6, nothing else, no M7 platter wiring.**
 
 ---
 
+### 2026-10-24 03:40 · M5-04 · passes
+
+- Doc § Platter format filled (`docs/research/2026-10-24-census-analysis.md`). New `tools/take-events`. `tools/analyze-platter` gains `--markers`, `--period <ticks>` and a `start backlog:` line (lib `tools/lib/platter-format.mjs`). Decoder pins on takes 09/13/12. The core header now cites the census for TICKS_PER_REV, TICK_MOD, TIMER_MOD, TIMER_MARKER_MIN and deck 2's channel (no value changed). D23/D24 VERIFIED + amended; spec §2 touch line VERIFIED for motor-off taps. Tests 892 → 938.
+- **Ticks/rev 3600, VERIFIED.** Ten turns: 09 +36,008 (tool; +35,994 without its +14-tick start backlog), 13 +35,987. That excludes 3584 but not 3598. A new no-mark check settles it: the once-per-revolution pattern of the per-tick interval in motor takes 15/21 repeats every 3600.0 ticks (deck 1 ±0.2, deck 2 ±0.5 from sub-windows).
+- **Saturation confirmed.** Five near-limit deltas (16,338–16,373) sit beside −1s, and the 11 −1s device time can test read 0.80–0.99 of the limit. **Except 3 spurious −1s on backward passes through CC 0** (08 4.284 s; 15 5.207, 37.989 s): 3 of 1,306 backward passes, 0 of 5,077 forward. platter-run on 15 shows a 1 ms `backspin→scratching→backspin` at each. **M5-07:** treat a −1 whose timed neighbours read < 1/4 of the limit as a lost pitch bend; pin take 15.
+- Touch: 10/14 hold only CC 6 + pitch bend (6 and 3 one-tick moves over 5 taps each): no touch message. Alt jog 11/30: Shift held ~10 s, same platter messages, nothing new.
+- **For M5-05/M5-08:** takes open with a **start backlog** of 24–256 messages in the first ms, sent before the port opened (21: 256 msgs, +162 ticks: the M5-02 `scratching` before Play). 128/256 may be a buffer cap. `--phases 0.001-…` skips it.
+- Verified: `check.sh` green, 938 tests. Mutation-checked 5 lib mutations (all caught). The Opus review found 10 issues (3 Important: overclaimed saturation, an unreproducible forward count, the 1.4× bound broken by the census's 3.53×), all fixed (`reviews/M5-04-findings.md`). Nothing sent to the One, no Mixxx run.
+- Proposed change: M5-04 step 2 expects 0 deltas in 16,304–16,381. Under saturation they are expected (intervals just under 5.8 ms), and there are 5. The step should read "each beside a −1".
+
 ### 2026-10-24 02:10 · M5-03 · passes
 
 - `reference/rane-one-mk1-midi-map.csv` regenerated over the seven census takes with `--shift 16:50`: **134 rows** (19,265 messages, 0 SysEx). New `reference/rane-one-mk1-vs-mk2.csv` (both 125, only-mk1 12, only-mk2 75): `tools/census --diff` now writes `--out [--force]` with its command in a first comment line. New hand-written `reference/rane-one-mk1-controls.csv`: 141 rows (the 134 plus Play, platter CC 6/pb per deck, torque CC 96 ch15), 57 `capture`, 72 `mk2`, 12 `unknown`. New `docs/research/2026-10-24-census-analysis.md`: § Census, § Power-on dump and § Strip search are filled, and the other sections are stubs naming their feature. Tests 886 → 892 (new `tests/census-map.test.mjs`: byte-for-byte reproduction except the date, one controls row per map row, every evidence range holds a message of that control in the take).

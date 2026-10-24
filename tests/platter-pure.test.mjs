@@ -64,9 +64,11 @@ test("the header lists every DEFAULTS constant with a capture citation, a decisi
   const entries = headerConstants(src);
   const missing = Object.keys(P.DEFAULTS).filter((k) => !entries.has(k));
   assert.deepEqual(missing, []);
-  const uncited = [...entries].filter(([, text]) => !/capture|UNVERIFIED|\bD\d+\b/.test(text)).map(([k]) => k);
+  // "census NN" is a take of captures/2026-10-23-census/ (M5-04), which the header names
+  const uncited = [...entries].filter(([, text]) => !/capture|census \d\d|UNVERIFIED|\bD\d+\b/.test(text)).map(([k]) => k);
   assert.deepEqual(uncited, []);
   assert.match(src.slice(0, 2000), /captures\/2026-10-19-quick\/platter\.jsonl/);
+  assert.match(src.slice(0, 2000), /"census NN" is take NN of\s*\/\/ captures\/2026-10-23-census\//);
 });
 
 // M4-08 review #7: Node accepts syntax that Mixxx 2.5's QJSEngine may not. The core keeps to ES2016-era syntax.

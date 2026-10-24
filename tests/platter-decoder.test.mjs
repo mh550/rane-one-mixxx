@@ -413,3 +413,41 @@ test("now(hostTimeUs) returns the absorbed host clock: a 1 s step back carries o
   assert.equal(dec.stats().clockSteps, 1);
   for (const bad of [undefined, NaN, "1", Infinity]) assert.equal(dec.now(bad), null);
 });
+
+// M5-04: the census hand takes (captures/2026-10-23-census/, docs/research/2026-10-24-census-analysis.md § Platter
+// format). Deck N's platter is CC 6 + pitch bend on channel N. The net ticks are tools/analyze-platter's over the
+// whole take (09: +36,008; 13 --deck 2: +35,987), so the decoder agrees with the tool the document quotes.
+const CENSUS = new URL("../captures/2026-10-23-census/", import.meta.url).pathname;
+function decodeTake(name, deck) {
+  const records = readJsonl(CENSUS + name);
+  const dec = P.createDecoder({ ccStatus: 0xb0 | (deck - 1), pbStatus: 0xe0 | (deck - 1) });
+  let last = null;
+  for (const r of records) {
+    const b = Buffer.from(r.bytes, "hex");
+    last = dec.feed(b[0], b[1], b[2], r.t_us) ?? last;
+  }
+  last = dec.flush(records.at(-1).t_us + 1_000_000) ?? last;
+  return { ticks: last?.ticks ?? 0, stats: plain(dec.stats()) };
+}
+
+test("census take 09 (deck 1, ten turns) decodes with 0 timer unwrap errors and net ticks +36,008, the tool's", () => {
+  const { ticks, stats } = decodeTake("09-hand-d1-ten.jsonl", 1);
+  assert.equal(stats.timerErrors, 0);
+  assert.equal(ticks, 36008, "the feature allows ±8; the decoder matches exactly, start backlog (+14) included");
+  assert.equal(stats.samples, 12783);
+});
+
+test("census take 13 (deck 2 on channel 2, ten turns) decodes with 0 timer unwrap errors and net ticks +35,987, the tool's", () => {
+  const { ticks, stats } = decodeTake("13-hand-d2-ten.jsonl", 2);
+  assert.equal(stats.timerErrors, 0);
+  assert.equal(ticks, 35987);
+  assert.equal(stats.samples, 13160);
+  assert.equal(decodeTake("13-hand-d2-ten.jsonl", 1).stats.samples, 0, "deck 1's channel holds none of it");
+});
+
+test("census take 12 (deck 2, slow turns) decodes with 0 timer unwrap errors", () => {
+  const { ticks, stats } = decodeTake("12-hand-d2-slow.jsonl", 2);
+  assert.equal(stats.timerErrors, 0);
+  assert.equal(stats.samples, 6631);
+  assert.equal(ticks, -4, "one turn forward and back to the mark: tools/analyze-platter --deck 2 nets -4");
+});

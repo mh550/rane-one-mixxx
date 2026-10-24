@@ -29,8 +29,10 @@ Nobody has done this before: Mixxx ships no Rane One mapping, and no motorized c
   about 2,822,400 Hz. The timestamp covers only 5.8 ms, so below 0.086× of 33⅓ the speed is bounded rather than
   timed (D20, D23). The filter is the 1-Euro (D22, the decision M4-05 called D13). UNVERIFIED on the second deck,
   at 45 rpm and at torque LOW (M5).
-- The One sent **no touch message** in the capture, so a hand on the record is inferred from speed (the M4 state
-  machine). UNVERIFIED until the full capture session (M5).
+- The One sends **no touch message**, so a hand on the record is inferred from speed (the M4 state machine).
+  VERIFIED for taps on the vinyl top with the motor off (census takes 10 and 14: only CC 6 + pitch bend, 6 and 3
+  one-tick moves over five taps each; `docs/research/2026-10-24-census-analysis.md` § Platter format). Motor on and the
+  platter edge: UNVERIFIED (round 2).
 - The switch-over is where it can go wrong, so it gets the most tests.
 
 ## 3. Acceptance numbers (for the platter milestones; tune them once measured)
