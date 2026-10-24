@@ -15,6 +15,15 @@ over the spec on scope: **M5 then M6, nothing else, no M7 platter wiring.**
 
 ---
 
+### 2026-10-24 00:45 · M5-01 · passes
+
+- New `docs/plans/2026-10-24-M5-truth.md`: a `Questions` table (spec §5 M5 A1–A6 and 1–7, brief items B1–B10, each → takes → command → doc section/decision/constant → feature), `Tool changes` (`--deck 1|2`; new `tools/take-events`, `tools/platter-windows`, `tools/platter-run-all`; `RaneOnePlatter.motorRatioFromFader` with `MOTOR_RANGE`/`FADER_DIRECTION` in M5-06), `Constants to re-check` (every DEFAULTS key), `Hardware round 2 candidates` (11), `Done when`. Tests 868 → 868 (docs only).
+- `docs/decisions.md`: D1 settled in place; **D25** configurable switch-over (11 keys, hysteresis pairs fall back to defaults, M7 `<settings>`); **D26 *default*** 33⅓ only, RPM_45 unused, nothing sent. Next free: **D27**.
+- `docs/spec.md`: header names this run, §2 title, §5 M7 `<settings>` bullet (13 Flatpak 2.5.6 mappings use it, types boolean/enum/integer/real; checked with grep), §7 now D26 + round 2.
+- Plan-time peek (hints for M5-03..05, in the plan's First look): **Stop Time knob sends CC 72** on the deck channel (19/20/33/34); touch takes 10/14 hold only CC 6/pb pairs (no touch message); Shift+Slip in 25 = Shift + note 10 on ch 5/6 plus `cc ch15 96`; stray other-deck pairs in 23 (128), 24 (128), 25 (64): check as creep; Range (note 43) is the only non-fader message between sweeps in 23.
+- Verified: `check.sh` green, 868 tests. Nothing sent to the One, no Mixxx run.
+- Question for Michael: D26, 33⅓ only OK, or schedule the D8 Serato USB capture?
+
 ### 2026-10-24 · initializer
 
 **Feature counts:** M5 Truth 10 (M5-01 plan · M5-02 build · M5-03..M5-06 check · M5-07 build · M5-08 check ·

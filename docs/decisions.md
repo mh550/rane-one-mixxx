@@ -4,12 +4,13 @@ Newest last. `*default*` = taken as the simplest reversible default, waiting for
 This file is the current rule set: when a decision is overturned, the old entry is rewritten in place to the
 rule that holds now, with one "(Updated in place <date>: …)" line naming what replaced it. History is in git.
 
-- **D1 *default* · Playback model: hybrid.** Mixxx's clock plays the track while the platter is within tolerance
+- **D1 · Playback model: hybrid (Michael, 2026-10-24).** Mixxx's clock plays the track while the platter is within tolerance
   of the expected speed; the platter takes over through absolute position on deviation (hand, nudge, backspin,
   stop) and hands back when it settles. Why: clean pitch when nobody touches the platter (encoder jitter and
   Mixxx's 5 ms MIDI polling would otherwise be audible), while scratching stays drift-free. The alternative,
   "the platter is the record" (Numark V7 style), is more vinyl-authentic but showed audible wobble in the Rane
-  Twelve tests. (2026-10-19)
+  Twelve tests. The thresholds between the two are Michael's to tune (D25). (2026-10-19)
+  (Updated in place 2026-10-24: Michael settled hybrid)
 - **D2 · Target Mixxx 2.5.6 (Flatpak)**, Michael's gig install, written to upstream conventions so it can be
   PR'd to `mixxxdj/mixxx` later. (2026-10-19)
 - **D3 · Separate Mixxx dev profile** at `~/.var/app/org.mixxx.Mixxx/dev-profile/` via `--settings-path`. The
@@ -291,3 +292,26 @@ rule that holds now, with one "(Updated in place <date>: …)" line naming what 
   - **How Mixxx delivers a stalled backlog (M7).** If it keeps the original timestamps, no host gap exceeds
     20 ms, nothing is untrusted and D24 never confirms. That is safe, and the plan's rule and its skip apply. To undo: drop `armed`/`absorb` from `createStateMachine` and the `untrusted` input. Michael: keep it, or take
   the plan's rule and the up-to-81 ms skip per stall? (2026-10-21)
+- **D25 · Configurable switch-over (Michael, 2026-10-24).** The thresholds between motor control (Mixxx's clock)
+  and digital control (the platter) are Michael's to tune, so they are config, not code. At least
+  `TAKEOVER_TOL` (±3 %), `HANDBACK_TOL` (±1 %), `TAKEOVER_MS`, `SETTLE_MS`, `HELD_RATIO`, `HELD_EXIT_RATIO`,
+  `STALL_MS`, `STOP_MS`, `SPINUP_MS`, `HELD_START_MS` and `BACKSPIN_RATIO` are user-tunable overrides of
+  `RaneOnePlatter.DEFAULTS`: the glue passes one config object to the factories, and a key that is missing or
+  invalid falls back to its default without throwing (the core's `option()` already does this; M5-07 proves it
+  with a test named for D25). `STALL_MS` is read by the estimator and the state machine, so the one config object
+  keeps them in agreement (M4-08 review #4). A pair that breaks its hysteresis (`HANDBACK_TOL` above
+  `TAKEOVER_TOL`, `HELD_EXIT_RATIO` at or below `HELD_RATIO`, `BACKSPIN_RATIO` at or above `BACKSPIN_EXIT_RATIO`)
+  falls back to both defaults; M7 enforces that where it reads the settings. **M7 exposes the set as Mixxx
+  controller settings** (`<settings>` in `mapping/Rane-One.midi.xml`, `type="real"`/`"integer"` with `min`/`max`,
+  read with `engine.getSetting`; Flatpak Mixxx 2.5.6 ships 13 mappings that use `<settings>`, spec §5 M7). The
+  values themselves are M5's to check against the census takes (plan `docs/plans/2026-10-24-M5-truth.md`,
+  Constants to re-check). To undo: drop the `<settings>` block and pass no overrides; the DEFAULTS apply. (2026-10-24)
+- **D26 *default* · The mapping targets 33⅓ only; nothing is sent to the One to find a 45 rpm command.** The MK1
+  has no hardware 33/45 switch: 45 rpm is a setting in Serato's software (Michael, README notes on
+  `captures/2026-10-23-census/16-motor-d1-45.jsonl` and `22-motor-d2-45.jsonl`, which are not data). So Serato must
+  command the motor over USB, and no capture shows that command (a capture records only what the One sends).
+  `RPM_45` stays in DEFAULTS, UNVERIFIED and unused; expected speeds use `RPM_33`. Whether the host can command
+  the motor at all stays UNVERIFIED. Finding out needs Serato's traffic (the D8 phase) or a probe, and D13's rules
+  forbid probing with SysEx or anything firmware-shaped; nothing is sent. To undo: schedule the D8 Serato USB
+  capture and, if it shows a documented-shape motor command, a decision to send it. Michael: is 33⅓ only fine, or
+  do you want the Serato capture phase scheduled? (2026-10-24)

@@ -1,6 +1,7 @@
 # Rane One (MK1) mapping for Mixxx: spec
 
-- **Owner:** Michael · **Last updated:** 2026-10-19 · **Status:** night 1 queued (M1–M4)
+- **Owner:** Michael · **Last updated:** 2026-10-24 · **Status:** M1–M4 done; run `rane-one-mixxx-2026-10-24`
+  (M5 Truth, then M6 Non-platter mapping; plan `docs/plans/2026-10-24-M5-truth.md`) on the 2026-10-23 census
 - Rules for every session: `CLAUDE.md`. Decisions: `docs/decisions.md`. Research: `docs/research/`.
 
 ## 1. Goal
@@ -13,7 +14,7 @@ wobble or a jump in front of a crowd is not.
 Nobody has done this before: Mixxx ships no Rane One mapping, and no motorized controller fully works in Mixxx
 (see `docs/research/2026-10-19-prior-art.md`).
 
-## 2. How the platters will work (D1 *default*: hybrid)
+## 2. How the platters will work (D1: hybrid, settled by Michael 2026-10-24)
 
 - **Mixxx is the clock while the platter is "just spinning".** The track plays at the pitch fader's rate.
 - The mapping continuously compares the platter's measured speed with the expected speed. When it deviates
@@ -143,6 +144,13 @@ captures (if `captures/` already holds real platter data, use it and say so).
   controls (checked in the log).
 - **M7 · Platters in Mixxx.** The core wired in: hybrid playback, telemetry behind a debug setting, failure
   fallback. Replays of real captures through Mixxx meet §3 where measurable without hands.
+  - Expose the switch-over tolerances and timers (D25: at least `TAKEOVER_TOL`, `HANDBACK_TOL`, `TAKEOVER_MS`,
+    `SETTLE_MS`, `HELD_RATIO`, `HELD_EXIT_RATIO`, `STALL_MS`, `STOP_MS`, `SPINUP_MS`, `HELD_START_MS`,
+    `BACKSPIN_RATIO`) as user settings in Mixxx's controller preferences via `<settings>` in the mapping XML,
+    read with `engine.getSetting`, defaults from `RaneOnePlatter.DEFAULTS`. Mixxx 2.5.6 supports it: 13 mappings
+    shipped with the Flatpak use `<settings>` (for example `DJ TechTools MIDI Fighter Spectra.midi.xml` under
+    `$(flatpak info --show-location org.mixxx.Mixxx)/files/share/mixxx/controllers/`), with `boolean`, `enum`,
+    `integer` and `real` options.
 - **M8 · Hardware rounds.** Michael runs `HARDWARE-TESTS.md` rounds; the numbers in §3 are measured on the real
   unit; then ears, practice sets, a full rehearsal set.
 - **M9 · Upstream.** ESLint clean against Mixxx's config, a manual page, a forum post, a PR to `mixxxdj/mixxx`.
@@ -172,5 +180,6 @@ Each step's file gets a short `README.md` line: what was done, anything odd.
 
 ## 7. Open questions for Michael
 
-- D1: hybrid playback (default) or "the platter is the record"?
-- Is there anything you already know feels wrong in Serato that you'd like different here?
+- D26 *default*: 33⅓ only (45 rpm needs a host motor command no capture shows), or schedule the D8 USB capture
+  phase?
+- Round 2 at the hardware (`HARDWARE-TESTS.md`, written in M5-09): when convenient?

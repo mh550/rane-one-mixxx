@@ -18,7 +18,7 @@
         "npm test is green."
       ],
       "after": [],
-      "passes": false
+      "passes": true
     },
     {
       "id": "M5-02",
