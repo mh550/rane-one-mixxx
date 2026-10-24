@@ -177,8 +177,10 @@ capture tool opened the port when Michael pressed Enter. `analyze-platter` now n
 07: 138 messages, net −4 ticks; 09: 182, +14; 29: 74, +10; 11: 24, +9; 15: 128, −91; 21: 256, +162; 24: 256, 0. The
 hand takes' backlogs are mostly saturation markers, the platter being nudged onto the mark before Enter: 09's 90
 timestamp deltas are −1 ×88 and −2 ×2; 29's 36 are −1 ×35 and −2 ×1; 07's 68 are −1 ×54, −2 ×1 and 13 timed (a
-one-off `node` read; `--markers` gives the −1s: 54, 35, and 11 in 11). 09's first message after the backlog is at 3.731 s. Takes 12 and 13 have none. 128 and
-256 might be a buffer limit; if so, a backlog holds only part of what was sent (UNVERIFIED). For M5-05 and M5-08:
+one-off `node` read; `--markers` gives the −1s: 54, 35, and 11 in 11). 09's first message after the backlog is at 3.731 s. Takes 12 and 13 have none. The
+motor takes' backlogs come in two sizes: 128–130 messages (15; 19 and 22: 130) and 256–259 (21, 24; 17, 18, 32 and
+33: 258; 31: 259), about 64 or 128 CC 6 + pitch bend pairs plus a note or two (`analyze-platter --deck N` on each).
+That might be a buffer limit; if so, a backlog holds only part of what was sent (UNVERIFIED). For M5-05 and M5-08:
 the motor takes' first 20–320 ms (`scratching` in 21 before Play, M5-02) are this backlog played back at once.
 `--phases 0.001-<to>` leaves it out.
 
@@ -442,7 +444,8 @@ CSV keeps `Deck N Reverse (MK2 name)` at confidence `mk2`. Round 2: motor runnin
   probably the motor pushing against the hand (UNVERIFIED); 17 doesn't creep (net −4 in 4.5 s, 0 over 3.2–7.4 s).
 - `HELD_RATIO` 0.1 reads at most 0.0175 on a held record: 5.7× margin on deck 1, 8× on deck 2. `HELD_EXIT_RATIO` 0.2
   is never approached while held. The grab and release are fast: 17 goes `scratching` → `held` in 130 ms (2.687 →
-  2.817 s; with +1 expected, its reverse motor reads as `backspin` before that), 31's in 175 ms (3.842 → 4.017 s); 31's release goes `scratching` 9.228 →
+  2.817 s, with `--expected 0:1`; its reverse motor reads as `backspin` before that; § Platter runs' D29 run,
+  `--expected 0:-1`, grabs at 2.670 s, 147 ms before `held`), 31's in 175 ms (3.842 → 4.017 s); 31's release goes `scratching` 9.228 →
   `settling` 9.275 → `motor_at_speed` 9.592 s.
 - `STALL_MS` 50: the held pairs are 40–48 ms apart at the median, and 41 % (17: 30 of 73) and 48 % (31: 24 of 50) of
   the gaps are longer than 50 ms (up to 515 ms on deck 2). So the estimator falls back to host time between pairs while held, as designed (D24); the
@@ -636,7 +639,9 @@ s: 8,218 → 8,192 → 8,166), and 8,191, 8,193, 8,194 and 8,196 never appear (8
 centre dead band and end zones in the MIDI; the motor follows the values (the holds below), so the mapping just maps
 the value. The power-on dump reports 8,192 on both decks (01 at 1.999 s), but **a take gets no fader value until the
 fader moves** (23's first at 11.499 s, 24's at 8.362 s): the host can't know where it is before that. A moving
-fader sends a value every 8 ms (deck 1, median; 95 % within 20.1 ms) or 6 ms (deck 2; 95 % within 16.0 ms), a median
+fader sends a value every 8 ms (deck 1, median; 95 % within 20.1 ms) or 6 ms (deck 2; 95 % within 16.0 ms), counting the gaps between
+consecutive 14-bit values (`faderValues` in `tools/lib/fader-sweeps.mjs`) under 1 s, so the pauses between sweeps are
+left out, a median
 21–22 counts apart; the fastest 100 ms of either take moves 781 (23) and 1,212 (24) counts, 0.048 and 0.074 of
 ratio: these were slow sweeps.
 
@@ -681,7 +686,8 @@ no centre row.)
   can't say: the prompt said "one end", both decks went to 16,383 first, and no note records where Michael's hand
   was. UNVERIFIED (round 2: move the fader to the top, say so). For the mapping it doesn't matter: it maps the value,
   and the motor follows the value.
-- **Deck 2 sags at the slow end.** At 0 it reads 0.464 (sweep 1), 0.496 and 0.493: 0.8–7.2 % under 0.5×. The
+- **Deck 2 sags at the slow end.** At 0 it reads 0.464 (sweep 1), 0.496 and 0.493: 0.8–7.2 % under 0.5× by device time (7.3 % by the
+estimator). The
   device ratio of 200 ms windows shows it reaching 0.5000 and then falling away (`tools/platter-windows 24-pitch-d2.jsonl
   --deck 2 --from 51.2 --to 52.8`: 0.5002, 0.5000, 0.4994, then 0.4948, 0.4869; `--from 20.6 --to 22.6`: from 0.5019
   down to 0.4557). Over the whole take, at the best-fit delay below, deck 2's 10 ms windows run a mean 2.80 % and
@@ -724,7 +730,9 @@ sweeps were slow (≤ 0.074 of ratio per 100 ms); a fast slam of the fader is no
 spin-up (0 → 0.99 in 261–272 ms, § Motor, about 4× per second) bounds how fast a slam can be followed.
 
 **What it means for the switch-over (`FADER_LAG_MS`, `RETARGET_MS`).** With expectedRatio following the fader
-(`tools/platter-run <take> [--deck 2] --expected fader:<ms>` counts the takeovers, the entries to `scratching`; the
+(`tools/platter-run <take> [--deck 2] --expected fader:<ms>` counts the takeovers, here the entries to `scratching`,
+so 24's `settling` → `scratching` re-entry at 52.64 s counts: § Platter runs counts hand-overs to the platter and
+gives 24 at 35 ms 5, not 6; the
 `RETARGET_MS` 50 rows and the largest deviation that every update of some 10 ms (`TAKEOVER_MS`) after 5 s keeps are a
 one-off `node` read of `runCore` with `faderExpected`, the functions behind that option, pinned in
 `tests/platter-fader.test.mjs`):
@@ -793,7 +801,7 @@ ticks; 1411.2 is ratio 1.)
   lone deck 1 message while Michael used the strip (a lone pair has no delta, so how far it moved is unknown): a bump
   of the deck, not a drift. Michael saw
   no deck 1 creep, and no take shows any.
-- **For M7:** when Mixxx opens the port it may get up to 256 messages of buffered motion in the first ms (§ Platter
+- **For M7:** when Mixxx opens the port it may get up to about 260 messages (259 in 31) of buffered motion in the first ms (§ Platter
   format, start backlog), including the other deck's. The core then reads a deck as `scratching` for up to 0.3 s
   before any press (M5-02 on 21). A deck that isn't playing must not move its track on that burst: M7 should ignore
   platter messages for the first few ms after the port opens, or reset the decoder after the first heartbeat.

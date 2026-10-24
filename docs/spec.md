@@ -125,7 +125,9 @@ captures (if `captures/` already holds real platter data, use it and say so).
 
 ### After Michael's capture session (night 2 onward; not queued yet)
 
-- **M5 · Truth.** Check the M4 core against the captures; correct the decoder; record every surprise.
+- **M5 · Truth.** **Done 2026-10-24** (plan `docs/plans/2026-10-24-M5-truth.md`, analysis
+  `docs/research/2026-10-24-census-analysis.md`, review `.harness/runs/rane-one-mixxx-2026-10-24/reviews/M5-findings.md`).
+  Check the M4 core against the captures; correct the decoder; record every surprise.
   Answers: the platter message format and resolution, whether the host can command the motor at all, what Shift+
   Slip, the Stop Time knob and the 33/45 switch send, and the state dump at power-on. Open questions from the quick
   capture (`docs/research/2026-10-19-quick-capture-analysis.md`, "What M5 must check" and "What the core sees"):

@@ -1,7 +1,7 @@
 // tools/platter-run runs a platter capture through the whole pure core (decoder → speed estimator → state machine,
 // a heartbeat every 20 ms of t_us) and prints the state timeline (M4-07). The real quick capture must give what
 // Michael did at the controller: hand turns forward (2-8 s) and back (9-15 s) with the motor off, note 0 ch 1 pressed
-// at 19.236 s (assumed Play, UNVERIFIED), untouched 20-36 s, the record held 38-41 s, released, pressed again at 44.670 s.
+// at 19.236 s (Play, verified on the census in M5-05), untouched 20-36 s, the record held 38-41 s, released, pressed again at 44.670 s.
 // Spec: docs/plans/2026-10-19-M4-platter-core.md, Real-capture check; docs/research/2026-10-19-quick-capture-analysis.md.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -284,7 +284,7 @@ test("runCore: a wall clock stepping back 1 s doesn't hold the ratio after a dea
   assert.equal(stepped.stateStats.malformed, 0);
 });
 
-// M5-02: --deck 1|2 reads that deck's CC 6, pitch bend and note 0 (Play, assumed) on MIDI channel 1 or 2. Twins from
+// M5-02: --deck 1|2 reads that deck's CC 6, pitch bend and note 0 (Play) on MIDI channel 1 or 2. Twins from
 // tools/synth-platter (the step script, ch 1 and ch 2, the same seed) with a note 0 press at 0.3 s on their channel.
 const STEP = JSON.parse(readFileSync(join(ROOT, "tests", "fixtures", "motion", "step.json"), "utf8"));
 const twin = (ch) => {

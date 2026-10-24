@@ -65,7 +65,7 @@ const fmt = (e) => String(Number(e.toFixed(6)));
 const from = faderDelayMs !== null
   ? `note ${PLAY_NOTE} ch ${deck} presses toggle it, the pitch fader ${faderDelayMs} ms ago sets it (--expected fader); ` +
     `${run.expectedChanges.length} changes`
-  : opts.expected === null ? `note ${PLAY_NOTE} ch ${deck} presses toggle it 0 <-> 1 (assumed Play: UNVERIFIED)` : "--expected";
+  : opts.expected === null ? `note ${PLAY_NOTE} ch ${deck} presses toggle it 0 <-> 1 (Play)` : "--expected";
 const out = [`${file}: ${recs.length} messages, ${run.decoderStats.samples} samples, ${run.updates.length} updates ` +
   `(heartbeat every ${HEARTBEAT_US / 1000} ms); expectedRatio: ${from}`];
 for (const c of changes) {

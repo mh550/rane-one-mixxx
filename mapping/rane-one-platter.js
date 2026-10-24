@@ -52,8 +52,9 @@
 //                               grid-searched on synthetic data (D22). census 15, 4-63 s: the 1-Euro reads -1.0030 to
 //                               -0.9968; 21 follows deck 2's sags (0.9755-1.0032); 18 and 32 peak at -2.154 and -2.346
 //                               against -2.156 and -2.349 per message. The scratch lag in 08 and 29 is UNVERIFIED (a
-//                               hand take has no true speed to lag behind). AB_ALPHA and AB_BETA are UNVERIFIED: the
-//                               alpha-beta was not re-run (unused). Torque HIGH is UNVERIFIED (round 2).
+//                               hand take has no true speed to lag behind, so no round 2 step can give it). AB_ALPHA
+//                               and AB_BETA are UNVERIFIED: the alpha-beta was not re-run (unused, not a round 2
+//                               item). Torque HIGH is UNVERIFIED (round 2 steps 6 and 7).
 // The glue passes one config object to all three factories: TIMER_HZ, TIMER_MARKER_MIN and TIMER_GAP_MAX_US (decoder
 // and estimator), STALL_MS, TICKS_PER_REV and rpm (estimator and state machine) must agree (M4-08 review #4).
 // There is no speed limit for timing: a valid timer delta is timed however slow (D23), because below 0.086 of
@@ -81,26 +82,27 @@
 //   SETTLE_MS 150               D25. census 21 (motor_at_speed 2.526 s, 150 ms after 0.99), 31 (release: settling
 //                               9.275 s, motor_at_speed 9.592 s), 32 (150 ms), 18 (595 ms through the overshoot).
 //   SPINUP_MS 1000              D25. census 20, 21, 23, 24, 25, 34: Play to 0.99 in 261-272 ms; 15 (reverse) 491 ms.
-//                               Torque LOW only; torque HIGH is UNVERIFIED (round 2).
+//                               Torque LOW only; torque HIGH is UNVERIFIED (round 2 steps 6 and 7).
 //   HELD_RATIO 0.1              D25. census 17 (deck 1) and 31 (deck 2), held: at most 0.0175 over 200 ms windows.
-//                               Torque HIGH and a hand on the platter edge are UNVERIFIED (round 2).
+//                               Torque HIGH and a hand on the platter edge are UNVERIFIED (round 2 steps 6 and 7).
 //   HELD_EXIT_RATIO 0.2         D25. census 17, 31: never approached while held (hysteresis above HELD_RATIO).
 //   BACKSPIN_RATIO -0.5         D25. census 18 (peak -2.154) and 32 (-2.346): each caught 4 and 38 ms after -0.4.
 //   BACKSPIN_EXIT_RATIO -0.4    census 18 and 32: each backspin ended once; 18's 406 ms drag between -0.5 and -0.4
 //                               stayed in backspin.
 //   STALL_MS 50                 D25. census 17 and 31: held pairs come 40-48 ms apart at the median, up to 515 ms,
 //                               and held stays held (17 2.817-7.811 s, 31 4.017-9.228 s). It also decides which
-//                               takeovers count as a host-side stall (D24); a real host stall is UNVERIFIED (M7).
+//                               takeovers count as a host-side stall (D24); a real host stall is UNVERIFIED (M7, not
+//                               a round 2 item).
 //   HELD_START_MS 150           D25. census 15, 20, 21, 23, 24, 25, 34: Play to 0.1 in 23-49 ms. Torque HIGH is
-//                               UNVERIFIED (round 2).
+//                               UNVERIFIED (round 2 steps 6 and 7).
 //   STOPPED_RATIO 0.03          census 19, 20, 33, 34: after each stop the platter rolls back up to 13 ticks at
 //                               0.0150 or less, then goes silent: motion, not noise (check 3).
 //   STOP_MS 250                 D25. census 19 and 20: stopped within the roll-back (8.040 s, 18.786 s).
 //   MOVE_RATIO 0.05             census 19, 20, 33, 34: 3.3x above the roll-back; the other deck's stray pairs in 23-26
 //                               are start backlogs, not creep.
-//   BURST_MS 20                 UNVERIFIED (M7: how Mixxx hands a stall's backlog to the script): D24's burst window.
-//                               A backlog spread at 50 us per message (8 ms for 80 ms) needs more than 2 ms. No take
-//                               can show it and it is not a round 2 item: M7 measures it in Mixxx.
+//   BURST_MS 20                 UNVERIFIED, not a round 2 item (M7: how Mixxx hands a stall's backlog to the
+//                               script): D24's burst window. A backlog spread at 50 us per message (8 ms for 80 ms)
+//                               needs more than 2 ms. No take can show it: M7 measures it in Mixxx.
 //   RETARGET_MS 0 (off)         census 23, 24, with expectedRatio following the fader: 50-300 ms remove no takeover
 //                               but at one fader delay (25 ms, deck 2 6 -> 5; none at 0, 35, 45, 50 ms), because a
 //                               moving fader sends a new value every 6-8 ms (median) and RETARGET_MS keeps only the one
@@ -108,14 +110,15 @@
 //   FADER_LAG_MS 35             census 23, 24: for the glue (M7), how late to read the pitch fader for expectedRatio.
 //                               The motor follows the fader 25 ms (deck 1) / 45 ms (deck 2) behind it by device time,
 //                               and the estimator 35 / 55 ms. At 35 ms take 23 has no takeover and its largest
-//                               deviation held 10 ms is 1.65 % (3.79 % read now, 2.28 % at 25 ms) against TAKEOVER_TOL 3 %;
-//                               deck 2's takeovers (5-7 at 0-50 ms) are its slow-end sag, which no delay removes. Slow
-//                               sweeps only (<= 0.074 of ratio per 100 ms): UNVERIFIED for a fast move (round 2).
+//                               deviation held 10 ms is 1.65 % (3.79 % read now, 2.28 % at 25 ms) against
+//                               TAKEOVER_TOL 3 %; deck 2's takeovers (5-7 at 0-50 ms) are its slow-end sag, which no
+//                               delay removes. Slow sweeps only (<= 0.074 of ratio per 100 ms): UNVERIFIED for a fast
+//                               move (round 2 step 8).
 //   MOTOR_RANGE 0.5             census 23 (deck 1), 24 (deck 2): the fader's ends turn the platter at 0.5x and
 //                               1.5x of its centre speed (deck 1 within 0.21 % in all three sweeps; deck 2's top and
 //                               centre within 0.5 %, its bottom sags to 0.46x: torque LOW), whatever Range is set to.
 //   FADER_DIRECTION 1           census 23, 24: 16383 (CC 9 = 127, CC 41 = 127) is the fast end; which physical end
-//                               that is (top or bottom) is UNVERIFIED (round 2). -1 would make 0 the fast end.
+//                               that is (top or bottom) is UNVERIFIED (round 2 step 8). -1 would make 0 the fast end.
 
 var RaneOnePlatter = (function() {
     "use strict";

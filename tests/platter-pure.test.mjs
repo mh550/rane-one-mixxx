@@ -87,3 +87,32 @@ for (const [what, re] of [
     assert.deepEqual(hits, []);
   });
 }
+
+// M5-10 step 3: an UNVERIFIED constant names the HARDWARE-TESTS.md round 2 step that answers it, or says why no
+// round 2 step can ("not a round 2 item", "no round 2 step"). A bare "(round 2)" is not enough.
+function headerSentences(source) {
+  const header = source.slice(0, source.indexOf("var RaneOnePlatter"));
+  const text = header.split("\n").map((l) => l.replace(/^\/\/\s*/, "")).join(" ").replace(/\s+/g, " ");
+  return text.split(/(?<=[.;:)])\s+(?=[A-Z(])/);
+}
+
+test("every UNVERIFIED in the header names its round 2 step or why there is none", () => {
+  const bad = headerSentences(src).filter(
+    (s) => /UNVERIFIED/.test(s) && !/round 2 steps? \d|not a round 2 item|no round 2 step/.test(s));
+  assert.deepEqual(bad, []);
+});
+
+test("every round 2 the header mentions names a step", () => {
+  const bad = headerSentences(src).filter((s) => /round 2(?! steps? \d)(?! item)(?! step can)/.test(s));
+  assert.deepEqual(bad, []);
+});
+
+test("the round 2 steps the header names exist in HARDWARE-TESTS.md", () => {
+  const hw = readFileSync(new URL("../HARDWARE-TESTS.md", import.meta.url), "utf8");
+  const round2 = hw.slice(hw.indexOf("## Round 2"));
+  const rows = new Set([...round2.matchAll(/^\| (\d+) \|/gm)].map((m) => Number(m[1])));
+  const named = [...src.slice(0, src.indexOf("var RaneOnePlatter")).matchAll(/round 2 steps? ([\d, and]+)/g)]
+    .flatMap((m) => m[1].match(/\d+/g).map(Number));
+  assert.ok(named.length > 0);
+  assert.deepEqual(named.filter((n) => !rows.has(n)), []);
+});
