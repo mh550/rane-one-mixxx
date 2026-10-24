@@ -1,0 +1,214 @@
+# rane-one-mk1-vs-mk2 · tools/census --diff reference/rane-one-mk2-djay-midi-map.csv --out reference/rane-one-mk1-vs-mk2.csv --force · 2026-10-24
+diff,status,channel,number,mk1_control,mk2_section,mk2_keypaths,same_kind
+both,B0,1,0,cc ch1 0,Deck 1,turntable1.libraryRotary,true
+both,90,1,1,note ch1 1,Deck 1,turntable1.cuePositionOrJumpConsideringPlayState1,true
+both,90,1,2,note ch1 2,Deck 1,turntable1.bpmSync,true
+both,90,1,3,note ch1 3,Deck 1,turntable1.bpmSync,true
+both,90,1,5,note ch1 5,Deck 1,turntable1.gotoZero,true
+both,90,1,6,note ch1 6,Deck 1,turntable1.loadTrack,true
+both,90,1,7,note ch1 7,Deck 1,musicLibrary.libraryBack,true
+only-mk1,90,1,8,note ch1 8,,,
+both,B0,1,9,cc ch1 9,Deck 1,turntable1.speed,true
+both,90,1,11,note ch1 11,Deck 1,turntable1.pitchBendPlus,true
+both,90,1,12,note ch1 12,Deck 1,turntable1.pitchBendMinus,true
+both,90,1,13,note ch1 13,Deck 1,turntable1.key,true
+both,90,1,16,note ch1 16,Deck 1,turntable1.reverse,true
+only-mk1,90,1,17,note ch1 17,,,
+both,90,1,18,note ch1 18,Deck 1,musicLibrary.markUnmarkSelectedSongs,true
+both,B0,1,22,cc ch1 22,Unknowns,customProcessor,true
+both,B0,1,23,cc ch1 23,Unknowns|Mixer,customProcessor|turntable1.unmixerThreeTrackChannel3VolumeEQ,true
+both,B0,1,24,cc ch1 24,Unknowns|Mixer,customProcessor|turntable1.unmixerThreeTrackChannel2VolumeEQ,true
+both,B0,1,25,cc ch1 25,Unknowns|Mixer,customProcessor|turntable1.unmixerThreeTrackChannel1VolumeEQ,true
+both,B0,1,26,cc ch1 26,Mixer,turntable1.filter,true
+both,90,1,27,note ch1 27,Mixer,turntable1,true
+both,B0,1,28,cc ch1 28,Mixer,mixer.externalLineVolume1,true
+both,90,1,43,note ch1 43,Deck 1,musicLibrary.markSelectedSongs,true
+both,B0,1,43,cc ch1 43,Deck 1,musicLibrary.markSelectedSongs,false
+only-mk2,90,1,49,,Mixer,turntable1.jumpToLastJumpedToCuePointAndPlay,
+only-mk2,B0,1,69,,Unknowns,customProcessor,
+only-mk2,90,1,70,,Deck 1,turntable1.unmixerCrossfadeSwitchRightAcapella|turntable1.instantFx5,
+only-mk2,B0,1,70,,Unknowns,customProcessor,
+only-mk2,90,1,71,,Deck 1,customProcessor.raneOneMk2Turntable1StemFxAcapella,
+both,B0,1,72,cc ch1 72,Deck 1,turntable1.unmixerCrossfadeSwitchLeftInstrumental,false
+only-mk2,90,1,73,,Deck 1,customProcessor.raneOneMk2Turntable1StemFxInstrumental,
+only-mk1,B0,1,75,cc ch1 75,,,
+only-mk2,90,1,82,,Mixer,turntable1.lowEQKill,
+only-mk2,90,1,83,,Deck 1,turntable1.muteUntilCue,
+only-mk2,90,1,84,,Mixer,turntable1.toggleUnmixerEQMode,
+both,B0,2,0,cc ch2 0,Deck 2,turntable2.libraryRotary,true
+both,90,2,1,note ch2 1,Deck 2,turntable2.cuePositionOrJumpConsideringPlayState1,true
+both,B0,2,1,cc ch2 1,Deck 2,turntable2.cuePositionOrJumpConsideringPlayState1,false
+both,90,2,2,note ch2 2,Deck 2,turntable2.bpmSync,true
+both,90,2,3,note ch2 3,Deck 2,turntable2.bpmSync,true
+both,90,2,5,note ch2 5,Deck 2,turntable2.gotoZero,true
+both,90,2,6,note ch2 6,Deck 2,turntable2.loadTrack,true
+both,90,2,7,note ch2 7,Deck 2,musicLibrary.libraryBack,true
+only-mk1,90,2,8,note ch2 8,,,
+both,B0,2,9,cc ch2 9,Unknowns|Deck 2,customProcessor|turntable2.speed,true
+both,90,2,11,note ch2 11,Deck 2,turntable2.pitchBendPlus,true
+both,90,2,12,note ch2 12,Deck 2,turntable2.pitchBendMinus,true
+both,90,2,13,note ch2 13,Deck 2,turntable2.key,true
+both,90,2,16,note ch2 16,Deck 2,turntable2.reverse,true
+only-mk1,90,2,17,note ch2 17,,,
+both,90,2,18,note ch2 18,Deck 2,musicLibrary.markUnmarkSelectedSongs,true
+both,B0,2,22,cc ch2 22,Unknowns,customProcessor,true
+both,B0,2,23,cc ch2 23,Unknowns|Mixer,customProcessor|turntable2.unmixerThreeTrackChannel3VolumeEQ,true
+both,B0,2,24,cc ch2 24,Unknowns|Mixer,customProcessor|turntable2.unmixerThreeTrackChannel2VolumeEQ,true
+both,B0,2,25,cc ch2 25,Unknowns|Mixer,customProcessor|turntable2.unmixerThreeTrackChannel1VolumeEQ,true
+both,B0,2,26,cc ch2 26,Mixer,turntable2.filter,true
+both,90,2,27,note ch2 27,Mixer,turntable1,true
+both,B0,2,28,cc ch2 28,Mixer,mixer.externalLineVolume2,true
+both,B0,2,41,cc ch2 9,Deck 2 Small Pads,turntable2,true
+both,90,2,43,note ch2 43,Deck 2,musicLibrary.markSelectedSongs,true
+both,B0,2,43,cc ch2 43,Deck 2,musicLibrary.markSelectedSongs,false
+only-mk2,90,2,49,,Mixer,turntable2.jumpToLastJumpedToCuePointAndPlay,
+only-mk2,B0,2,69,,Unknowns,customProcessor,
+only-mk2,90,2,70,,Deck 2,turntable2.unmixerCrossfadeSwitchRightAcapella|turntable2.instantFx5,
+only-mk2,B0,2,70,,Unknowns,customProcessor,
+only-mk2,90,2,71,,Deck 2,customProcessor.raneOneMk2Turntable2StemFxAcapella,
+both,B0,2,72,cc ch2 72,Deck 2,turntable2.unmixerCrossfadeSwitchLeftInstrumental,false
+only-mk2,90,2,73,,Deck 2,customProcessor.raneOneMk2Turntable2StemFxInstrumental,
+only-mk1,B0,2,75,cc ch2 75,,,
+only-mk2,90,2,82,,Mixer,turntable1,
+only-mk2,90,2,83,,Deck 2,turntable2.muteUntilCue,
+only-mk2,90,2,84,,Mixer,turntable2.toggleUnmixerEQMode,
+both,90,5,0,note ch5 0,Deck 1 Pads,customProcessor.raneOneMk2Turntable1PadModeHotCue,true
+both,90,5,7,note ch5 7,Deck 1 Pads,customProcessor.raneOneMk2Turntable1PadModeRoll,true
+both,90,5,9,note ch5 9,Deck 1,turntable1.deckSlipToggle,true
+only-mk1,90,5,10,note ch5 10,,,
+both,90,5,11,note ch5 11,Deck 1 Pads,customProcessor.raneOneMk2Turntable1PadModeSampler,true
+both,90,5,12,note ch5 12,Deck 1 Pads,customProcessor.raneOneMk2Turntable1PadModeStems,true
+both,90,5,13,note ch5 13,Deck 1 Pads,customProcessor.raneOneMk2Turntable1PadModeSavedLoop,true
+both,90,5,20,note ch5 20,Deck 1 Pads,turntable1.cueOrJumpIfAlreadySet1|turntable1.pitchPlayAction1|turntable1.saveLoopIfLoopingOrActivate1|turntable1.autoLoop025BeatInterval|turntable1.bounceLoop00625BeatInterval|turntable1.instantFx1|sampler.turntable1.player1.playingConsideringHoldSetting|sampler.turntable2.player1.playingConsideringHoldSetting|turntable1.unmixerGenericChannel4Active|turntable1.skipBackward1Beat,true
+both,90,5,21,note ch5 21,Deck 1 Pads,turntable1.cueOrJumpIfAlreadySet2|turntable1.pitchPlayAction2|turntable1.saveLoopIfLoopingOrActivate2|turntable1.autoLoop05BeatInterval|turntable1.bounceLoop0125BeatInterval|turntable1.instantFx2|sampler.turntable1.player2.playingConsideringHoldSetting|sampler.turntable2.player2.playingConsideringHoldSetting|turntable1.unmixerGenericChannel3Active|turntable1.skipForward1Beat,true
+both,90,5,22,note ch5 22,Deck 1 Pads,turntable1.cueOrJumpIfAlreadySet3|turntable1.pitchPlayAction3|turntable1.saveLoopIfLoopingOrActivate3|turntable1.autoLoop1BeatInterval|turntable1.bounceLoop025BeatInterval|turntable1.instantFx3|sampler.turntable1.player3.playingConsideringHoldSetting|sampler.turntable2.player3.playingConsideringHoldSetting|turntable1.unmixerGenericChannel2Active|turntable1.skipBackward2Beats,true
+both,90,5,23,note ch5 23,Deck 1 Pads,turntable1.cueOrJumpIfAlreadySet4|turntable1.pitchPlayAction4|turntable1.saveLoopIfLoopingOrActivate4|turntable1.autoLoop2BeatInterval|turntable1.bounceLoop05BeatInterval|turntable1.instantFx4|sampler.turntable1.player4.playingConsideringHoldSetting|sampler.turntable2.player4.playingConsideringHoldSetting|turntable1.unmixerGenericChannel1Active|turntable1.skipForward2Beats,true
+both,90,5,24,note ch5 24,Deck 1 Pads,turntable1.cueOrJumpIfAlreadySet5|turntable1.pitchPlayAction5|turntable1.saveLoopIfLoopingOrActivate5|turntable1.autoLoop4BeatInterval|turntable1.bounceLoop1BeatInterval|turntable1.instantFx5|sampler.turntable1.player5.playingConsideringHoldSetting|sampler.turntable2.player5.playingConsideringHoldSetting|turntable1.instantFx1|turntable1.skipBackward4Beats,true
+both,90,5,25,note ch5 25,Deck 1 Pads,turntable1.cueOrJumpIfAlreadySet6|turntable1.pitchPlayAction6|turntable1.saveLoopIfLoopingOrActivate6|turntable1.autoLoop8BeatInterval|turntable1.bounceLoop2BeatInterval|turntable1.instantFx6|sampler.turntable1.player6.playingConsideringHoldSetting|sampler.turntable2.player6.playingConsideringHoldSetting|turntable1.instantFx2|turntable1.skipForward4Beats,true
+both,90,5,26,note ch5 26,Deck 1 Pads,turntable1.cueOrJumpIfAlreadySet7|turntable1.pitchPlayAction7|turntable1.saveLoopIfLoopingOrActivate7|turntable1.autoLoop16BeatInterval|turntable1.bounceLoop4BeatInterval|turntable1.instantFx7|sampler.turntable1.player7.playingConsideringHoldSetting|sampler.turntable2.player7.playingConsideringHoldSetting|turntable1.instantFx3|turntable1.skipBackward8Beats,true
+both,90,5,27,note ch5 27,Deck 1 Pads,turntable1.cueOrJumpIfAlreadySet8|turntable1.pitchPlayAction8|turntable1.saveLoopIfLoopingOrActivate8|turntable1.autoLoop32BeatInterval|turntable1.bounceLoop8BeatInterval|turntable1.instantFx8|sampler.turntable1.player8.playingConsideringHoldSetting|sampler.turntable2.player8.playingConsideringHoldSetting|turntable1.instantFx4|turntable1.skipForward8Beats,true
+both,90,5,28,note ch5 28,Deck 1 Pads,turntable1.clearCuePoint1|turntable1.pitchPlayCuePoint1|turntable1.clearSavedLoop1|turntable1|sampler.turntable1.player1.paused|looper,true
+both,90,5,29,note ch5 29,Deck 1 Pads,turntable1.clearCuePoint2|turntable1.pitchPlayCuePoint2|turntable1.clearSavedLoop2|turntable1|sampler.turntable1.player2.paused|looper,true
+both,90,5,30,note ch5 30,Deck 1 Pads,turntable1.clearCuePoint3|turntable1.pitchPlayCuePoint3|turntable1.clearSavedLoop3|turntable1|sampler.turntable1.player3.paused|looper,true
+both,90,5,31,note ch5 31,Deck 1 Pads,turntable1.clearCuePoint4|turntable1.pitchPlayCuePoint4|turntable1.clearSavedLoop4|turntable1|sampler.turntable1.player4.paused|looper,true
+both,90,5,32,note ch5 32,Deck 1 Pads,turntable1.clearCuePoint5|turntable1.pitchPlayCuePoint5|turntable1.clearSavedLoop5|turntable1|sampler.turntable1.player5.paused|looper,true
+both,90,5,33,note ch5 33,Deck 1 Pads,turntable1.clearCuePoint6|turntable1.pitchPlayCuePoint6|turntable1.clearSavedLoop6|turntable1|sampler.turntable1.player6.paused|looper,true
+both,90,5,34,note ch5 34,Deck 1 Pads,turntable1.clearCuePoint7|turntable1.pitchPlayCuePoint7|turntable1.clearSavedLoop7|turntable1|sampler.turntable1.player7.paused|looper,true
+both,90,5,35,note ch5 35,Deck 1 Pads,turntable1.clearCuePoint8|turntable1.pitchPlayCuePoint8|turntable1.clearSavedLoop8|turntable1|sampler.turntable1.player8.paused|looper,true
+only-mk2,90,5,36,,Deck 1,turntable1,
+both,90,5,40,note ch5 40,Deck 1 Pads,turntable1|turntable1.pitchPlayRangeDown,true
+both,90,5,41,note ch5 41,Deck 1 Pads,turntable1|turntable1.pitchPlayRangeUp,true
+only-mk1,90,5,42,note ch5 42,,,
+only-mk1,90,5,43,note ch5 43,,,
+both,90,5,52,note ch5 52,Deck 1,turntable1.autoLoopDurationHalf,true
+both,90,5,53,note ch5 53,Deck 1,turntable1.autoLoopDurationDouble,true
+both,90,5,54,note ch5 54,Deck 1,turntable1.loopIn,true
+both,90,5,55,note ch5 55,Deck 1,turntable1.loopOutOrDouble,true
+both,90,5,63,note ch5 63,Deck 1,turntable1.autoLoopOnOff,true
+both,90,5,65,note ch5 65,Deck 1,turntable1.reloop,true
+only-mk2,90,5,100,,Deck 1 Small Pads,customProcessor.raneOneMk2Turntable1SmallPadModeHotCue|turntable1.cueOrJumpIfAlreadySet1|turntable1.skipForward16Beats|sampler.turntable1.player1.playingConsideringHoldSetting|turntable1.unmixerGenericChannel1Active,
+only-mk2,90,5,101,,Deck 1 Small Pads,customProcessor.raneOneMk2Turntable1SmallPadModeSBanks|turntable1.cueOrJumpIfAlreadySet2|turntable1.skipForward32Beats|sampler.turntable1.player2.playingConsideringHoldSetting|turntable1.unmixerGenericChannel2Active,
+only-mk2,90,5,102,,Deck 1 Small Pads,customProcessor.raneOneMk2Turntable1SmallPadModeSampler|turntable1.cueOrJumpIfAlreadySet3|turntable1.skipForward64Beats|sampler.turntable1.player3.playingConsideringHoldSetting|turntable1.unmixerGenericChannel3Active,
+only-mk2,90,5,103,,Deck 1 Small Pads,customProcessor.raneOneMk2Turntable1SmallPadModeStems|turntable1.cueOrJumpIfAlreadySet4|turntable1.skipBackward32Beats|sampler.turntable1.player4.playingConsideringHoldSetting|turntable1.unmixerGenericChannel4Active,
+only-mk2,90,5,104,,Deck 1 Small Pads,turntable1.clearCuePoint1|turntable1|sampler.turntable1.player1.paused,
+only-mk2,90,5,105,,Deck 1 Small Pads,turntable1.clearCuePoint2|turntable1|sampler.turntable1.player2.paused,
+only-mk2,90,5,106,,Deck 1 Small Pads,turntable1.clearCuePoint3|turntable1|sampler.turntable1.player3.paused,
+only-mk2,90,5,107,,Deck 1 Small Pads,turntable1.clearCuePoint4|turntable1|sampler.turntable1.player4.paused,
+only-mk2,90,5,108,,Deck 1 Small Pads,customProcessor.raneOneMk2Turntable1SmallPadModeButton,
+both,90,6,0,note ch6 0,Deck 2 Pads,customProcessor.raneOneMk2Turntable2PadModeHotCue,true
+both,90,6,7,note ch6 7,Deck 2 Pads,customProcessor.raneOneMk2Turntable2PadModeRoll,true
+both,90,6,9,note ch6 9,Deck 2,turntable2.deckSlipToggle,true
+only-mk1,90,6,10,note ch6 10,,,
+both,90,6,11,note ch6 11,Deck 2 Pads,customProcessor.raneOneMk2Turntable2PadModeSampler,true
+both,90,6,12,note ch6 12,Deck 2 Pads,customProcessor.raneOneMk2Turntable2PadModeStems,true
+both,90,6,13,note ch6 13,Deck 2 Pads,customProcessor.raneOneMk2Turntable2PadModeSavedLoop,true
+both,90,6,20,note ch6 20,Deck 2 Pads,turntable2.cueOrJumpIfAlreadySet1|turntable2.pitchPlayAction1|turntable2.saveLoopIfLoopingOrActivate1|turntable2.autoLoop025BeatInterval|turntable2.bounceLoop00625BeatInterval|turntable2.instantFx1|sampler.turntable1.player1.playingConsideringHoldSetting|sampler.turntable2.player1.playingConsideringHoldSetting|turntable2.unmixerGenericChannel4Active|turntable2.skipBackward1Beat,true
+both,90,6,21,note ch6 21,Deck 2 Pads,turntable2.cueOrJumpIfAlreadySet2|turntable2.pitchPlayAction2|turntable2.saveLoopIfLoopingOrActivate2|turntable2.autoLoop05BeatInterval|turntable2.bounceLoop0125BeatInterval|turntable2.instantFx2|sampler.turntable1.player2.playingConsideringHoldSetting|sampler.turntable2.player2.playingConsideringHoldSetting|turntable2.unmixerGenericChannel3Active|turntable2.skipForward1Beat,true
+both,90,6,22,note ch6 22,Deck 2 Pads,turntable2.cueOrJumpIfAlreadySet3|turntable2.pitchPlayAction3|turntable2.saveLoopIfLoopingOrActivate3|turntable2.autoLoop1BeatInterval|turntable2.bounceLoop025BeatInterval|turntable2.instantFx3|sampler.turntable1.player3.playingConsideringHoldSetting|sampler.turntable2.player3.playingConsideringHoldSetting|turntable2.unmixerGenericChannel2Active|turntable2.skipBackward2Beats,true
+both,90,6,23,note ch6 23,Deck 2 Pads,turntable2.cueOrJumpIfAlreadySet4|turntable2.pitchPlayAction4|turntable2.saveLoopIfLoopingOrActivate4|turntable2.autoLoop2BeatInterval|turntable2.bounceLoop05BeatInterval|turntable2.instantFx4|sampler.turntable1.player4.playingConsideringHoldSetting|sampler.turntable2.player4.playingConsideringHoldSetting|turntable2.unmixerGenericChannel1Active|turntable2.skipForward2Beats,true
+both,90,6,24,note ch6 24,Deck 2 Pads,turntable2.cueOrJumpIfAlreadySet5|turntable2.pitchPlayAction5|turntable2.saveLoopIfLoopingOrActivate5|turntable2.autoLoop4BeatInterval|turntable2.bounceLoop1BeatInterval|turntable2.instantFx5|sampler.turntable1.player5.playingConsideringHoldSetting|sampler.turntable2.player5.playingConsideringHoldSetting|turntable2.unmixerGenericChannel4SoloExclusive|turntable2.skipBackward4Beats,true
+both,90,6,25,note ch6 25,Deck 2 Pads,turntable2.cueOrJumpIfAlreadySet6|turntable2.pitchPlayAction6|turntable2.saveLoopIfLoopingOrActivate6|turntable2.autoLoop8BeatInterval|turntable2.bounceLoop2BeatInterval|turntable2.instantFx6|sampler.turntable1.player6.playingConsideringHoldSetting|sampler.turntable2.player6.playingConsideringHoldSetting|turntable2.unmixerGenericChannel3SoloExclusive|turntable2.skipForward4Beats,true
+both,90,6,26,note ch6 26,Deck 2 Pads,turntable2.cueOrJumpIfAlreadySet7|turntable2.pitchPlayAction7|turntable2.saveLoopIfLoopingOrActivate7|turntable2.autoLoop16BeatInterval|turntable2.bounceLoop4BeatInterval|turntable2.instantFx7|sampler.turntable1.player7.playingConsideringHoldSetting|sampler.turntable2.player7.playingConsideringHoldSetting|turntable2.unmixerGenericChannel2SoloExclusive|turntable2.skipBackward8Beats,true
+both,90,6,27,note ch6 27,Deck 2 Pads,turntable2.cueOrJumpIfAlreadySet8|turntable2.pitchPlayAction8|turntable2.saveLoopIfLoopingOrActivate8|turntable2.autoLoop32BeatInterval|turntable2.bounceLoop8BeatInterval|turntable2.instantFx8|sampler.turntable1.player8.playingConsideringHoldSetting|sampler.turntable2.player8.playingConsideringHoldSetting|turntable2.unmixerGenericChannel1SoloExclusive|turntable2.skipForward8Beats,true
+both,90,6,28,note ch6 28,Deck 2 Pads,turntable2.clearCuePoint1|turntable2.pitchPlayCuePoint1|turntable2.clearSavedLoop1|turntable2|sampler.turntable1.player1.paused|sampler.turntable2.player1.paused,true
+both,90,6,29,note ch6 29,Deck 2 Pads,turntable2.clearCuePoint2|turntable2.pitchPlayCuePoint2|turntable2.clearSavedLoop2|turntable2|sampler.turntable1.player2.paused|sampler.turntable2.player2.paused,true
+both,90,6,30,note ch6 30,Deck 2 Pads,turntable2.clearCuePoint3|turntable2.pitchPlayCuePoint3|turntable2.clearSavedLoop3|turntable2|sampler.turntable1.player3.paused|sampler.turntable2.player3.paused,true
+both,90,6,31,note ch6 31,Deck 2 Pads,turntable2.clearCuePoint4|turntable2.pitchPlayCuePoint4|turntable2.clearSavedLoop4|turntable2|sampler.turntable1.player4.paused|sampler.turntable2.player4.paused,true
+both,90,6,32,note ch6 32,Deck 2 Pads,turntable2.clearCuePoint5|turntable2.pitchPlayCuePoint5|turntable2.clearSavedLoop5|turntable2|sampler.turntable1.player5.paused|sampler.turntable2.player5.paused,true
+both,90,6,33,note ch6 33,Deck 2 Pads,turntable2.clearCuePoint6|turntable2.pitchPlayCuePoint6|turntable2.clearSavedLoop6|turntable2|sampler.turntable1.player6.paused|sampler.turntable2.player6.paused,true
+both,90,6,34,note ch6 34,Deck 2 Pads,turntable2.clearCuePoint7|turntable2.pitchPlayCuePoint7|turntable2.clearSavedLoop7|turntable2|sampler.turntable1.player7.paused|sampler.turntable2.player7.paused,true
+both,90,6,35,note ch6 35,Deck 2 Pads,turntable2.clearCuePoint8|turntable2.pitchPlayCuePoint8|turntable2.clearSavedLoop8|turntable2|sampler.turntable1.player8.paused|sampler.turntable2.player8.paused,true
+only-mk2,90,6,36,,Deck 2,turntable2,
+both,90,6,40,note ch6 40,Deck 2 Pads,turntable2|turntable2.pitchPlayRangeDown,true
+both,90,6,41,note ch6 41,Deck 2 Pads,turntable2|turntable2.pitchPlayRangeUp,true
+only-mk1,90,6,42,note ch6 42,,,
+only-mk1,90,6,43,note ch6 43,,,
+both,90,6,52,note ch6 52,Deck 2,turntable2.autoLoopDurationHalf,true
+both,90,6,53,note ch6 53,Deck 2,turntable2.autoLoopDurationDouble,true
+both,90,6,54,note ch6 54,Deck 2,turntable2.loopIn,true
+both,90,6,55,note ch6 55,Deck 2,turntable2.loopOutOrDouble,true
+both,90,6,63,note ch6 63,Deck 2,turntable2.autoLoopOnOff,true
+both,90,6,65,note ch6 65,Deck 2,turntable2.reloop,true
+only-mk2,90,6,100,,Deck 2 Small Pads,customProcessor.raneOneMk2Turntable2SmallPadModeHotCue|turntable2.cueOrJumpIfAlreadySet1|turntable2.skipForward16Beats|sampler.turntable2.player1.playingConsideringHoldSetting|turntable2.unmixerGenericChannel1Active,
+only-mk2,90,6,101,,Deck 2 Small Pads,customProcessor.raneOneMk2Turntable2SmallPadModeSBanks|turntable2.cueOrJumpIfAlreadySet2|turntable2.skipBackward32Beats|sampler.turntable2.player2.playingConsideringHoldSetting|turntable2.unmixerGenericChannel2Active,
+only-mk2,90,6,102,,Deck 2 Small Pads,customProcessor.raneOneMk2Turntable2SmallPadModeSampler|turntable2.cueOrJumpIfAlreadySet3|turntable2.skipForward64Beats|sampler.turntable2.player3.playingConsideringHoldSetting|turntable2.unmixerGenericChannel3Active,
+only-mk2,90,6,103,,Deck 2 Small Pads,customProcessor.raneOneMk2Turntable2SmallPadModeStems|turntable2.cueOrJumpIfAlreadySet4|turntable2.skipBackward16Beats|sampler.turntable2.player4.playingConsideringHoldSetting|turntable2.unmixerGenericChannel4Active,
+only-mk2,90,6,104,,Deck 2 Small Pads,turntable2.clearCuePoint1|turntable2|sampler.turntable2.player1.paused,
+only-mk2,90,6,105,,Deck 2 Small Pads,turntable2.clearCuePoint2|turntable2|sampler.turntable2.player2.paused,
+only-mk2,90,6,106,,Deck 2 Small Pads,turntable2.clearCuePoint3|turntable2|sampler.turntable2.player3.paused,
+only-mk2,90,6,107,,Deck 2 Small Pads,turntable2.clearCuePoint4|turntable2|sampler.turntable2.player4.paused,
+only-mk2,90,6,108,,Deck 2 Small Pads,customProcessor.raneOneMk2Turntable2SmallPadModeButton,
+both,90,9,0,note ch9 0,FX Unit,customProcessor.raneOneMk2FxSelection1,true
+both,90,9,1,note ch9 1,FX Unit,customProcessor.raneOneMk2FxSelection2,true
+both,90,9,2,note ch9 2,FX Unit,customProcessor.raneOneMk2FxSelection3,true
+both,90,9,16,note ch9 16,FX Unit,customProcessor.raneOneMk2FxEnabled1,true
+both,90,10,3,note ch10 3,FX Unit,customProcessor.raneOneMk2FxSelection4,true
+both,90,10,4,note ch10 4,FX Unit,customProcessor.raneOneMk2FxSelection5,true
+both,90,10,5,note ch10 5,FX Unit,customProcessor.raneOneMk2FxSelection6,true
+both,90,10,16,note ch10 16,FX Unit,customProcessor.raneOneMk2FxEnabled2,true
+only-mk2,,15,0,,Unknowns,customProcessor,
+only-mk2,,15,1,,Unknowns,customProcessor,
+only-mk2,,15,2,,Unknowns,customProcessor,
+only-mk2,,15,3,,Unknowns,customProcessor,
+only-mk2,,15,4,,Unknowns,customProcessor,
+only-mk2,,15,5,,Unknowns,customProcessor,
+both,B0,15,35,cc ch15 35,Front Panel Controls,turntable1,true
+both,B0,15,36,cc ch15 36,Unknowns,customProcessor,true
+only-mk2,B0,15,42,,Front Panel Controls,turntable1,
+only-mk2,B0,15,45,,Front Panel Controls,turntable1,
+only-mk2,B0,15,47,,Unknowns,customProcessor,
+only-mk2,B0,15,48,,Front Panel Controls,turntable1,
+only-mk2,B0,15,75,,Front Panel Controls,turntable1,
+only-mk2,B0,15,76,,Front Panel Controls,turntable1,
+only-mk2,B0,15,77,,Front Panel Controls,turntable1,
+only-mk2,B0,15,78,,Front Panel Controls,turntable1,
+only-mk2,90,15,81,,FX Unit,,
+only-mk2,90,15,82,,FX Unit,,
+only-mk2,90,15,83,,FX Unit,customProcessor.raneOneMk2FxTapTurntable1,
+only-mk2,90,15,84,,FX Unit,,
+only-mk2,90,15,85,,FX Unit,,
+only-mk2,90,15,86,,FX Unit,,
+only-mk2,90,15,87,,FX Unit,customProcessor.raneOneMk2FxTapTurntable2,
+only-mk2,90,15,88,,FX Unit,,
+only-mk2,B0,15,90,,Front Panel Controls,turntable1,
+only-mk2,B0,15,91,,Front Panel Controls,turntable1,
+only-mk2,B0,15,92,,Front Panel Controls,turntable1,
+only-mk2,B0,15,93,,Front Panel Controls,turntable1,
+only-mk2,B0,15,96,,Unknowns,customProcessor,
+both,B0,16,3,cc ch16 3,FX Unit,turntable1.fx1ParameterValue|turntable1.fx2ParameterValue|turntable1.fx3ParameterValue|turntable2.fx1ParameterValue|turntable2.fx2ParameterValue|turntable2.fx3ParameterValue,true
+both,90,16,4,note ch16 4,FX Unit,turntable1.fx1WetDryValue|turntable1.fx2WetDryValue|turntable1.fx3WetDryValue|turntable2.fx1WetDryValue|turntable2.fx2WetDryValue|turntable2.fx3WetDryValue,false
+both,90,16,4,note ch16 4,FX Unit,turntable1.fxBpmTap|turntable2.fxBpmTap,true
+both,B0,16,4,cc ch16 4,FX Unit,turntable1.fx1WetDryValue|turntable1.fx2WetDryValue|turntable1.fx3WetDryValue|turntable2.fx1WetDryValue|turntable2.fx2WetDryValue|turntable2.fx3WetDryValue,true
+both,B0,16,4,cc ch16 4,FX Unit,turntable1.fxBpmTap|turntable2.fxBpmTap,false
+only-mk2,90,16,5,,FX Unit,,
+only-mk2,B0,16,7,,FX Unit,customProcessor.raneOneMk2FxBeatParameter,
+both,B0,16,8,cc ch16 8,Mixer,mixer.crossfade,true
+only-mk2,B0,16,29,,Front Panel Controls,turntable1,
+only-mk2,B0,16,30,,Front Panel Controls,turntable1,
+only-mk2,90,16,41,,FX Unit,customProcessor.raneOneMk2SoftwareFxEnabled,
+both,90,16,50,note ch16 50,Shift,,true
+only-mk2,B0,16,72,,Front Panel Controls,turntable1,
+only-mk2,B0,16,73,,Front Panel Controls,turntable1,
+only-mk2,B0,16,74,,Front Panel Controls,turntable1,
+only-mk2,B0,16,90,,Unknowns,customProcessor,
+only-mk2,B0,16,91,,Unknowns,customProcessor,

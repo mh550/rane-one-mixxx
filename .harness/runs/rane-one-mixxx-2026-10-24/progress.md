@@ -15,6 +15,15 @@ over the spec on scope: **M5 then M6, nothing else, no M7 platter wiring.**
 
 ---
 
+### 2026-10-24 02:10 · M5-03 · passes
+
+- `reference/rane-one-mk1-midi-map.csv` regenerated over the seven census takes with `--shift 16:50`: **134 rows** (19,265 messages, 0 SysEx). New `reference/rane-one-mk1-vs-mk2.csv` (both 125, only-mk1 12, only-mk2 75): `tools/census --diff` now writes `--out [--force]` with its command in a first comment line. New hand-written `reference/rane-one-mk1-controls.csv`: 141 rows (the 134 plus Play, platter CC 6/pb per deck, torque CC 96 ch15), 57 `capture`, 72 `mk2`, 12 `unknown`. New `docs/research/2026-10-24-census-analysis.md`: § Census, § Power-on dump and § Strip search are filled, and the other sections are stubs naming their feature. Tests 886 → 892 (new `tests/census-map.test.mjs`: byte-for-byte reproduction except the date, one controls row per map row, every evidence range holds a message of that control in the take).
+- Findings: Shift (note 50 ch16) makes most buttons send **another note** (Cue 1→5, Sync 2→3, pads 20–27→28–35 …), and a Shift-layer release goes out on the unshifted note if Shift is let go first. That explains all six "no release" rows. Pad notes don't change with the mode: modes 0/13/7/11/12 are host state. Strip = 14-bit CC 43/75. **CC 96 ch15 = rear torque switch** (0 = LOW). FX1–6 sent no press message: only all-zero state notes on each paddle change. Power-on = a 193-message state dump that contains CLAUDE.md's burst.
+- Verified: `check.sh` green, 892 tests. An Opus review found 9 issues (overclaimed confidence on the EQ, cue and Tap rows; the deck 2 Shift layers; the strip 0s; a stale plan line); all were fixed. I mutation-checked the evidence test. Nothing sent to the One, no Mixxx run.
+- For M6: treat the release of either layer as the button's release; map note 27 (headphone cue) as a latched state; the strip has no release message.
+- Round 2 additions (M5-09): the printed pad-mode names, the FX buttons alone and with Shift, which knob CC 35/36 on ch15 is, the trim/EQ order of CC 22–25, deck 1's encoder with Shift, deck 2's mode 11 and Stop Time with Shift, strip touch-and-lift timing, and the meaning of the power-on state CCs.
+- Proposed change: `tools/census` pairs only CC 0–31 with CC n+32 (the MIDI convention), so the strip's 43/75 shows as two rows. Widen the rule if M6 wants it as one.
+
 ### 2026-10-24 01:00 · M5-02 · passes
 
 - `--deck 1|2` on `tools/analyze-platter` and `tools/platter-run` (default 1, anything else exits 2 with usage). New `tools/lib/deck.mjs` (deck N = CC 6, pitch bend, note 0 on channel N; cites takes 12 and 21; `deckHelp(col)` for both `--help`s). `runCore(P, recs, { deck })` sets the decoder's `ccStatus`/`pbStatus` and the press channel; presses carry `ch`. Tests 868 → 886 (4 analyze-platter, 6 platter-run, 8 tools-usage).

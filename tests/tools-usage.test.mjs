@@ -28,7 +28,7 @@ const BAD_ARGS = {
   "capture-convert": [[], ["a.mid", "b.mid"], ["a.mid", "--out"], ["a.mid", "--bogus"], ["a.txt"], ["--help", "a.mid"],
     ["a.mid", "--out", "--force"], ["a.mid", "--out", "x.jsonl", "--out", "y.jsonl"]],
   "census": [[], ["--out", "x.csv"], ["a.jsonl", "--force"], ["a.jsonl", "--out"], ["a.jsonl", "--out", "x", "--out", "y"],
-    ["--diff"], ["--diff", "m.csv", "a.jsonl", "--out", "x.csv"], ["--diff", "m.csv", "a.jsonl", "--shift", "16:50"],
+    ["--diff"], ["--diff", "m.csv", "a.jsonl", "--comment", "c"], ["--diff", "m.csv", "a.jsonl", "--shift", "16:50"],
     ["a.jsonl", "--shift", "17:50"], ["a.jsonl", "--shift", "1:128"], ["a.jsonl", "--shift", "x"], ["a.jsonl", "--comment", ""],
     ["a.jsonl", "--bogus"], ["--help", "a.jsonl"]],
   "drift": [[], ["a.jsonl"], ["--track-seconds", "100"], ["a.jsonl", "b.jsonl", "--track-seconds", "100"],

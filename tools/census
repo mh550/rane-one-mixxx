@@ -13,17 +13,18 @@ import { census, formatCsv, parseCsv, readMk2, readCensusCsv, diffCensus, HEADER
 
 const USAGE = [
   "usage: tools/census <file.jsonl>… [--out <file.csv> [--force]] [--shift <ch>:<note>] [--comment <text>]",
-  "       tools/census --diff <mk2-map.csv> [<file.jsonl>…]",
+  "       tools/census --diff <mk2-map.csv> [<file.jsonl>…] [--out <file.csv> [--force]] [--comment <text>]",
 ].join("\n");
 const HELP = `${USAGE}
 Writes one CSV row per control seen in the captures (columns: ${HEADER.join(",")}).
   --out <file.csv>     write there instead of stdout; refused if it exists, unless --force
   --shift <ch>:<note>  fill the shift column: true/false/both by whether that note (channel 1..16) was held;
-                       the MK2 map's Shift is --shift 16:50 (UNVERIFIED for the MK1)
+                       the MK1's Shift is --shift 16:50, as on the MK2 (captures/2026-10-23-census/03 and 05)
   --comment <text>     an extra "# <text>" line after the first comment line
-  --diff <mk2.csv>     print instead, as CSV on stdout: ${DIFF_HEADER.join(",")}
+  --diff <mk2.csv>     write instead, as CSV: ${DIFF_HEADER.join(",")}
                        (diff is only-mk1, only-mk2 or both; MK2 channels are 0-based, shown here 1-based);
-                       with no capture file, the MK1 side is reference/rane-one-mk1-midi-map.csv
+                       with no capture file, the MK1 side is reference/rane-one-mk1-midi-map.csv; on stdout it has
+                       no comment line, with --out its first comment line names the command and the date
 Exit: 0 written · 1 bad input or I/O failure · 2 usage
 `;
 
@@ -60,7 +61,8 @@ for (let i = 0; i < args.length; i++) {
 }
 if (!inputs.length && !("diff" in opt)) usage("no capture file given");
 if (opt.force && !("out" in opt)) usage("--force needs --out");
-if ("diff" in opt && ["out", "force", "shift", "comment"].some((k) => k in opt)) usage("--diff prints to stdout and takes only capture files");
+if ("diff" in opt && "shift" in opt) usage("--diff takes no --shift");
+if ("diff" in opt && "comment" in opt && !("out" in opt)) usage("--diff on stdout has no comment lines; --comment needs --out");
 if (/[\r\n]/.test(opt.comment ?? "")) usage("--comment must be one line (no line break)");
 const seen = new Set();
 for (const f of inputs) {
@@ -120,25 +122,36 @@ if ("diff" in opt) {
     fail(`${opt.diff}: ${err.message}`);
   }
   const lines = diffCensus(rows, mk2);
-  process.stdout.write(formatCsv(DIFF_HEADER, lines));
   const n = (k) => lines.filter((d) => d.diff === k).length;
-  process.stderr.write(`census: ${counts}; diff: both ${n("both")}, only-mk1 ${n("only-mk1")}, only-mk2 ${n("only-mk2")}\n`);
+  const summary = `${counts}; diff: both ${n("both")}, only-mk1 ${n("only-mk1")}, only-mk2 ${n("only-mk2")}`;
+  if (!("out" in opt)) {
+    process.stdout.write(formatCsv(DIFF_HEADER, lines));
+    process.stderr.write(`census: ${summary}\n`);
+    process.exit(0);
+  }
+  write(formatCsv(DIFF_HEADER, lines, comments("rane-one-mk1-vs-mk2")), summary);
   process.exit(0);
 }
+write(formatCsv(HEADER, rows, comments("rane-one-mk1-midi-map")), counts);
 
-// Shell-quoted where needed; a line break in a file name is shown as \n so the comment stays one line.
-const shown = args.map((a) => (/^[\w./:@%+=-]+$/.test(a) ? a : `'${a.replace(/'/g, "'\\''")}'`).replace(/\r?\n|\r/g, "\\n")).join(" ");
-const comments = [`rane-one-mk1-midi-map · tools/census ${shown} · ${localDate(new Date())}`];
-if ("comment" in opt) comments.push(opt.comment);
-const csv = formatCsv(HEADER, rows, comments);
-if ("out" in opt) {
-  try {
-    writeFileSync(opt.out, csv, { flag: opt.force ? "w" : "wx" });
-  } catch (err) {
-    fail(err.code === "EEXIST" ? `${opt.out} exists; use --force to overwrite` : `writing ${opt.out}: ${err.message}`);
+// The comment lines of a written file: the first names the file kind, the command (shell-quoted where needed; a line
+// break in a file name is shown as \n so the comment stays one line) and the date; --comment's text follows.
+function comments(kind) {
+  const shown = args.map((a) => (/^[\w./:@%+=-]+$/.test(a) ? a : `'${a.replace(/'/g, "'\\''")}'`).replace(/\r?\n|\r/g, "\\n")).join(" ");
+  return [`${kind} · tools/census ${shown} · ${localDate(new Date())}`, ...("comment" in opt ? [opt.comment] : [])];
+}
+
+// To --out (refused if it exists, unless --force) or stdout; the summary goes to stderr.
+function write(csv, summary) {
+  if ("out" in opt) {
+    try {
+      writeFileSync(opt.out, csv, { flag: opt.force ? "w" : "wx" });
+    } catch (err) {
+      fail(err.code === "EEXIST" ? `${opt.out} exists; use --force to overwrite` : `writing ${opt.out}: ${err.message}`);
+    }
+    process.stderr.write(`census: wrote ${opt.out}: ${summary}\n`);
+  } else {
+    process.stdout.write(csv);
+    process.stderr.write(`census: ${summary}\n`);
   }
-  process.stderr.write(`census: wrote ${opt.out}: ${counts}\n`);
-} else {
-  process.stdout.write(csv);
-  process.stderr.write(`census: ${counts}\n`);
 }
