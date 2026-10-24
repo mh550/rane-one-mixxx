@@ -161,7 +161,7 @@ section's printed names).
 | # | Command | Do (seconds from the start) | Answers | Min |
 |--:|---------|-----------------------------|---------|----:|
 | 1 | `rec 01-fx-shift 60` | Hold **Shift** the whole time. 0–10 s: both FX paddles up and down (lever; it locks up). 10–30 s: FX1–FX6, one press each, 3 s apart. 30–40 s: the depth knob end to end. 40–50 s: the endless beat knob, a full turn each way. 50–58 s: Tap three times. | FX section with Shift (take 02 had none) | 1.2 |
-| 2 | `rec 02-play-d1 30` then `rec 03-play-d2 30` | Per deck, the motor starts at the first press: at 3 s press **Play**, hold 1 s, release; at 10 s **Shift+Play**, hold 1 s, release; at 20 s Play once more (stops it). | Play and Shift+Play in a census-style take (03/05 omitted Play) | 1.3 |
+| 2 | `rec 02-play-d1 36` then `rec 03-play-d2 36` | Per deck, the motor starts at the first press: at 3 s press **Play**, hold 1 s, release; at 10 s **Shift+Play**, hold 1 s, release; at 20 s Play once more (stops it). At 24 s hold the **record** still with one hand; at 25 s press Play with the other; keep holding to 28 s, then let go (the motor spins up); at 32 s Play (stops). | Play and Shift+Play in a census-style take (03/05 omitted Play); a record held through a Play press (no census take did it: T5a/T6) | 1.5 |
 | 3 | `rec 04-contour 60` | Motors stopped. 0–15 s deck 1 slow–fast knob from one end to the other, slowly; 15–30 s deck 2 the same; 30–36 s deck 1 reverse switch on, wait 3 s, off; 40–46 s deck 2 the same. Say (write down) the printed names of both knob ends and both switch positions. | The deck contour section (never touched) | 1.2 |
 | 4 | `rec 05-revpad-d1 30` then `rec 06-revpad-d2 30` | Per deck: 2 s Play (motor runs); 8 s the **reverse pad** (the deck pad that reversed deck 1 before take 18), 5 s, again at 14 s to turn it off; 22 s Play (stops). Deck 2: the same pad on deck 2. | Does the reverse pad send MIDI, and which message (take 15 started with `off ch5 10`) | 1.3 |
 | 5 | `rec 07-taps-d1 50` then `rec 08-taps-d2 50` | Motor off. Per deck: **five taps on the vinyl top** at 5, 10, 15, 20 and 25 s; then **five taps on the platter edge** (the metal, not the record) at 29, 34, 39, 44 and 49 s. One finger, a clean tap, lift at once. | Is there any touch message (10/14: none, vinyl top only) | 2.0 |
@@ -170,8 +170,8 @@ section's printed names).
 | 8 | `rec 11-fader-slam-d1 30` | Torque LOW. Deck 1: 2 s Play; at 5 s fader slowly to the **top** end and say "top" (note which end, the labelled `+` or `-`, is up); at 10 s slam centre → top → bottom → centre, each move in under 1 s (by 14 s); 25 s Play (stops). | Which physical end is the fast one; the motor's lag on a fast fader move (23/24 were slow sweeps) | 0.7 |
 | 9 | no recording | Print the rows the controls table is unsure of, and compare them with the panel's printed names: `awk -F, '$NF=="unknown" \|\| $NF=="mk2"' reference/rane-one-mk1-controls.csv \| cut -d, -f1-4` (84 rows: 12 `unknown`, 72 `mk2`). Mark every row whose name does not match the printed one, and for the 12 `unknown` rows write the printed name (the trim/EQ order of CC 22–25; which of the two front-panel knobs is CC 35 and which is CC 36; whether the two headphone cue buttons latch). | Every `unknown` or `mk2` row of `reference/rane-one-mk1-controls.csv`, by name | 3.0 |
 
-Each **Min** includes about 10 s to start the step. The nine steps add up to 13.3 min; with the 1 min setup the round
-is **14.3 min**.
+Each **Min** includes about 10 s to start the step. The nine steps add up to 13.5 min; with the 1 min setup the round
+is **14.5 min**.
 
 **Optional, not counted** (skip them if tired; each answers one thing the table leaves open):
 

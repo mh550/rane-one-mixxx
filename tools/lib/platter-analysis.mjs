@@ -3,15 +3,15 @@
 // previous message of its kind (wherever that was) and counted in the phase the message falls in, so phases that
 // tile a capture add up to its whole. A phase's seconds are clipped to the capture's first and last message, so a
 // rate is per second of data. The histograms are signed; the net timer is unsigned, because the timestamp is a
-// clock: a delta of -1 or -2 (16383/16382 unsigned) is counted apart as a marker, read as "5.8 ms or more" (UNVERIFIED; see
-// the analysis document).
+// clock: a delta of -1 or -2 (16383/16382 unsigned) is counted apart as a marker, read as "5.8 ms or more" (census 07, 12 and 29,
+// D23; docs/research/2026-10-24-census-analysis.md § Platter format).
 // Spec: docs/research/2026-10-19-quick-capture-analysis.md.
 import { DECIMAL } from "./numbers.mjs";
 
 export const TICK_MOD = 128; // CC 6 is a 7-bit counter (captures/2026-10-19-quick/platter.jsonl)
 export const TIMER_MOD = 16384; // the pitch-bend value is a 14-bit timestamp (same capture)
-// The unsigned deltas -1 and -2 (16383, 16382) are saturation markers, as in the core's TIMER_MARKER_MIN; -1 is seen
-// only after gaps of 5 ms or more.
+// The unsigned deltas -1 and -2 (16383, 16382) are saturation markers, as in the core's TIMER_MARKER_MIN, except a -1
+// right after a fast timed delta, which is a mis-timed message (census 08 and 15, D28): counted as a marker here too.
 export const TIMER_MARKER_MIN = TIMER_MOD - 2;
 
 // The signed difference d modulo m, in [-m/2, m/2).

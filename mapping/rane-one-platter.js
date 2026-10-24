@@ -74,8 +74,10 @@
 //   TAKEOVER_TOL 0.03           D25. census 21: deck 2's sags reach 0.9755, 0.55 % inside it (no takeover in 21; a
 //                               setting under about 0.025 would hand deck 2 to the platter in them). census 25: deck 1
 //                               dips to 0.9930. census 23, expectedRatio from the fader 35 ms late: 1.65 % held 10 ms.
-//   HANDBACK_TOL 0.01           D25. census 15: deck 1's 50 ms windows within +-0.31 %; 21: 20 of deck 2's 1,180 leave
-//                               1 %. census 18: the 1.8 % overshoot after a backspin holds handback off 595 ms.
+//   HANDBACK_TOL 0.01           D25. The state machine compares r/e - 1 with e = 1 (no motor trim, D27). census 15:
+//                               deck 1's 50 ms windows within -0.30/+0.26 % of 1.0; 21: 45 of deck 2's 1,180 leave
+//                               1 % off 1.0, all slow (its slow run, mean 0.99820, and its sags; 20 leave 1 % off the
+//                               mean). census 18: the 1.8 % overshoot after a backspin holds handback off 595 ms.
 //   TAKEOVER_MS 10              D25. census 23 (expectedRatio from the fader 35 ms late): the largest deviation held
 //                               10 ms is 1.65 %, so no takeover; 17, 31 (held), 18 and 32 (backspins): every grab
 //                               taken over, no control flip under 20 ms.
@@ -93,13 +95,15 @@
 //                               and held stays held (17 2.817-7.811 s, 31 4.017-9.228 s). It also decides which
 //                               takeovers count as a host-side stall (D24); a real host stall is UNVERIFIED (M7, not
 //                               a round 2 item).
-//   HELD_START_MS 150           D25. census 15, 20, 21, 23, 24, 25, 34: Play to 0.1 in 23-49 ms. Torque HIGH is
-//                               UNVERIFIED (round 2 steps 6 and 7).
+//   HELD_START_MS 150           D25. census 15, 20, 21, 23, 24, 25, 34: Play to 0.1 in 24-49 ms, so a free platter is
+//                               not read as held. A record held through Play (T5a, and T6's timeout) is in no take:
+//                               every grab came with the motor already running (T7, T10) and is UNVERIFIED (round 2
+//                               step 2). Torque HIGH is UNVERIFIED (round 2 steps 6 and 7).
 //   STOPPED_RATIO 0.03          census 19, 20, 33, 34: after each stop the platter rolls back up to 13 ticks at
 //                               0.0150 or less, then goes silent: motion, not noise (check 3).
 //   STOP_MS 250                 D25. census 19 and 20: stopped within the roll-back (8.040 s, 18.786 s).
-//   MOVE_RATIO 0.05             census 19, 20, 33, 34: 3.3x above the roll-back; the other deck's stray pairs in 23-26
-//                               are start backlogs, not creep.
+//   MOVE_RATIO 0.05             census 19, 20, 33, 34: 3.3x above the roll-back; the other deck's stray pairs in 23-25
+//                               are start backlogs and 26's lone deck 1 pair (17.257 s) a bump, not creep.
 //   BURST_MS 20                 UNVERIFIED, not a round 2 item (M7: how Mixxx hands a stall's backlog to the
 //                               script): D24's burst window. A backlog spread at 50 us per message (8 ms for 80 ms)
 //                               needs more than 2 ms. No take can show it: M7 measures it in Mixxx.
@@ -111,7 +115,8 @@
 //                               The motor follows the fader 25 ms (deck 1) / 45 ms (deck 2) behind it by device time,
 //                               and the estimator 35 / 55 ms. At 35 ms take 23 has no takeover and its largest
 //                               deviation held 10 ms is 1.65 % (3.79 % read now, 2.28 % at 25 ms) against
-//                               TAKEOVER_TOL 3 %; deck 2's takeovers (5-7 at 0-50 ms) are its slow-end sag, which no
+//                               TAKEOVER_TOL 3 %; deck 2's takeovers (5-7 entries to scratching at 0-50 ms; 5
+//                               hand-overs to the platter at 35 ms in platter-run-all) are its slow-end sag, which no
 //                               delay removes. Slow sweeps only (<= 0.074 of ratio per 100 ms): UNVERIFIED for a fast
 //                               move (round 2 step 8).
 //   MOTOR_RANGE 0.5             census 23 (deck 1), 24 (deck 2): the fader's ends turn the platter at 0.5x and
@@ -648,9 +653,10 @@ var RaneOnePlatter = (function() {
                     return timedMode && t - lastTimedUs < stallUs ? hold() : untimed(t, -Infinity, Infinity);
                 }
                 // A saturation marker: the device saw at least TIMER_MARKER_MIN counts since its last tick
-                // (UNVERIFIED reading of the capture's 16382/16383, M5 check 2), so the speed over the span lies
-                // between 0 and dTicks ticks in that time, and in no more than the host time since `ref`. Without
-                // the cap a scratch reversal or a creep after fast motion would read the 200 ms window (D23).
+                // (the capture's 16382/16383; saturation confirmed on census 07, 12 and 29, D23), so the speed over
+                // the span lies between 0 and dTicks ticks in that time, and in no more than the host time since
+                // `ref`. Without the cap a scratch reversal or a creep after fast motion would read the 200 ms
+                // window (D23).
                 const spanUs = t - refHostUs;
                 let bound = dTicks * timerPerTick / markerMin;
                 if (spanUs > 0) {

@@ -10,7 +10,8 @@ rule that holds now, with one "(Updated in place <date>: …)" line naming what 
   Mixxx's 5 ms MIDI polling would otherwise be audible), while scratching stays drift-free. The alternative,
   "the platter is the record" (Numark V7 style), is more vinyl-authentic but showed audible wobble in the Rane
   Twelve tests. The thresholds between the two are Michael's to tune (D25). (2026-10-19)
-  (Updated in place 2026-10-24: Michael settled hybrid)
+  (Updated in place 2026-10-24: Michael settled hybrid) To undo: Michael's call only; "the platter is the record"
+  replaces the state machine's control rule (the core's T-rules and the M7 glue), not a setting.
 - **D2 · Target Mixxx 2.5.6 (Flatpak)**, Michael's gig install, written to upstream conventions so it can be
   PR'd to `mixxxdj/mixxx` later. (2026-10-19)
 - **D3 · Separate Mixxx dev profile** at `~/.var/app/org.mixxx.Mixxx/dev-profile/` via `--settings-path`. The
@@ -315,9 +316,10 @@ rule that holds now, with one "(Updated in place <date>: …)" line naming what 
   falls back to both defaults. *As built (M5-07):* the core enforces it in `createStateMachine` (strictly:
   `HANDBACK_TOL` must be under `TAKEOVER_TOL`, `HELD_EXIT_RATIO` over `HELD_RATIO`, `BACKSPIN_RATIO` under
   `BACKSPIN_EXIT_RATIO`; `BACKSPIN_RATIO` must be negative and `BACKSPIN_EXIT_RATIO` at most 0). Equal values are
-  rejected too (no hysteresis at all), which the text above didn't say: Michael, OK? Since `HELD_EXIT_RATIO` and
-  `BACKSPIN_EXIT_RATIO` are not in the set, M7's settings must give `HELD_RATIO` a maximum under 0.2 and
-  `BACKSPIN_RATIO` one under −0.4, or a value past them silently falls back to the default pair. And
+  rejected too (no hysteresis at all), which the text above didn't say: Michael, OK? `HELD_RATIO` and
+  `HELD_EXIT_RATIO` are both in the set, so M7's settings must check them against each other; `BACKSPIN_EXIT_RATIO`
+  is not, so `BACKSPIN_RATIO` needs a maximum under −0.4. Otherwise a value past its partner silently falls back to
+  the default pair (M5-10 review M2). And
   `RaneOnePlatter.TUNABLE` lists the eleven keys above for M7; tests named "D25 …" in `tests/platter-state.test.mjs`.
   M5-07 checked every value against the census and changed none (plan, Constants to re-check). **M7 exposes the set as Mixxx
   controller settings** (`<settings>` in `mapping/Rane-One.midi.xml`, `type="real"`/`"integer"` with `min`/`max`,
@@ -356,8 +358,8 @@ rule that holds now, with one "(Updated in place <date>: …)" line naming what 
     speed, the fader's: the music is right, only the switch-over is off until the fader moves. Round 2: does anything make the One
     report its fader (a replug, Shift)?
   - **M7** passes `motorRatioFromFader(fader value FADER_LAG_MS ago)` (0 with the motor off) as the state machine's
-    `expectedRatio`, and Mixxx's `rate_ratio` as its `playRatio`. `FADER_LAG_MS` 35 is a DEFAULTS key and a D25-style
-    user setting: on take 23, read now there is one takeover from the lag alone and a 10 ms deviation of 3.79 %
+    `expectedRatio`, and Mixxx's `rate_ratio` as its `playRatio`. `FADER_LAG_MS` 35 is a DEFAULTS key the glue reads; M7 may
+    expose it as a setting too, but it is not in `RaneOnePlatter.TUNABLE` (D25's eleven state-machine keys): on take 23, read now there is one takeover from the lag alone and a 10 ms deviation of 3.79 %
     against `TAKEOVER_TOL` 3 %; 25 ms late 0 and 2.28 %; 35 ms 0 and 1.65 % (the estimator follows the fader 35 ms
     behind on deck 1, 55 ms on deck 2). `RETARGET_MS` stays 0 (it removes a takeover at one delay only). The motors'
     own trim (deck 1 0.05 %, deck 2 0.2–0.3 % slow at the centre) is not applied.
@@ -368,7 +370,7 @@ rule that holds now, with one "(Updated in place <date>: …)" line naming what 
     show (the clock plays at `playRatio`, the platter at the motor's speed), but the switch-over isn't fooled by them.
     How Sync and hybrid playback coexist is M7's (open).
   - **Not covered:** deck 2 at the slow end runs 2–9 % under its target (torque LOW), so below the centre it hands
-    over to the platter 6 times in take 24 at 35 ms (5–7 at 0–50 ms); D25's `TAKEOVER_TOL` is the knob, round 2's
+    over to the platter 5 times in take 24 at 35 ms (`platter-run-all`; 6 entries to `scratching`, 5–7 at 0–50 ms); D25's `TAKEOVER_TOL` is the knob, round 2's
     torque HIGH take the test. Fast fader moves are not in the takes (≤ 0.074 of ratio per 100 ms), so 35 ms's
     margin on a slam is UNVERIFIED (round 2).
   - **To undo:** don't set `rateRange` (the user's preference applies; the live-range formula still holds within it)

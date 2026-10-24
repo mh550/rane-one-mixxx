@@ -150,13 +150,14 @@ captures (if `captures/` already holds real platter data, use it and say so).
   - **A1 Platter format and resolution.** Both decks send CC 6 (7-bit running tick counter, wraps 127 ↔ 0) followed by
     a pitch bend (14-bit timestamp, about 2,822,400 counts/s) on the deck's own channel: ch 1 deck 1, ch 2 deck 2.
     **3600 ticks per revolution**: takes 09 (deck 1, net +36,008, +35,994 after the start backlog) and 13 (deck 2,
-    net +35,987); the period, without the mark, is 3599.8–3600.0 (§ Platter format). Timer rate: deck 1 2,822,403,
-    deck 2 2,822,501 (take 21, § Motor).
+    net +35,987); the period, without the mark, is 3599.8–3600.0 on deck 1 and 3598.6–3600.1 on deck 2 (§ Platter
+    format). Timer rate: deck 1 2,822,403 (take 15), deck 2 2,822,501 (take 21, § Motor).
   - **A2 Can the host command the motor?** UNVERIFIED. No take can show it: the One runs its own motor, the host
     sent nothing in any take. Nothing is sent to find out (D13 rules, no SysEx); **D26 *default***: 33⅓ only.
     Needs Serato's traffic (D8). Not a round 2 step.
-  - **A3 Shift+Slip.** Note 10 on ch 5 (deck 1) / ch 6 (deck 2), on and off, sent with Shift (note 50 ch 16); it
-    toggles motor-off mode (Michael: Play no longer spins the platter; again turns it back). Take 25. Whether the
+  - **A3 Shift+Slip.** Note 10 on ch 5 (deck 1) / ch 6 (deck 2), on and off, sent with Shift (note 50 ch 16); per
+    Michael it toggles motor-off mode (Play no longer spins the platter; again turns it back), UNVERIFIED by capture:
+    take 25 toggled it with both motors stopped and never pressed Play in the mode. Whether the
     One sends Play in that mode: round 2 optional 11.
   - **A4 Stop Time knob.** CC 72 on the deck's channel, 0 / 60 / 127 at min / 12 o'clock / max; spin-down to 0.1:
     0.2–0.4 s at min, 2.7 s at 12 o'clock, 6.2–6.3 s at max (takes 19, 20, 33, 34, § Shift+Slip and Stop Time).
@@ -180,7 +181,9 @@ captures (if `captures/` already holds real platter data, use it and say so).
     gave only CC 6 + pitch bend, 12 messages in 10 and 6 in 14. With the motor on and on the platter edge:
     UNVERIFIED, **round 2 steps 5 and 7**.
   - **6 Glitches.** `tools/platter-run-all` over 24 platter takes on both decks: 0 control flips under 20 ms on every
-    take (§ Platter runs). Backspin (18, 32), held through Play (17, 31) and `untrusted` samples all occur.
+    take (§ Platter runs). Backspin (18, 32) and a record held at speed (17, 31: T7 then T10) occur. A record held through a Play press (T5a,
+    T6's timeout) is in no take: UNVERIFIED, **round 2 step 2**. The only `untrusted` samples (15, 21) follow the start
+    backlog while the deck is stopped, so D24 is never armed: UNVERIFIED (M7, not a round 2 item).
   - **7 Constants.** Every `RaneOnePlatter.DEFAULTS` key checked; one new, `MARKER_GLITCH_FRACTION` 0.25 (**D28**);
     `WRAP_JUMP` 1.8 stands (max shrink 1.48× after a ≥ 2.9 ms gap); torque HIGH values UNVERIFIED (**round 2 steps 6,
     7**); `RPM_45` and `BURST_MS` need no hardware round (D26, M7). Also settled: the pitch fader is ±50 % on both

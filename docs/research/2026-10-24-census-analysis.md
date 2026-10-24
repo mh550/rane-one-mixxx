@@ -426,6 +426,10 @@ takes, so no capture holds that press), and two on deck 2 would leave deck 2 for
 note 17 (Shift+Reverse) does not toggle it too. So **note 16 is probably the reverse button, sending a plain note
 on/off and no direction message; UNVERIFIED** (no take holds a press beside a change of direction). The controls
 CSV keeps `Deck N Reverse (MK2 name)` at confidence `mk2`. Round 2: motor running, press Reverse, 5 s, press again.
+The sources disagree on which control it is: Michael's note on 18 says "the pad on the deck which toggles reverse",
+note 16 on ch 1/2 sits with the deck buttons in 03/05 (not with the pads in 04/06), and round 2 step 4 points at
+`off ch5 10`, the first message of 15. Round 2 step 4 (the pad, named and pressed with the motor running) settles
+which, if any, is the reverse control (M5-10 review M9).
 
 **Hold (spec §5 M5 check 1).** A hand holds the record still while the motor runs. Held seconds from `platter-run`
 (17 with `--expected 0:1`; 31 as is): 17 `held` 2.817–7.811 s, 31 `held` 4.017–9.228 s.
@@ -480,7 +484,7 @@ back a few ticks, slower and slower, then goes silent: the CC 6 values in the ta
 
 | Take | Deck | 0.1 | 0.5 | 0.9 | 0.99 | 100 ms windows from the press (host ratio) |
 |---|---|---|---|---|---|---|
-| 21 | 2 | 23 ms | 125 ms | 216 ms | **272 ms** | 0.385, 0.655, 0.965, 0.995, 1.000 |
+| 21 | 2 | 24 ms | 125 ms | 216 ms | **272 ms** | 0.385, 0.655, 0.965, 0.995, 1.000 |
 | 23 | 1 | 43 ms | 120 ms | 210 ms | **261 ms** | 0.160, 0.675, 0.975, 1.000, 1.005 |
 | 24 | 2 | 41 ms | 115 ms | 208 ms | **263 ms** | 0.180, 0.690, 0.965, 1.000, 1.005 |
 | 25 | 1 | 49 ms | 125 ms | 214 ms | **265 ms** | (`--from 24.855357 --to 26`) |
@@ -492,8 +496,10 @@ back a few ticks, slower and slower, then goes silent: the CC 6 values in the ta
   speed with an overshoot of under 0.5 % (estimator max 1.0030–1.0039 in the first 1.5 s of 21, 23 and 24). In reverse (15) the ramp
   is half as steep, about 2.1 per second (0.1 → 0.9 in 373 ms). One reverse take only: whether the One always spins up more gently
   backward is UNVERIFIED.
-- **`HELD_START_MS` 150** (how long after Play the core waits for 0.1 before calling the record held): measured 23–49
-  ms. 3× margin. **`SPINUP_MS` 1000** (the deadline for reaching speed): measured 261–272 ms forward (7 starts) and 491 ms in
+- **`HELD_START_MS` 150** (how long after Play the core waits for 0.1 before calling the record held): measured 24–49
+  ms. 3× margin. That only shows a free platter isn't read as held: no take held the record through a Play press
+  (T5a, and T6's timeout, never ran; every grab in 17 and 31 came with the motor already at speed), so the held-through-
+  Play path is UNVERIFIED (round 2 step 2). **`SPINUP_MS` 1000** (the deadline for reaching speed): measured 261–272 ms forward (7 starts) and 491 ms in
   reverse. 2× margin even in reverse. The state machine took control back at speed 150 ms (`SETTLE_MS`) after 0.99:
   21 `motor_at_speed` at 2.526 s.
 
@@ -550,9 +556,9 @@ running, no press in either take).
   motors at pitch centre run 33.31–33.32 rpm (deck 1) and 33.24–33.28 rpm (deck 2).
 - `TAKEOVER_TOL` 0.03: deck 1's estimator dips at most 0.64 % under its speed (25); deck 2 sags to 2.45 % under 1.0, so a
   floor of about 0.025 (D25 help text). `HANDBACK_TOL` 0.01: deck 1's 50 ms windows within ±0.31 % (15); deck 2's leave
-  1 % in 20 of 1,180; after a backspin the motor overshoots 1.0–1.8 %. `SETTLE_MS` 150: handback came 150–595 ms
+  1 % off 1.0 in 45 of 1,180 (20 off its mean; the state machine compares with 1.0, D27); after a backspin the motor overshoots 1.0–1.8 %. `SETTLE_MS` 150: handback came 150–595 ms
   after `settling` began (32, 18).
-- `SPINUP_MS` 1000: 261–272 ms forward, 491 ms in reverse. `HELD_START_MS` 150: 23–49 ms.
+- `SPINUP_MS` 1000: 261–272 ms forward, 491 ms in reverse. `HELD_START_MS` 150: 24–49 ms (T5a UNVERIFIED, round 2 step 2).
 - `HELD_RATIO` 0.1, `HELD_EXIT_RATIO` 0.2, `HOST_WINDOW_MS` 200: a held record reads ≤ 0.0175 over 200 ms on both
   decks. `STALL_MS` 50: held pairs come 40–48 ms apart at the median, up to 515 ms.
 - `BACKSPIN_RATIO` −0.5, `BACKSPIN_EXIT_RATIO` −0.4: both backspins caught (peaks −2.15, −2.35), each ended once.

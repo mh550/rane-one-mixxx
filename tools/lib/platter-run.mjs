@@ -3,7 +3,7 @@
 // is pushed after flush() (unless a CC is still waiting for its pitch bend), and every estimator result goes to the
 // state machine. opts.deck (1 or 2, default 1) picks the deck: its CC 6, pitch bend and note 0 on MIDI channel 1 or 2
 // (tools/lib/deck.mjs). expectedRatio comes from that deck's note 0 presses (off at the start, toggled by each press;
-// the button is Play: UNVERIFIED, D19) unless a list of changes is given. Used by tools/platter-run (M4-07) and, through
+// the button is Play: census motor takes, M5-05) unless a list of changes is given. Used by tools/platter-run (M4-07) and, through
 // tests/helpers/run-core.mjs, by the estimator tests.
 // Spec: docs/plans/2026-10-19-M4-platter-core.md, Decoder (Pairing), Speed estimator (Heartbeat), Real-capture check.
 import { DECIMAL } from "./numbers.mjs";

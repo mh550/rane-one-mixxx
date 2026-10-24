@@ -25,7 +25,7 @@
 import { parseRpm } from "./numbers.mjs";
 import { formatLine, toRecord } from "./jsonl.mjs";
 
-export const TICKS_PER_REV = 3600; // capture 20-36 s: 3598.2 at an assumed 33⅓ (UNVERIFIED vs 3584, M5)
+export const TICKS_PER_REV = 3600; // census 09 and 13 (ten turns, D23); the quick capture's 20-36 s read 3598.2
 export const TIMER_HZ = 2822400; // capture 20-36 s: 2,822,469 counts per host second
 export const TICK_MOD = 128;
 export const TIMER_MOD = 16384;
