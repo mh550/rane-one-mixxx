@@ -853,3 +853,88 @@ test("config: valid overrides apply, invalid ones fall back to DEFAULTS, and con
   g45.run(100, { r: 1, e: 1 });
   assert.ok(Math.abs(g45.last().position - p - 270) < 1e-6, "rpm 45: 2700 ticks/s");
 });
+
+// ---------------------------------------------------------------------------- D25: configurable switch-over
+
+// D25 (Michael, 2026-10-24): the thresholds between Mixxx's clock and the platter are his to tune, so they are config
+// overrides of DEFAULTS. One step script, run with the defaults and with D25_CONFIG; each step is placed so the two
+// predict different timing. Returns the first-update index of every state change as [index, state].
+const D25_CONFIG = Object.freeze({ TAKEOVER_TOL: 0.06, HANDBACK_TOL: 0.02, TAKEOVER_MS: 40, SETTLE_MS: 400 });
+function d25Script(config) {
+  const g = rig(config);
+  g.run(500, { r: 1, e: 1 }); //       0-499: motor on at speed
+  g.run(200, { r: 1.045, e: 1 }); // 500-699: 4.5 % fast (between the two TAKEOVER_TOLs)
+  g.run(100, { r: 1, e: 1 }); //     700-799: back on speed
+  g.run(200, { r: 1.08, e: 1 }); //  800-999: 8 % fast (past both)
+  g.run(1000, { r: 1.015, e: 1 }); // 1000-1999: 1.5 % fast (between the two HANDBACK_TOLs)
+  const changes = [];
+  g.out.forEach((o, i) => {
+    if (i === 0 || o.state !== g.out[i - 1].state) changes.push([i, o.state]);
+  });
+  return changes;
+}
+
+test("D25 configurable switch-over: TAKEOVER_TOL 0.06, HANDBACK_TOL 0.02, TAKEOVER_MS 40, SETTLE_MS 400 move takeover and handback as predicted", () => {
+  // Defaults: at speed after SETTLE_MS 150 (update 150); 4.5 % is past TAKEOVER_TOL 0.03, so the platter takes over
+  // TAKEOVER_MS 10 after it starts (510) and, back on speed, settles at once (700); the 8 % step comes before the
+  // 150 ms handback (850), and from settling T14 leaves at once (800). 1.5 % is outside HANDBACK_TOL 0.01: the
+  // platter keeps control to the end.
+  assert.deepEqual(d25Script(), [
+    [0, "stopped"], [150, "motor_at_speed"], [510, "scratching"], [700, "settling"], [800, "scratching"],
+  ]);
+  // D25_CONFIG: at speed after 400 ms (400); 4.5 % is inside 0.06, nothing happens; 8 % takes over 40 ms after it
+  // starts (840); 1.5 % is inside HANDBACK_TOL 0.02, so it settles at once (1000) and hands back 400 ms later (1400).
+  assert.deepEqual(d25Script(D25_CONFIG), [
+    [0, "stopped"], [400, "motor_at_speed"], [840, "scratching"], [1000, "settling"], [1400, "motor_at_speed"],
+  ]);
+});
+
+test("D25: an invalid override (negative, NaN, a string, null) falls back to its default without throwing", () => {
+  const defaults = d25Script();
+  for (const [i, bad] of [
+    { TAKEOVER_TOL: -0.06, HANDBACK_TOL: -0.02, TAKEOVER_MS: -40, SETTLE_MS: -400 },
+    { TAKEOVER_TOL: "0.06", HANDBACK_TOL: "0.02", TAKEOVER_MS: "40", SETTLE_MS: "400" },
+    { TAKEOVER_TOL: NaN, HANDBACK_TOL: Infinity, TAKEOVER_MS: null, SETTLE_MS: undefined },
+    { TAKEOVER_TOL: 0, HANDBACK_TOL: 0, TAKEOVER_MS: [], SETTLE_MS: {} },
+    { get TAKEOVER_TOL() { throw new Error("getter"); } },
+  ].entries()) {
+    assert.deepEqual(d25Script(bad), defaults, `case ${i}`);
+  }
+  // One invalid key among valid ones: only that key falls back (SETTLE_MS 400 stays, TAKEOVER_MS -40 is 10).
+  const mixed = d25Script({ ...D25_CONFIG, TAKEOVER_MS: -40 });
+  assert.deepEqual(mixed, [
+    [0, "stopped"], [400, "motor_at_speed"], [810, "scratching"], [1000, "settling"], [1400, "motor_at_speed"],
+  ]);
+});
+
+test("D25: a pair that breaks its hysteresis falls back to both defaults", () => {
+  const defaults = d25Script();
+  // HANDBACK_TOL at or above TAKEOVER_TOL: both fall back (if only HANDBACK_TOL did, 0.06 would ignore the 4.5 % step).
+  assert.deepEqual(d25Script({ TAKEOVER_TOL: 0.06, HANDBACK_TOL: 0.07 }), defaults);
+  assert.deepEqual(d25Script({ TAKEOVER_TOL: 0.06, HANDBACK_TOL: 0.06 }), defaults);
+  assert.deepEqual(d25Script({ HANDBACK_TOL: 0.05 }), defaults, "0.05 against the default 0.03");
+  // HELD_EXIT_RATIO at or below HELD_RATIO: both fall back, so 0.15 stays held (HELD_EXIT_RATIO 0.2) and 0.25 leaves.
+  for (const config of [{ HELD_RATIO: 0.3, HELD_EXIT_RATIO: 0.25 }, { HELD_EXIT_RATIO: 0.1 }]) {
+    const g = held(config);
+    g.run(50, { r: 0.15, e: 1 });
+    assert.equal(g.last().state, "held", JSON.stringify(config));
+    g.run(1, { r: 0.25, e: 1 });
+    assert.equal(g.last().state, "scratching", JSON.stringify(config));
+  }
+  // BACKSPIN_RATIO at or above BACKSPIN_EXIT_RATIO: both fall back, so -0.45 is not a backspin.
+  for (const config of [{ BACKSPIN_RATIO: -0.3 }, { BACKSPIN_RATIO: -0.6, BACKSPIN_EXIT_RATIO: -0.7 },
+    { BACKSPIN_RATIO: 0.5, BACKSPIN_EXIT_RATIO: 0.6 }]) {
+    const g = scratching(config);
+    g.run(50, { r: -0.45, e: 1 });
+    assert.equal(g.last().state, "scratching", JSON.stringify(config));
+    g.run(1, { r: -0.55, e: 1 });
+    assert.equal(g.last().state, "backspin", JSON.stringify(config));
+  }
+});
+
+test("D25: TUNABLE names the user-tunable set, every key of it in DEFAULTS", () => {
+  assert.deepEqual([...P.TUNABLE], ["TAKEOVER_TOL", "HANDBACK_TOL", "TAKEOVER_MS", "SETTLE_MS", "HELD_RATIO",
+    "HELD_EXIT_RATIO", "STALL_MS", "STOP_MS", "SPINUP_MS", "HELD_START_MS", "BACKSPIN_RATIO"]);
+  assert.ok(Object.isFrozen(P.TUNABLE));
+  assert.deepEqual(plain(P.TUNABLE.filter((k) => !(k in P.DEFAULTS))), []);
+});

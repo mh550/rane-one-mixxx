@@ -328,7 +328,7 @@ test("tools/platter-run --deck 2 on the twin prints what --deck 1 (the default) 
   same(strip(two), strip(one), "--deck 2's and --deck 1's text");
   assert.match(two, /^ *0\.300 s +press note 0 ch 2 \(95 ms\)$/m);
   assert.match(two, /expectedRatio: note 0 ch 2 presses toggle it/);
-  assert.match(two, /^decoder: \d+ samples, 0 timer unwrap errors, \d+ untrusted, \d+ markers, 0 orphan pitch bends$/m);
+  assert.match(two, /^decoder: \d+ samples, 0 timer unwrap errors, \d+ untrusted, \d+ markers, 0 mis-timed markers, 0 orphan pitch bends$/m);
   assert.match(two, /^control flips under 20 ms: \d+$/m);
   const j1 = out(CH1, "--json").trimEnd().split("\n").map((l) => JSON.parse(l));
   const j2 = out(CH2, "--deck", "2", "--json").trimEnd().split("\n").map((l) => JSON.parse(l));
@@ -341,7 +341,16 @@ test("tools/platter-run prints the decoder's timer unwrap errors: 0 on the quick
   assert.equal(r.status, 0, r.stderr);
   const d = run.decoderStats;
   assert.match(r.stdout, new RegExp(`^decoder: 29323 samples, 0 timer unwrap errors, ${d.untrustedTimers} untrusted, ` +
-    `${d.markers} markers, 0 orphan pitch bends$`, "m"));
+    `${d.markers} markers, 0 mis-timed markers, 0 orphan pitch bends$`, "m"));
+});
+
+test("tools/platter-run counts the decoder's mis-timed markers (M5-07): census 15 has 2 and flips no state at them", () => {
+  const take = new URL("../captures/2026-10-23-census/15-motor-d1-33.jsonl", import.meta.url).pathname;
+  const r = spawnSync(TOOL, [take], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^decoder: 63110 samples, 0 timer unwrap errors, 1 untrusted, 2 markers, 2 mis-timed markers, /m);
+  // Before M5-07 each read -0.172 for one update: backspin -> scratching -> backspin at 5.207 and 37.989 s.
+  assert.doesNotMatch(r.stdout, /^ +(5\.20[67]|37\.98[89]) s /m);
 });
 
 test("tools/platter-run --deck 3 (or 0, or none) exits 2 with the usage text, which names --deck", () => {

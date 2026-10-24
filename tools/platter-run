@@ -22,7 +22,8 @@ ${deckHelp(21)}
                      text then counts the expectedRatio changes instead of listing them
   --json             print one JSON object per change instead (kind "state", "press" or "expected")
 The deck's note ${PLAY_NOTE} presses are marked either way. The text ends with the decoder's counts (samples, timer
-unwrap errors, untrusted samples, -1/-2 markers, orphan pitch bends) and every control flip that flips back within 20 ms.
+unwrap errors, untrusted samples, -1/-2 markers, mis-timed -1s (M5-07), orphan pitch bends) and every control flip
+that flips back within 20 ms.
 Exit: 0 run · 1 unreadable file or a line that breaks the M2 format · 2 usage
 `;
 
@@ -108,7 +109,7 @@ for (const c of changes) {
 }
 const d = run.decoderStats;
 out.push(`decoder: ${d.samples} samples, ${d.timerErrors} timer unwrap errors, ${d.untrustedTimers} untrusted, ` +
-  `${d.markers} markers, ${d.orphanPitchBends} orphan pitch bends`);
+  `${d.markers} markers, ${d.glitchMarkers} mis-timed markers, ${d.orphanPitchBends} orphan pitch bends`);
 const g = glitches(changes);
 out.push(`control flips under 20 ms: ${g.length}`);
 for (const x of g) out.push(`${sec(x.t_us)}  ${x.from} -> ${x.to} for ${fmt(x.ms)} ms`);

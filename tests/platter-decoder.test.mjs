@@ -230,7 +230,7 @@ test("stats() is a copy with every counter", () => {
   const s = plain(dec.stats());
   assert.deepEqual(s, {
     samples: 0, orphanPitchBends: 0, nullTimers: 0, markers: 0, timerErrors: 0, untrustedTimers: 0, malformed: 0,
-    clockSteps: 0,
+    clockSteps: 0, glitchMarkers: 0,
   });
   dec.stats().samples = 99;
   assert.equal(dec.stats().samples, 0);
@@ -356,7 +356,7 @@ test("the quick capture decodes to 29323 samples, its net ticks and zero timer u
   assert.deepEqual(plain(dec.stats()), {
     samples: 29323, orphanPitchBends: 0, nullTimers: 0, markers, timerErrors: 0, untrustedTimers: 0,
     malformed: 4, // the two note-0 presses (on + off), which are not platter messages
-    clockSteps: 0,
+    clockSteps: 0, glitchMarkers: 0, // M5-07: the quick capture has no mis-timed -1
   });
   assert.equal(markers, 281);
   const ccTimes = records.filter((r) => r.type === "cc").map((r) => r.t_us);
@@ -450,4 +450,81 @@ test("census take 12 (deck 2, slow turns) decodes with 0 timer unwrap errors", (
   assert.equal(stats.timerErrors, 0);
   assert.equal(stats.samples, 6631);
   assert.equal(ticks, -4, "one turn forward and back to the mark: tools/analyze-platter --deck 2 nets -4");
+});
+
+// M5-07 (§ Platter format, "Exception"): a -1 on a backward pass through CC 0 at speed, ~1 ms after the message
+// before it, whose timed neighbour puts it far under the limit, is a mis-timed message, not saturation: census 08 at
+// 4.284 s, 15 at 5.207 and 37.989 s. The decoder tells it by the previous timed delta alone (causal): its per-tick
+// interval × this message's ticks under MARKER_GLITCH_FRACTION (0.25) of TIMER_MARKER_MIN, within half the
+// timestamp's span (2.9 ms) of host time. Its sample is `untrusted`, so the estimator keeps the timed ratio.
+function backwardRun(dec, { n = 6, perMsg = 2823, gapUs = 1000 } = {}) {
+  // n pairs 2 ticks apart going backward through CC 0, perMsg counts and gapUs of host time apart, from t = 0.
+  let cc = 2 * n, pb = 1000, t = 0, s = null;
+  for (let i = 0; i < n; i++, cc -= 2, pb += perMsg, t += gapUs) s = pair(dec, cc & 0x7f, pb & 0x3fff, t);
+  return { cc: cc + 2, pb: pb - perMsg, t: t - gapUs, last: s };
+}
+
+test("M5-07: a -1 ~1 ms after a fast timed delta is a mis-timed message: untrusted, counted apart, not a marker", () => {
+  const dec = P.createDecoder();
+  const r = backwardRun(dec);
+  assert.equal(r.last.untrusted, undefined, "the run itself is timed");
+  const glitch = pair(dec, (r.cc - 2) & 0x7f, (r.pb - 1) & 0x3fff, r.t + 1000);
+  assert.equal(glitch.untrusted, true, "untrusted, so the estimator holds the timed ratio");
+  assert.equal(typeof glitch.timer, "number", "a timer is still given");
+  const s = dec.stats();
+  assert.equal(s.glitchMarkers, 1);
+  assert.equal(s.markers, 0);
+  assert.equal(s.untrustedTimers, 0, "untrustedTimers stays the host-gap and wrap count");
+  const after = pair(dec, (r.cc - 4) & 0x7f, (r.pb - 1 + 2824) & 0x3fff, r.t + 2000);
+  assert.equal(after.untrusted, undefined, "the next delta is timed again");
+  assert.equal(after.timer - glitch.timer, 2824);
+});
+
+test("M5-07: a -1 stays a saturation marker after a host gap of 2.9 ms or more, a slow delta, or a marker", () => {
+  const cases = [
+    ["host gap 3 ms", (dec, r) => pair(dec, (r.cc - 2) & 0x7f, (r.pb - 1) & 0x3fff, r.t + 3000)],
+    ["2 ticks after 2,100 counts per tick (0.26 of the limit)", (dec) => {
+      const r = backwardRun(dec, { perMsg: 4200 });
+      return pair(dec, (r.cc - 2) & 0x7f, (r.pb - 1) & 0x3fff, r.t + 1000);
+    }],
+    ["after another -1", (dec, r) => {
+      pair(dec, (r.cc - 2) & 0x7f, (r.pb - 1) & 0x3fff, r.t + 6000);
+      return pair(dec, (r.cc - 4) & 0x7f, (r.pb - 2) & 0x3fff, r.t + 7000);
+    }],
+  ];
+  for (const [name, step] of cases) {
+    const dec = P.createDecoder();
+    const r = backwardRun(dec);
+    const s = step(dec, r);
+    assert.equal(s.untrusted, undefined, name);
+    assert.equal(dec.stats().glitchMarkers, 0, name);
+    assert.ok(dec.stats().markers >= 1, name);
+  }
+});
+
+test("M5-07: MARKER_GLITCH_FRACTION 0 turns the rule off; an invalid value falls back to 0.25", () => {
+  assert.equal(P.DEFAULTS.MARKER_GLITCH_FRACTION, 0.25);
+  for (const [config, glitches] of [[{ MARKER_GLITCH_FRACTION: 0 }, 0], [{ MARKER_GLITCH_FRACTION: -1 }, 1],
+    [{ MARKER_GLITCH_FRACTION: "x" }, 1], [{ MARKER_GLITCH_FRACTION: 1.5 }, 1]]) {
+    const dec = P.createDecoder(config);
+    const r = backwardRun(dec);
+    pair(dec, (r.cc - 2) & 0x7f, (r.pb - 1) & 0x3fff, r.t + 1000);
+    assert.equal(dec.stats().glitchMarkers, glitches, JSON.stringify(config));
+  }
+});
+
+test("M5-07: census 08 has 1 mis-timed -1 and 15 has 2 (the three of § Platter format); every other platter take 0", () => {
+  const counts = {};
+  for (const [take, deck] of [
+    ["07-hand-d1-slow", 1], ["08-hand-d1-fast", 1], ["09-hand-d1-ten", 1], ["10-hand-d1-touch", 1], ["11-hand-d1-alt", 1],
+    ["15-motor-d1-33", 1], ["17-motor-d1-hold", 1], ["18-motor-d1-backspin", 1], ["19-motor-d1-stop-min", 1],
+    ["20-motor-d1-stop-max", 1], ["23-pitch-d1", 1], ["25-motor-toggle", 1], ["12-hand-d2-slow", 2],
+    ["13-hand-d2-ten", 2], ["14-hand-d2-touch", 2], ["21-motor-d2-33", 2], ["24-pitch-d2", 2], ["29-hand-d2-fast", 2],
+    ["30-hand-d2-alt", 2], ["31-motor-d2-hold", 2], ["32-motor-d2-backspin", 2], ["33-motor-d2-stop-min", 2],
+    ["34-motor-d2-stop-max", 2],
+  ]) {
+    const n = decodeTake(`${take}.jsonl`, deck).stats.glitchMarkers;
+    if (n !== 0) counts[take] = n;
+  }
+  assert.deepEqual(counts, { "08-hand-d1-fast": 1, "15-motor-d1-33": 2 });
 });

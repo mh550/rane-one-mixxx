@@ -266,6 +266,12 @@ capture's 1.40×; the review found the census breaks it.)
   platter has control throughout). In forward play it would be one sample at 0.17 inside `motor_at_speed`, if the
   glitch happened forward at all. Proposal for M5-07, test first: when a −1's timed neighbours read under 1/4 of
   the limit, treat it like a lost pitch bend (keep the timed ratio), and pin take 15. M5-04 changes no code.
+*Done in M5-07 (D28):* the decoder can't wait for the neighbour after, so it tests the one before: a −1 under 2.9 ms
+of host time after a timed delta, whose ticks at that delta's per-tick interval come to under 0.25 of the limit
+(`MARKER_GLITCH_FRACTION`), gets an `untrusted` sample, and the estimator keeps the timed ratio. Over every platter
+take on its own deck that catches exactly these three (`tests/platter-decoder.test.mjs`); every other −1 after a
+timed delta reads 0.69 or more (18 at 2.710 s). `tools/platter-run 15-motor-d1-33.jsonl` now prints `2 mis-timed
+markers` and no state change at 5.207 or 37.989 s.
 
 **Touch (takes 10 and 14): no touch message.** Michael tapped the vinyl disc five times on each deck (motor off).
 `tools/take-events 10-hand-d1-touch.jsonl` lists all 12 messages: CC 6 and its pitch bend on ch 1, at 2.899 s (CC 71),
@@ -359,7 +365,7 @@ spin-up, before the take ends; the start backlog is outside it):
 | device ratio | **−0.99954** | **+0.99820** |
 | actual rpm (|device ratio| × 33⅓) | **33.318** | **33.273** |
 | per-message device ratio range | −1.0178 to −0.9952 | +0.9742 to +1.0153 |
-| estimator range (every update) | −1.0030 to −0.9968, plus 2 updates at −0.172 (5.207, 37.989 s: the spurious −1s of § Platter format) | +0.9755 to +1.0032 |
+| estimator range (every update) | −1.0030 to −0.9968, plus 2 updates at −0.172 (5.207, 37.989 s: the spurious −1s of § Platter format; none since M5-07, D28) | +0.9755 to +1.0032 |
 | 50 ms windows (1,180), device ratio | −1.0026 to −0.9971: all within ±0.31 % of the take's mean | +0.9759 to +1.0033: 99 more than 0.5 % off the mean, 20 more than 1 %, worst 2.24 % |
 | 200 ms windows (295) | within ±0.27 % | 24 over 0.5 %, 3 over 1 %, worst 1.51 % |
 
@@ -369,7 +375,9 @@ spin-up, before the take ends; the start backlog is outside it):
 - **TIMER_HZ 2,822,400 holds on both decks within 0.01 %.** Timer counts per host second: deck 1 2,822,403
   (+0.0001 %), deck 2 2,822,501 (+0.0036 %). The quick capture read 2,822,469 on deck 1. The 35 ppm between the decks is within
   the measure's own error (`analyze-platter` divides by the 59 s phase, not the span of its samples: ±1 ms of 59 s is
-  17 ppm at each end), so it says nothing about the clocks.
+  17 ppm at each end), so it says nothing about the clocks. *M5-07 (review):* most of it is 15's two mis-timed −1s
+  (D28), each of which lost one message's interval (about 2,822 counts); put back, 15 reads about 2,822,497, a few
+  ppm from deck 2.
 - **Deck 1 runs 0.05 % slow, deck 2 0.18 % slow at pitch centre.** The other motor phases at the centre agree
   (`platter-windows <take> [--deck 2] --from <s> --to <s>`, device ratio): deck 1 forward 0.99955 (19, 0.5–7 s),
   0.99964 (20, 3–11.6 s), 0.99964 (23, 4–11.4 s), 0.99941 (25, 26–39 s); deck 2 0.99710 (24, 3–8.3 s), 0.99832 (33,

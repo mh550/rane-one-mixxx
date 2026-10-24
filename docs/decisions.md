@@ -246,8 +246,8 @@ rule that holds now, with one "(Updated in place <date>: …)" line naming what 
     § Platter format). **Amended:** the other three are not saturation. Each is on a backward pass through CC 0 at
     speed, between neighbours about 1 ms apart: take 08 at 4.284 s, take 15 at 5.207 and 37.989 s (3 of 1,306
     backward passes with timed neighbours; 0 of 5,077 forward; `tools/analyze-platter --markers`). This rule bounds each of them at 0.17 for one sample, and
-    take 15 flips `backspin` → `scratching` → `backspin` for 1 ms each time. M5-07 decides, test-first, how the
-    estimator treats a −1 between two timed neighbours.
+    take 15 flips `backspin` → `scratching` → `backspin` for 1 ms each time. **M5-07 (D28 *default*):** such a −1
+    is now a mis-timed message, not a marker: its sample is `untrusted` and the timed ratio stands.
   - The decoder now flags a sample whose −1 comes from a host gap or an unwrap error (`untrusted: true`), so it is
     no longer mistaken for a marker. Such a sample keeps the timed ratio within `STALL_MS` of the last timed
     sample (the first of a host-side burst), as heartbeats do, and otherwise reads the host-time window. A lost
@@ -312,7 +312,14 @@ rule that holds now, with one "(Updated in place <date>: …)" line naming what 
   with a test named for D25). `STALL_MS` is read by the estimator and the state machine, so the one config object
   keeps them in agreement (M4-08 review #4). A pair that breaks its hysteresis (`HANDBACK_TOL` above
   `TAKEOVER_TOL`, `HELD_EXIT_RATIO` at or below `HELD_RATIO`, `BACKSPIN_RATIO` at or above `BACKSPIN_EXIT_RATIO`)
-  falls back to both defaults; M7 enforces that where it reads the settings. **M7 exposes the set as Mixxx
+  falls back to both defaults. *As built (M5-07):* the core enforces it in `createStateMachine` (strictly:
+  `HANDBACK_TOL` must be under `TAKEOVER_TOL`, `HELD_EXIT_RATIO` over `HELD_RATIO`, `BACKSPIN_RATIO` under
+  `BACKSPIN_EXIT_RATIO`; `BACKSPIN_RATIO` must be negative and `BACKSPIN_EXIT_RATIO` at most 0). Equal values are
+  rejected too (no hysteresis at all), which the text above didn't say: Michael, OK? Since `HELD_EXIT_RATIO` and
+  `BACKSPIN_EXIT_RATIO` are not in the set, M7's settings must give `HELD_RATIO` a maximum under 0.2 and
+  `BACKSPIN_RATIO` one under −0.4, or a value past them silently falls back to the default pair. And
+  `RaneOnePlatter.TUNABLE` lists the eleven keys above for M7; tests named "D25 …" in `tests/platter-state.test.mjs`.
+  M5-07 checked every value against the census and changed none (plan, Constants to re-check). **M7 exposes the set as Mixxx
   controller settings** (`<settings>` in `mapping/Rane-One.midi.xml`, `type="real"`/`"integer"` with `min`/`max`,
   read with `engine.getSetting`; Flatpak Mixxx 2.5.6 ships 13 mappings that use `<settings>`, spec §5 M7). The
   values themselves are M5's to check against the census takes (plan `docs/plans/2026-10-24-M5-truth.md`,
@@ -369,3 +376,23 @@ rule that holds now, with one "(Updated in place <date>: …)" line naming what 
     `FADER_LAG_MS`. Michael: is a fixed ±50 % Mixxx range OK (the on-screen rate always reads ±50 %, 0.006 % per fader
     step)? The other way, Mixxx's range following the Range button, would make Mixxx's tempo and the platter's speed
     disagree everywhere but the centre. (2026-10-24)
+- **D28 *default* · A −1 that comes too soon after a fast timed delta is a mis-timed message, not saturation.** The
+  decoder flags a timestamp marker (unsigned delta ≥ `TIMER_MARKER_MIN`) as `untrusted` instead (stat
+  `glitchMarkers`, `tools/platter-run`'s "mis-timed markers") when the delta before it was timed, it arrives under
+  half the timestamp's span (2.9 ms) of host time after the last pitch bend, and its ticks at that delta's per-tick
+  interval come to under `MARKER_GLITCH_FRACTION` (new DEFAULTS key, 0.25) of `TIMER_MARKER_MIN`. The estimator
+  then holds the timed ratio, as for the first sample of a host burst (D23), and the next delta is timed from it.
+  Why: three −1s in the census (`captures/2026-10-23-census/08-hand-d1-fast.jsonl` at 4.284 s,
+  `15-motor-d1-33.jsonl` at 5.207 and 37.989 s, all on a backward pass through CC 0 about 1 ms after the message
+  before) read 0.17–0.18 of the limit by that test, and every other −1 after a timed delta in the 23 platter takes
+  reads 0.69 or more (one-off scan over every take on its own deck; `tests/platter-decoder.test.mjs` "M5-07: census
+  08 has 1 …" pins the count); no real interval changes more than 3.53× from one timed delta to the next (§ Platter
+  format). The timestamp after such a −1 carries on from it, so the device lost the message's own interval: read as
+  a marker, it bounded the ratio at 0.17 for one sample and flipped take 15 `backspin` → `scratching` → `backspin`
+  for 1 ms twice. With D28 every estimator update of 15 in 4–63 s is within ±0.01 of −1. The rule looks only at the
+  delta before (a look-ahead would delay every sample by a message) and doesn't require the pass through CC 0 (no
+  forward one was seen in 5,077 passes, but none can be ruled out). Risk: a real saturation can only meet the
+  2.9 ms test in a host-side burst; there the last timed ratio is held until the next sample (up to `STALL_MS` of
+  heartbeats, about 45 ms for a held record) instead of being bounded.
+  To undo: `MARKER_GLITCH_FRACTION` 0 in the config (or drop the `glitch` branch in `createDecoder`). Michael: OK
+  to treat these as glitches? They come only in reverse play here (deck 1's reverse pad on). (2026-10-24)

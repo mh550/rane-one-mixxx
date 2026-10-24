@@ -445,9 +445,10 @@ for (const [take, deck, sign, measured] of MOTOR) {
 test("census 15 and 21: every estimator update in 4-63 s is within ±0.01 of ±1 on deck 1 and within TAKEOVER_TOL on deck 2's sags", () => {
   const off = (take, deck, sign, tol) => runEstimator(P, readJsonl(CENSUS + take), undefined, deck).out
     .filter((r) => r.t >= 4e6 && r.t < 63e6 && Math.abs(r.ratio - sign) > tol);
-  // Deck 1: only the two spurious -1 markers on a backward pass through CC 0 (§ Platter format: 5.207 and 37.989 s).
+  // Deck 1: none. The two spurious -1 markers on a backward pass through CC 0 (§ Platter format: 5.207 and 37.989 s)
+  // read -0.172 for one update each until M5-07's MARKER_GLITCH_FRACTION; now the estimator holds the timed ratio.
   const d1 = off("15-motor-d1-33.jsonl", 1, -1, 0.01);
-  assert.deepEqual(d1.map((r) => S(r.t).toFixed(3)), ["5.207", "37.989"]);
+  assert.deepEqual(d1.map((r) => S(r.t).toFixed(3)), []);
   // Deck 2 sags down to 0.9755 (4.8-5.2 s) but never by TAKEOVER_TOL (0.03).
   assert.deepEqual(off("21-motor-d2-33.jsonl", 2, 1, P.DEFAULTS.TAKEOVER_TOL), []);
   assert.ok(off("21-motor-d2-33.jsonl", 2, 1, 0.02).length > 0, "deck 2 does sag by more than 2 %");

@@ -15,6 +15,15 @@ over the spec on scope: **M5 then M6, nothing else, no M7 platter wiring.**
 
 ---
 
+### 2026-10-24 07:55 · M5-07 · passes
+
+- Every DEFAULTS key checked against the census and cited in the `mapping/rane-one-platter.js` header; **no existing value changed**. New key **`MARKER_GLITCH_FRACTION` none → 0.25** (D28 *default*, takes 08/15): a −1 under 2.9 ms after a timed delta whose ticks would take < 0.25 of the limit is a mis-timed message → `untrusted` sample, stat `glitchMarkers`, `platter-run` prints "N mis-timed markers". It catches exactly 08 4.284 s and 15 5.207/37.989 s (next lowest 0.69); take 15's 1 ms `backspin→scratching→backspin` flips are gone. Core also enforces D25's hysteresis pairs (both defaults if out of order) and exports `RaneOnePlatter.TUNABLE` (the 11 D25 keys). Plan § Constants to re-check filled. Tests 1013 → 1022.
+- New measurements (scan of all 23 platter takes, own deck, backlog out): CC→pb pairing ≤ 279 µs (PAIR_WINDOW_US 2000 ok), host gap before a valid delta ≤ 15.2 ms (TIMER_GAP_MAX_US 20000 ok), wrap check fired 0 times, shrink ≤ 1.48× after ≥ 2.9 ms gaps (WRAP_JUMP 1.8 ok).
+- Verified: red first (`tests/platter-decoder.test.mjs` M5-07 ×4, take 15 estimator pin in `tests/platter-speed.test.mjs`, D25 pair/TUNABLE tests), then `check.sh` green, 1022 tests. Opus review: 0 Important, 8 minor; 7 fixed, 1 raised below (`reviews/M5-07-findings.md`). Nothing sent to the One; Mixxx not run.
+- Next free decision: **D29**. For M5-08: `platter-run` lines now carry the mis-timed count; 15 shows 2.
+- Questions for Michael: (D28) OK to treat those three −1s as glitches (only seen in reverse play)? (D25) the core rejects equal hysteresis pairs too (HANDBACK_TOL = TAKEOVER_TOL), stricter than D25's "above": OK?
+- Proposed change: step 1 wants every uncovered constant marked "round 2", but RPM_45 (needs Serato traffic, D26) and BURST_MS (Mixxx delivery, M7) can't be settled by any hardware round; the header says so instead.
+
 ### 2026-10-24 06:40 · M5-06 · passes
 
 - Doc § Pitch fader and Range filled (`docs/research/2026-10-24-census-analysis.md`). Core: `RaneOnePlatter.motorRatioFromFader(value14, config)` plus DEFAULTS `MOTOR_RANGE` 0.5, `FADER_DIRECTION` +1 (16383 = fast) and `FADER_LAG_MS` 35 (for the M7 glue). New `tools/fader-sweeps` (lib `tools/lib/fader-sweeps.mjs`) and `tools/platter-run --expected fader[:<ms>]`. **D27 *default*** (Mixxx `rateRange` 0.5, set against the live range; no soft takeover on the pitch fader; expectedRatio from the raw fader read 35 ms late, not `rate_ratio`). Next free decision: **D28**. Tests 974 → 1013 (`tests/platter-fader.test.mjs`, `tests/fader-sweeps.test.mjs`, usage cases).
