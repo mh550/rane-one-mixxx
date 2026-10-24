@@ -1,0 +1,108 @@
+# Progress log · run rane-one-mixxx-2026-10-24
+
+What this is: the shared memory of this harness run. Every session appends one entry **at the top** (newest
+first) when it finishes: what it built, what it verified (commands and numbers), what it could not do, and
+questions for Michael. Sessions start with an empty context; this file, `feature_list.json`, `brief.md`,
+`CLAUDE.md`, `docs/spec.md` and `docs/decisions.md` are all they know.
+
+How to read `feature_list.json`: features are in priority order; the harness hands a session the first
+feature whose `passes` is false and whose `after` dependencies all pass. A session edits only its own
+feature's `passes`. Steps are what the verifier re-runs, so meet them literally (names, numbers, commands).
+
+How Michael steers: edit `INBOX.md` on this branch (`status: pause|stop`; answers under `## Answers`).
+Every session reads it at startup. Michael's brief for this run is `brief.md` next to this file; it wins
+over the spec on scope: **M5 then M6, nothing else, no M7 platter wiring.**
+
+---
+
+### 2026-10-24 · initializer
+
+**Feature counts:** M5 Truth 10 (M5-01 plan · M5-02 build · M5-03..M5-06 check · M5-07 build · M5-08 check ·
+M5-09 docs · M5-10 review) · M6 Non-platter mapping 9 (M6-01 plan · M6-02..M6-06 build · M6-07 check ·
+M6-08 docs · M6-09 review). 19 in all. M6-01 waits only on M5-03 (the named control map) and M5-06 (the
+pitch-fader answer), so M6 can start while M5's later features run. Sizing: last run's features cost
+$1.7–9.6 each and 15–80 min; the two heaviest here are M5-05 (motor takes) and M6-06 (FX plus "nothing
+unhandled"); split them in your own session if they run long, by recording the half you did and leaving
+`passes` false.
+
+**Base:** this branch starts from `origin/harness/rane-one-mixxx-2026-10-19` (M1–M4 verified and merged,
+868 tests green in 22 s) plus commit `daf519e`, Michael's 34-take session `captures/2026-10-23-census/`
+(README.md there has his per-take notes; read it first). `main` does not have the captures.
+
+**Where things live**
+- `mapping/rane-one-platter.js` (860 lines): the pure core. `RaneOnePlatter.DEFAULTS` (frozen) and the three
+  factories `createDecoder`, `createSpeedEstimator`, `createStateMachine`; its 60-line header lists every
+  constant with its citation or `UNVERIFIED`. Loaded in Node by `tests/helpers/load-platter.mjs` (vm, no
+  globals); `tests/platter-pure.test.mjs` fails on any `engine`/`midi`/`print`/`require`.
+- `mapping/Rane-One-scripts.js` (36 lines): glue skeleton, `RaneOne.guard(name, fn)` wraps init/shutdown. No
+  controls mapped yet; `mapping/Rane-One.midi.xml` has an empty `<controls/>`, controller id `Rane ONE`.
+- `tools/`: `analyze-platter`, `platter-run`, `census`, `replay`, `capture`, `synth-platter`, `install-mapping`,
+  `mixxx-dev` (bash), `null-sink`, `midi-send` (the safety gate). All print usage on `--help`; the Node ones
+  share `tools/lib/*.mjs` (`platter-analysis.mjs`, `platter-run.mjs`, `census.mjs`, `jsonl.mjs`, `midi-parse.mjs`).
+  **analyze-platter and platter-run are hard-wired to channel 1** (deck 1); M5-02 adds `--deck`.
+- `tests/*.test.mjs` (30 files, 868 tests), helpers in `tests/helpers/` (`synth.mjs`, `run-core.mjs`,
+  `filter-bench.mjs`), fixtures in `tests/fixtures/` (`census-small.jsonl`, `motion/`).
+- Capture format (M2): one JSON per line, `{"t_us":5831515,"bytes":"90017F","type":"on","ch":1,"d1":1,
+  "d2":127,"value":127}`; `bytes` is a hex **string**, `ch` is 1-based, pitch bend has `value` 0–16383.
+- Plans go in `docs/plans/2026-10-24-M5-truth.md` and `docs/plans/2026-10-24-M6-mapping.md`; the analysis
+  document for this run is `docs/research/2026-10-24-census-analysis.md` (model it on
+  `docs/research/2026-10-19-quick-capture-analysis.md`). Reviews go in `.harness/runs/<run>/reviews/`
+  (see last run's `M4-findings.md` for the format).
+- Next free decision number is **D25**. D1 is to be settled in place (M5-01). Existing *default* decisions
+  D9–D12, D14–D18, D20–D24 stand.
+
+**What a first look at the census shows (2026-10-24, `tools/census` over takes 02–06, 27, 28: 19,265 messages,
+134 rows, 0 SysEx). Hints only: every one must be re-derived and cited by the feature that uses it.**
+- Deck 1 is MIDI channel 1, deck 2 is channel 2: notes 1–3, 5–8, 11–13, 16–18, 27, 43; CC 0 (63/65: an
+  endless encoder), CC 9+41 (a 14-bit pair, 0–16383: the pitch fader, it moves in takes 23/24), CC 22–26, 28,
+  43, 72, 75. Note 0 on the deck's channel is in the motor takes (Play, UNVERIFIED which). The platter is
+  CC 6 + pitch bend on the deck's channel (take 12 shows `cc ch2 6` and `pb ch2`).
+- Pads: channel 5 (deck 1) and 6 (deck 2): notes 0, 7, 9–13 (mode buttons?), 20–35 (pads, two banks?),
+  40–43, 52–55, 63, 65. Mode/pad numbers match the MK2 djay map (`reference/rane-one-mk2-djay-midi-map.csv`,
+  channels there are 0-based: its ch 4 is our ch 5).
+- **Shift is note 50 on channel 16**, in every deck and pad take; the same as the MK2 map (`--shift 16:50`).
+- Mixer/FX: channels 9 and 10 notes 0–2 / 3–5 (the census shows no velocity range: look at them raw) and
+  note 16; channel 15 CC 35/36 and, in take 25 only, **CC 96 on channel 15** (sent around Shift+Slip: a
+  "motor off" state message?); channel 16 CC 3 (63/65 encoder), CC 4, CC 8, note 4.
+- Take 26 (strip search) has CC 43 and CC 75 on channels 1 and 2 swept 0–127. Take 23 shows note 43 ch 1
+  between the sweeps (Range) and CC 9/41 moving.
+- Take 25 (Shift+Slip): notes ch5 10 / ch6 10 with Shift, plus the platter pairs, plus `cc ch15 96`.
+- The MK2 djay map matches many MK1 numbers (pitch CC 9, cue 1, sync 2/3, load 6, pitch bend 11/12, key 13,
+  reverse 16, Shift 16:50, pad modes 0/7/11/12/13, pads 20–35). Use it to **name** controls, flagged `mk2`,
+  never as proof.
+
+**Gotchas**
+- `tools/census` reads a 14-bit pair heuristically ("CC 9/41 taken as a 14-bit pair"): check the message
+  order in take 23 before deciding which byte is the MSB.
+- Michael's deck 1 reverse pad was ON through takes 07–17 (his note on take 18): deck 1's motor takes before
+  18 run backwards (take 15 net about −126,082 ticks). Deck 2 (21) runs forward. Hand takes are unaffected
+  by direction of the motor but say so when you cite them.
+- Takes 16 and 22 are **not data** (no 33/45 switch on the MK1). The One ran at torque LOW and Stop Time at
+  12 o'clock the whole session; torque HIGH was never captured.
+- The brief forbids sending anything to the One to probe the motor (45 rpm, SysEx, firmware-shaped). Nothing
+  in M5 or M6 needs to send to the One at all: replays go to `Midi Through` only, and `tools/replay` refuses
+  any port that reaches a Rane client. `~/.rane-armed` exists but leave it alone.
+- Mixxx resources for 2.5.6 are at `$(flatpak info --show-location org.mixxx.Mixxx)/files/share/mixxx/controllers/`
+  (315 files: `midi-components-0.0.js`, `common-controller-scripts.js`, `lodash.mixxx.js`; 13 mappings use
+  `<settings>`, so 2.5.6 supports it). `Numark V7` and `Numark-Scratch` mappings there are platter prior art.
+- The dev Mixxx (`tools/mixxx-dev start`) needs `WAYLAND_DISPLAY`; it was set (`wayland-1`) when this
+  initializer ran. If it is empty in your session, say so in progress and skip the Mixxx step (M6-07 says how).
+  `tools/mixxx-dev` seeds the dev profile and binds the mapping to `Midi_Through_Port-0` (tools/lib/dev-seed.mjs);
+  always `tools/mixxx-dev stop` before you finish.
+- `node --test` runs every `tests/**/*.test.mjs`; the 8 `tools/midi-send` safety tests come first and must
+  stay green. Keep zero npm dependencies (D5): no ESLint install here; M9 does lint.
+- The platter takes are big (take 23 is 164,656 messages); `tools/platter-run` on one is a few seconds. A
+  test that runs all 30 takes should keep its total under a minute or be split.
+
+**Questions for Michael (defaults taken; none blocks the run)**
+1. Round 2 at the hardware (M5-09 writes it into `HARDWARE-TESTS.md`, under 15 min): FX with Shift, Play in a
+   census take, the deck contour section, the reverse pad, one motor take at torque HIGH, timed taps. Could you
+   run it when convenient and answer in `INBOX.md`? Default: M5 marks those items UNVERIFIED and carries on.
+2. 45 rpm: no capture can show a host motor command and nothing is sent to probe it, so the mapping targets
+   33⅓ only (M5-01 records it as a *default* decision). OK, or do you want a Serato USB capture phase (D8)
+   scheduled?
+3. The switch-over tuning set (D25): the plan names TAKEOVER_TOL, HANDBACK_TOL, TAKEOVER_MS, SETTLE_MS,
+   HELD_RATIO, HELD_EXIT_RATIO, STALL_MS, STOP_MS, SPINUP_MS, HELD_START_MS, BACKSPIN_RATIO as user-tunable.
+   Anything to add or drop?
+4. Pad modes, Shift+Play/Cue, FX paddles, browse/load: M6-01 takes the MK2 djay layout as the default for each
+   (recorded as *default* decisions). Tell us any you want different.
