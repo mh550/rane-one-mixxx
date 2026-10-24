@@ -4,10 +4,10 @@
 |---|---|
 | Passing | **9/19** · verified 0 (none) · merged 0 (none) |
 | Tests | 868 → 1057 |
-| Spend | **$72.37** total · **$8.04** per passing feature |
-| Spend by role | init $5.24 · plan $1.83 · build $8.35 · review $13.70 · check $41.52 · docs $0.58 · verify $1.15 · manager (the bash driver) $0.00 |
-| Time | 5.16 h wall: sessions 5.12 h (init 0.19, plan 0.1, build 0.49, check 2.4, docs 0.05, review 1.81, verify 0.08), driver 0.04 h |
-| Sessions | 14 (14 real, 0 refused by limits/API errors) |
+| Spend | **$72.51** total · **$8.06** per passing feature |
+| Spend by role | init $5.24 · plan $1.83 · build $8.35 · review $13.70 · check $41.52 · docs $0.58 · verify $1.15 · retro $0.14 · manager (the bash driver) $0.00 |
+| Time | 5.17 h wall: sessions 5.13 h (init 0.19, plan 0.1, build 0.49, check 2.4, docs 0.05, review 1.81, verify 0.08, retro 0.01), driver 0.04 h |
+| Sessions | 15 (15 real, 0 refused by limits/API errors) |
 | Ended | waiting on Michael: M5-06 |
 | Not passing | waiting on Michael 1 · blocked 9 |
 
