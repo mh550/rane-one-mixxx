@@ -140,3 +140,18 @@ test("Shift is note 50 on channel 16 (capture); pads 20-27 and their Shift layer
     for (const n of [0, 7, 11, 12, 13]) assert.match(at("90", ch, n).name, new RegExp(`^Deck ${deck} pad mode `));
   }
 });
+
+test("Play is note 0 on the deck's channel (capture), cited at every motor start and stop press of the motor takes (M5-05)", () => {
+  const at = (ch) => controls.find((c) => c.status === "90" && +c.channel === ch && c.number === "0");
+  const want = {
+    1: ["15-motor-d1-33", "19-motor-d1-stop-min", "20-motor-d1-stop-max", "23-pitch-d1", "25-motor-toggle"],
+    2: ["21-motor-d2-33", "24-pitch-d2", "33-motor-d2-stop-min", "34-motor-d2-stop-max"],
+  };
+  for (const ch of [1, 2]) {
+    const r = at(ch);
+    assert.equal(r.name, `Deck ${ch} Play`);
+    assert.equal(r.confidence, "capture");
+    const cited = items(r).map((e) => TAKE_ITEM.exec(e)?.[1]).filter(Boolean);
+    assert.deepEqual(cited, want[ch].map((t) => `${t}.jsonl`));
+  }
+});

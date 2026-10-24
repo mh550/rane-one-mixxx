@@ -7,7 +7,8 @@
   command that printed it, so it can be re-run. `t` is seconds into the take (`t_us / 1e6`).
 - **Status:** facts about one unit on one evening. Where a take can't settle something it says UNVERIFIED and why;
   where it contradicts `2026-10-19-prior-art.md` or the MK2 djay map, the capture wins.
-- **Written by:** M5-03 (Census, Power-on dump, Strip search), M5-04 (Platter format). The other sections are filled by the feature named
+- **Written by:** M5-03 (Census, Power-on dump, Strip search), M5-04 (Platter format), M5-05 (Motor, Shift+Slip and Stop
+  Time, Other deck's stray pairs, Not data). The other sections are filled by the feature named
   in each.
 
 ## Census
@@ -314,13 +315,296 @@ contour section was not touched (Michael's note on 11): round 2.
 
 ## Motor
 
-M5-05 fills this section.
+Written by M5-05. Commands are `tools/platter-windows <take> [--deck 2] --from <s> --to <s> --window-ms <ms>
+[--cross <ratio>,…]` (new in M5-05: the core's decoder, estimator and state machine over fixed host-time windows,
+and the first estimator update past each `--cross` threshold after `--from`), `tools/analyze-platter` and
+`tools/platter-run`; the take is `captures/2026-10-23-census/<take>`. A **ratio** is the platter's speed over 33⅓
+rpm at 3600 ticks/rev (2000 ticks/s), signed: backward is negative. **Device ratio** counts only timed deltas (−1/−2
+markers left out); **host ratio** is net ticks over host seconds. Everything here is at **torque LOW** and, unless a
+take moves it, the pitch fader at its centre: every fader move in the census ends at exactly 8192 (CC 9 = 64, CC 41
+= 0; last messages of 03, 05, 23 and 24 in `tools/take-events <take>`), and the power-on dump reports 8192 on both
+decks (01 at 1.999 s). Torque HIGH was never captured against a hand (take 25 flips it only while deck 1 spins
+freely: § Shift+Slip and Stop Time). Nothing was sent to the One.
+
+**Play is note 0 on the deck's channel.** Every motor start and stop in the session follows a note 0 press on that
+deck's channel, and no other message comes between them (`tools/take-events <take> --no-platter`). The note-on
+times, and what the platter did next (`--cross` from the note-on):
+
+| Take | Deck | Note-on (s) | Press (ms) | What follows |
+|---|---|---|---|---|
+| 15 | 1 (reverse on) | 1.774 | 85.5 | start: passes −0.1 39 ms later |
+| 21 | 2 | 2.103 | 70.3 | start: 0.1 after 23 ms |
+| 23 | 1 | 3.368 | 59.9 | start: 0.1 after 43 ms |
+| 24 | 2 | 1.979 | 60.0 | start: 0.1 after 41 ms |
+| 20 | 1 | 2.226 / 11.680 | 84.8 / 90.4 | start (0.1 after 49 ms), then stop: leaves 0.99 128 ms after the second |
+| 34 | 2 | 1.778 / 15.610 | 69.9 / 100.2 | start (0.1 after 37 ms), then stop: 0.99 after 86 ms |
+| 19 | 1 | 7.043 | 80.3 | stop (the motor was running when the take began): 0.99 after 36 ms |
+| 33 | 2 | 8.912 | 195.1 | stop: 0.99 after 35 ms |
+| 25 | 1 | 24.855 / 39.780 | 90.5 / 50.2 | start (0.1 after 49 ms), then stop (0.99 after 93 ms) |
+
+So note 0 is Play/Stop: one press toggles the motor, and the One runs its motor itself (the host sends nothing).
+`reference/rane-one-mk1-controls.csv` names it `Deck 1 Play` / `Deck 2 Play`, confidence `capture`, citing these
+takes (`tests/census-map.test.mjs` checks the citations). Takes 17, 21 and 31 also open with a note 0 message
+inside the start backlog (17: `off ch 1 0` at 0.000 s; 21: `off ch 2 0`; 31: on and off 17 µs apart): those are
+presses from before the port opened, not motor events of the take (§ Not data).
+
+**Speed at pitch centre, both decks (timer rate and rpm).** The motor phase of the two 65 s takes, 4–63 s (after
+spin-up, before the take ends; the start backlog is outside it):
+
+| | 15, deck 1 (reverse on) | 21, deck 2 |
+|---|---|---|
+| `analyze-platter <take> [--deck 2] --phases 4-63` | net −117,950 ticks, timer 166,521,757 (2,822,403/s, −1411.8 per tick), 2 markers | net +117,792 ticks, timer 166,527,588 (2,822,501/s, 1413.7 per tick), 0 markers |
+| ticks per host second | −1999.2 | 1996.5 |
+| `platter-windows <take> [--deck 2] --from 4 --to 63` host ratio | −0.99958 | +0.99824 |
+| device ratio | **−0.99954** | **+0.99820** |
+| actual rpm (|device ratio| × 33⅓) | **33.318** | **33.273** |
+| per-message device ratio range | −1.0178 to −0.9952 | +0.9742 to +1.0153 |
+| estimator range (every update) | −1.0030 to −0.9968, plus 2 updates at −0.172 (5.207, 37.989 s: the spurious −1s of § Platter format) | +0.9755 to +1.0032 |
+| 50 ms windows (1,180), device ratio | −1.0026 to −0.9971: all within ±0.31 % of the take's mean | +0.9759 to +1.0033: 99 more than 0.5 % off the mean, 20 more than 1 %, worst 2.24 % |
+| 200 ms windows (295) | within ±0.27 % | 24 over 0.5 %, 3 over 1 %, worst 1.51 % |
+
+(The window spreads are a one-off `node` read of `platter-windows --json` over 4–63 s with `--window-ms 50` and
+`200`; `--window-ms 200` lists the windows themselves.)
+
+- **TIMER_HZ 2,822,400 holds on both decks within 0.01 %.** Timer counts per host second: deck 1 2,822,403
+  (+0.0001 %), deck 2 2,822,501 (+0.0036 %). The quick capture read 2,822,469 on deck 1. The 35 ppm between the decks is within
+  the measure's own error (`analyze-platter` divides by the 59 s phase, not the span of its samples: ±1 ms of 59 s is
+  17 ppm at each end), so it says nothing about the clocks.
+- **Deck 1 runs 0.05 % slow, deck 2 0.18 % slow at pitch centre.** The other motor phases at the centre agree
+  (`platter-windows <take> [--deck 2] --from <s> --to <s>`, device ratio): deck 1 forward 0.99955 (19, 0.5–7 s),
+  0.99964 (20, 3–11.6 s), 0.99964 (23, 4–11.4 s), 0.99941 (25, 26–39 s); deck 2 0.99710 (24, 3–8.3 s), 0.99832 (33,
+  0.5–8.9 s), 0.99827 (34, 3–15.5 s). So deck 1 is 33.31–33.32 rpm and deck 2 33.24–33.28 rpm, from take to take.
+  `RPM_33` 100/3 is right as the nominal value; neither motor runs at exactly 33⅓. Hybrid playback with an
+  expectedRatio of 1.0 starts each deck 0.05–0.3 % off its platter (deck 2's 0.3 % is 0.9 s over 5 minutes). It
+  stays far inside `HANDBACK_TOL` (1 %); whether M7 trims the expected speed per deck is M5-06's and M7's call.
+- **Deck 2's motor sags; deck 1's barely.** Deck 2 dips below its mean for 0.2–0.4 s at a time, irregularly (4.4–5.2
+  s down to 0.9755, 10.6–11.0, 12.4–12.8, 23.2, 31.8–32.2, 33.6–34.0, 35.8–36.2, 41, 42.8–43.2, 45, 49.8–50.2,
+  51.8–52.2, 58.6–59.2, 61 s: the 27 windows of 200 ms whose estimator minimum is under 0.99 in `platter-windows
+  21-motor-d2-33.jsonl --deck 2 --from 4 --to 63 --window-ms 200`). Deck 2's other takes dip too: estimator minimum
+  0.9812 (24, 3–8.3 s), 0.9893 (33, 0.5–8.9 s), 0.9879 (34, 3–15.5 s). Deck 1 dips at most 0.64 % under its mean:
+  15 (reverse) stays within ±0.31 % (50 ms windows), the forward takes reach 0.9930 (25, 31.4 s, `--from 26 --to 34.5`,
+  before the torque flip) and 0.9960 (23, 4–11.4 s).
+  The quick capture's deck 1 read 0.9945–1.0041. Hold on to this for D25: the worst sag is 2.45 % under 1.0, so
+  `TAKEOVER_TOL` 0.03 clears it by 0.55 %, and the core never took control in 21 (`platter-run
+  21-motor-d2-33.jsonl --deck 2`: `motor_at_speed` from 2.526 s to the end, no control change at all). **A `TAKEOVER_TOL`
+  below about 0.025 would hand deck 2 to the platter during its sags** (a user setting under D25 needs that floor
+  in its help text). Whether the sag is the motor, the slipmat or this unit is UNVERIFIED (round 2: a second
+  untouched 60 s on deck 2).
+- `tests/platter-speed.test.mjs` pins it: 21 (deck 2) and 15 (deck 1, mirrored) hold +1.00 / −1.00 ± 0.01 in every
+  1 s window, by device ratio and by the estimator's mean; their span ratios are +0.99820 and −0.99954 (± 0.0002);
+  every estimator update of 15 in 4–63 s is within ±0.01 of −1 except the two at 5.207 and 37.989 s; every update of
+  21 is within `TAKEOVER_TOL` of 1, and some are more than 0.02 off.
+
+**Direction with deck 1's reverse on (brief B4).** Michael's note on 18: deck 1's reverse (set from a deck button,
+not the contour switch) was on for every deck 1 motor take before 18, and he turned it off for 18. The takes agree:
+15 net −126,082 ticks over the whole take (`analyze-platter 15-motor-d1-33.jsonl`), 17 net −18,517
+(`analyze-platter 17-motor-d1-hold.jsonl`), against 21's +125,540 (`--deck 2`) and every deck 1 take from 18
+on, forward (18–20, 23, 25). The reverse motor turns at the forward motor's speed mirrored: −0.99954 in 15 against
++0.99941 to +0.99964 forward on the same deck. The CC 6 counter counts down and the timestamp still rises (15: CC 6
+deltas −2 ×57,387, −1 ×683, −3 ×831 in 4–63 s, timer deltas all about +2,824), so the decoder needs no change for it.
+Takes 15 and 17 are mirrored-direction data: the core reads them as `backspin` with an expectedRatio of +1
+(`platter-run 15-motor-d1-33.jsonl`: `backspin` from 2.782 s), which is right for what it is told; M5-08 runs them with
+−1 expected.
+
+**Does the reverse button send MIDI? (brief B5).** Note 16 on ch 1/2 (the MK2 map's `turntableN.reverse`) is in
+the deck census takes, not the pad takes: `take-events 03-census-d1-controls.jsonl` has one press on ch 1 (81.946 s)
+and one Shift+press (note 17, 83.088 s); `05-census-d2-controls.jsonl` has two presses on ch 2 (43.143, 92.601 s)
+and two of note 17 (44.440, 93.823 s). Takes 04 and 06 (pads) have no note 16 or 17 on ch 1/2, nor do 15, 17 or 18.
+The power-on dump sends `off ch 1 16` and `off ch 2 16` (01 at 1.993 and 1.998 s). The press counts fit Michael's
+story: one press of note 16 on deck 1 in 03 would leave deck 1's reverse on until he turned it off before 18 (between
+takes, so no capture holds that press), and two on deck 2 would leave deck 2 forward, as 21 shows. That holds only if
+note 17 (Shift+Reverse) does not toggle it too. So **note 16 is probably the reverse button, sending a plain note
+on/off and no direction message; UNVERIFIED** (no take holds a press beside a change of direction). The controls
+CSV keeps `Deck N Reverse (MK2 name)` at confidence `mk2`. Round 2: motor running, press Reverse, 5 s, press again.
+
+**Hold (spec §5 M5 check 1).** A hand holds the record still while the motor runs. Held seconds from `platter-run`
+(17 with `--expected 0:1`; 31 as is): 17 `held` 2.817–7.811 s, 31 `held` 4.017–9.228 s.
+
+| | quick capture (deck 1) | 17, deck 1 (reverse on), 3–7.5 s | 31, deck 2, 4–9 s |
+|---|---|---|---|
+| `analyze-platter <take> [--deck 2] --phases …` messages/s | ≈ 16 | **16.4** (74 in 4.5 s) | **10.2** (51 in 5 s) |
+| CC 6 deltas | ±1 | −1 ×39, +1 ×35 (net −4) | −1 ×17, +1 ×34 (net +17) |
+| timestamp deltas (share of markers) | −1 | −1 ×73, −2 ×1: **100 % markers** | −1 ×50, −2 ×1: **100 % markers** |
+| host gap between pairs (one-off `node` read of the pairs) | — | median 40 ms, max 249 ms, 30 over 50 ms | median 48 ms, max 515 ms, 24 over 50 ms |
+| `platter-windows … --window-ms 200`, max \|host ratio\| (what `HELD_RATIO` reads) | ≤ 0.0225 | **0.0175** (3–7.5 s) | **0.0125** (4–9 s) |
+| estimator range, `--from 3.2 --to 7.4` / `--from 4.2 --to 8.9` | −0.0116 to +0.0225 | −0.0100 to +0.0175 | −0.0125 to +0.0100 |
+
+- **The pattern repeats on both decks**: only ±1 tick moves, every timestamp a saturation marker. Deck 2 sends it
+  less often (10/s against 16/s). 31 creeps forward, the motor's direction (+17 ticks in 5 s: 3.4 ticks/s, 0.0017×),
+  probably the motor pushing against the hand (UNVERIFIED); 17 doesn't creep (net −4 in 4.5 s, 0 over 3.2–7.4 s).
+- `HELD_RATIO` 0.1 reads at most 0.0175 on a held record: 5.7× margin on deck 1, 8× on deck 2. `HELD_EXIT_RATIO` 0.2
+  is never approached while held. The grab and release are fast: 17 goes `scratching` → `held` in 130 ms (2.687 →
+  2.817 s; with +1 expected, its reverse motor reads as `backspin` before that), 31's in 175 ms (3.842 → 4.017 s); 31's release goes `scratching` 9.228 →
+  `settling` 9.275 → `motor_at_speed` 9.592 s.
+- `STALL_MS` 50: the held pairs are 40–48 ms apart at the median, and 41 % (17: 30 of 73) and 48 % (31: 24 of 50) of
+  the gaps are longer than 50 ms (up to 515 ms on deck 2). So the estimator falls back to host time between pairs while held, as designed (D24); the
+  held reading above includes that.
+- At 45 rpm and torque HIGH, and with a hand on the platter edge instead of the record: UNVERIFIED (45 is a Serato
+  setting, D26; HIGH and the edge are round 2).
+
+**Stopped (spec §5 M5 check 3): the motor-off movement is motion, not noise.** After each stop the platter rolls
+back a few ticks, slower and slower, then goes silent: the CC 6 values in the tails (`take-events <take> --from
+<s>`) step by one in one direction, never ±1 back and forth.
+
+| Take | Stop Time | last forward tick | then | net from that tick | messages after |
+|---|---|---|---|---|---|
+| 19 (deck 1) | min | 7.989 s (CC 15) | 15 → 2, 13 steps back in 0.61 s (gaps 31–117 ms: speeding up, then slowing) | **−13** | none from 8.596 s to the take's end at 10.7 s |
+| 33 (deck 2) | min | 9.361 s (35) | 35 → 32 in 0.33 s | **−3** | none from 9.689 s (take 17.6 s) |
+| 20 (deck 1) | max | 18.803 s (66) | 66 → 53 in 0.69 s, then 53 → 56 in 0.56 s | **−10** | none from 20.056 s (take 34.4 s) |
+| 34 (deck 2) | max | 21.977 s (87) | nothing | **0** | none from 21.977 s (take 35.0 s) |
+
+- Over 200 ms windows from the stop's 0.03 crossing (`platter-windows <take> [--deck 2] --from 7.789 / 9.332 /
+  18.525 / 21.978 --window-ms 200`), the largest \|host ratio\| is 0.0200 (20, the end of the spin-down itself), and in
+  the roll-back 0.0150 (19, 6 ticks in 200 ms). The estimator stays within −0.0150 to +0.0294.
+- The net count drifts (−13, −3, −10, 0) and doesn't come back, so it is the platter moving (why it rolls back,
+  brake, belt or mat, is UNVERIFIED), not the encoder flickering between two counts. The quick capture's
+  "±0.018 dither" was the same kind of motion. Once it stops, the One sends nothing at all.
+- `STOPPED_RATIO` 0.03 sits 2× above the roll-back (0.015) and `MOVE_RATIO` 0.05 3.3× above it. `STOP_MS` 250: the
+  roll-back lasts 0.3–0.7 s at under 0.015×, and the core reads it as `stopped` already (`platter-run`: 19 `stopped`
+  at 8.040 s with `--expected 0:1,7.042559:0`, 20 at 18.786 s). M7 should know that a stopped deck moves back up to 13 ticks
+  (1.3°, 2 mm at the record's edge) after the motor stops: under `MOVE_RATIO`, so it doesn't move the track.
+
+**Spin-up after Play (torque LOW).** `platter-windows <take> [--deck 2] --from <note-on s> --to <+1.5 s>
+--window-ms 100 --cross 0.1,0.5,0.9,0.99` (negative thresholds for 15):
+
+| Take | Deck | 0.1 | 0.5 | 0.9 | 0.99 | 100 ms windows from the press (host ratio) |
+|---|---|---|---|---|---|---|
+| 21 | 2 | 23 ms | 125 ms | 216 ms | **272 ms** | 0.385, 0.655, 0.965, 0.995, 1.000 |
+| 23 | 1 | 43 ms | 120 ms | 210 ms | **261 ms** | 0.160, 0.675, 0.975, 1.000, 1.005 |
+| 24 | 2 | 41 ms | 115 ms | 208 ms | **263 ms** | 0.180, 0.690, 0.965, 1.000, 1.005 |
+| 25 | 1 | 49 ms | 125 ms | 214 ms | **265 ms** | (`--from 24.855357 --to 26`) |
+| 20 | 1 (Stop Time 0) | 49 ms | 124 ms | 215 ms | **271 ms** | |
+| 34 | 2 (Stop Time 0) | 37 ms | 114 ms | 205 ms | **266 ms** | |
+| 15 | 1 (reverse) | 39 ms | 206 ms | 412 ms | **491 ms** | −0.140, −0.460, −0.590, −0.775, −0.955, −1.005 |
+
+- **Shape:** a straight ramp. Forward, the ratio climbs 4–5 per second from 0.1 to 0.9 (165–193 ms) and lands on
+  speed with an overshoot of under 0.5 % (estimator max 1.0030–1.0039 in the first 1.5 s of 21, 23 and 24). In reverse (15) the ramp
+  is half as steep, about 2.1 per second (0.1 → 0.9 in 373 ms). One reverse take only: whether the One always spins up more gently
+  backward is UNVERIFIED.
+- **`HELD_START_MS` 150** (how long after Play the core waits for 0.1 before calling the record held): measured 23–49
+  ms. 3× margin. **`SPINUP_MS` 1000** (the deadline for reaching speed): measured 261–272 ms forward (7 starts) and 491 ms in
+  reverse. 2× margin even in reverse. The state machine took control back at speed 150 ms (`SETTLE_MS`) after 0.99:
+  21 `motor_at_speed` at 2.526 s.
+
+**Spin-down after Stop (torque LOW), by Stop Time.** Stop Time is CC 72 on the deck's channel: 0 at the minimum,
+127 at the maximum (`take-events 20-motor-d1-stop-max.jsonl --no-platter`: 127 at 5.803 s; 34: 127 at 8.654 s),
+60 at 12 o'clock (the power-on dump, 01 at 1.999 s, both decks). `platter-windows <take> [--deck 2] --from <stop
+note-on s> --cross 0.99,0.9,0.5,0.1,0.05,0.03`:
+
+| Take | Deck | Stop Time | 0.99 | 0.9 | 0.5 | 0.1 | 0.03 | Shape (250 ms windows, host ratio) |
+|---|---|---|---|---|---|---|---|---|
+| 19 | 1 | min (0) | 36 ms | 50 ms | 118 ms | **384 ms** | 746 ms | brake, then coast: 0.48, 0.094, 0.048, 0.014 |
+| 33 | 2 | min (0) | 35 ms | 49 ms | 113 ms | **214 ms** | 420 ms | 0.458, 0.038, 0.000 |
+| 25 | 1 | 61 (left there by 20, 31.875 s) | 93 ms | 330 ms | 1.51 s | **2.71 s** | 3.15 s | straight ramp, ≈ 0.34 per second |
+| 20 | 1 | max (127) | 128 ms | 713 ms | 3.52 s | **6.28 s** | 6.85 s | straight ramp: 0.992, 0.944, 0.914, 0.874, … 0.086, 0.052 |
+| 34 | 2 | max (127) | 86 ms | 720 ms | 3.50 s | **6.20 s** | 6.37 s | straight ramp, 0.986, 0.946, … 0.106, 0.032 |
+
+- At the maximum the speed falls in a straight line at 0.145 per second (0.99 → 0.1 in 6.15 s on deck 1, 6.11 s on
+  deck 2); at 12 o'clock at 0.34 per second; at the minimum the motor brakes to under 0.1 within 0.2–0.4 s and the
+  platter coasts the rest. The two decks agree within 2 % at the maximum. Both minimum takes stop within 0.75 s.
+- **T8 (spin-down under platter control) gets numbers:** the One shapes the spin-down itself from the Stop Time knob,
+  0.2–6.3 s to 0.1×, and the host only sees CC 72 and the platter slowing. Following the platter through the
+  spin-down (T8 as built) plays exactly the curve the One makes at any knob position; the alternative (Mixxx's own
+  brake) would have to model CC 72 from these three points. Under the core today the stop hands the deck to the
+  platter at the press and back to the clock at `stopped`: 1.0 s later at the minimum (19: 7.043 → 8.040 s), 7.1 s at
+  the maximum (20: 11.680 → 18.786 s). Which one plays better is still M7's choice.
+
+**Backspin (takes 18 and 32; deck 1 forward again).** A hand flings the record backward while the motor runs.
+`platter-windows <take> [--deck 2] --window-ms 250` for the shape; crossings with `--from 2.5 --to 3.3 --cross
+0.99,0,-0.4,-0.5` (18; 32 `--from 1.5 --to 2.1`) into the backspin and `--from 3.3 --cross -0.5,-0.4,0,0.99,1.01`
+(18; 32 `--from 2.1`) out of it; states from `platter-run <take> [--deck 2] --expected 0:1` (the motor was already
+running, no press in either take).
+
+| | 18, deck 1 | 32, deck 2 |
+|---|---|---|
+| lowest ratio (estimator; per message) | **−2.154**; −2.156 (3.0–3.25 s) | **−2.346**; −2.349 (2.0–2.25 s) |
+| under −0.5 | 2.778 → 3.796 s: **1.02 s** | 1.845 → 3.096 s: **1.25 s** |
+| under −0.4 | 2.774 → 4.202 s: **1.43 s** | 1.807 → 3.139 s: **1.33 s** |
+| from −0.5 back to −0.4 | 406 ms (a slow drag at −0.45) | 43 ms |
+| through 0 to 0.99 (re-acceleration) | 4.596 → 4.744 s: **148 ms** | 3.371 → 3.443 s: **72 ms** |
+| overshoot after | 1.0180 (4.75–5.0 s), past 1.01 at 4.786 s | 1.0100 (3.5–3.75 s), never past 1.01 by the estimator |
+| core states | `scratching` 2.634, `held` 2.710, `backspin` 2.778–4.202, `held` 4.620, `settling` 4.744, `motor_at_speed` **5.339** | `backspin` 1.845–3.139, `held` 3.381, `settling` 3.443, `motor_at_speed` **3.593** |
+
+- **`BACKSPIN_RATIO` −0.5** catches both backspins within 4 ms (18) and 38 ms (32) of the hand's pull passing −0.4,
+  well before the peak (−2.15 and −2.35). **`BACKSPIN_EXIT_RATIO` −0.4** ends them as the record slows: 18 leaves
+  `backspin` at −0.398 after 406 ms between −0.5 and −0.4: the hysteresis band kept that drag in one state. No control flip
+  under 20 ms in either take (control does change, platter from the grab to the clock after `settling`).
+- After the backspin the record goes from 0 to speed in 72–148 ms, faster than the motor's spin-up from rest
+  (≈ 265 ms): the hand probably pushed it forward on release (UNVERIFIED: no note of it). The overshoot (up to 1.8 % on deck 1) is above `HANDBACK_TOL` (1 %), so
+  handback waited for it: 595 ms from `settling` to `motor_at_speed` in 18, 150 ms in 32. That is a D25 trade-off
+  for Michael to tune: a looser `HANDBACK_TOL` hands back sooner but while the motor is still 1–2 % fast.
+
+**For M5-07 (the constants these takes reach; M5-05 changes no value):**
+- `TIMER_HZ` 2,822,400: holds on both decks (+0.0001 %, +0.0036 %). `RPM_33` 100/3: right as the nominal; the real
+  motors at pitch centre run 33.31–33.32 rpm (deck 1) and 33.24–33.28 rpm (deck 2).
+- `TAKEOVER_TOL` 0.03: deck 1's estimator dips at most 0.64 % under its speed (25); deck 2 sags to 2.45 % under 1.0, so a
+  floor of about 0.025 (D25 help text). `HANDBACK_TOL` 0.01: deck 1's 50 ms windows within ±0.31 % (15); deck 2's leave
+  1 % in 20 of 1,180; after a backspin the motor overshoots 1.0–1.8 %. `SETTLE_MS` 150: handback came 150–595 ms
+  after `settling` began (32, 18).
+- `SPINUP_MS` 1000: 261–272 ms forward, 491 ms in reverse. `HELD_START_MS` 150: 23–49 ms.
+- `HELD_RATIO` 0.1, `HELD_EXIT_RATIO` 0.2, `HOST_WINDOW_MS` 200: a held record reads ≤ 0.0175 over 200 ms on both
+  decks. `STALL_MS` 50: held pairs come 40–48 ms apart at the median, up to 515 ms.
+- `BACKSPIN_RATIO` −0.5, `BACKSPIN_EXIT_RATIO` −0.4: both backspins caught (peaks −2.15, −2.35), each ended once.
+- `STOPPED_RATIO` 0.03, `MOVE_RATIO` 0.05, `STOP_MS` 250: the post-stop roll-back reads ≤ 0.015 and is `stopped`
+  within it.
+- Not reached here: torque HIGH, 45 rpm (D26), a hand on the platter edge.
 
 ## Shift+Slip and Stop Time
 
-M5-05 fills this section. From the census (M5-03): Slip is note 9 and Shift+Slip note 10 on ch 5/6 (25 at 3.51 and
-11.33 s for deck 1, 16.69 and 20.70 s for deck 2); the Stop Time knob is CC 72 on the deck's channel (19 at
-3.49–4.57 s sweeps 58 → 0; 33 at 3.54–5.07 s, 60 → 0).
+Written by M5-05. Commands: `tools/take-events 25-motor-toggle.jsonl --no-platter` (the messages) and
+`tools/platter-windows 25-motor-toggle.jsonl [--deck 2] --window-ms 1000` (the platter). Nothing was sent to the One.
+
+**Take 25, every message that isn't a platter pair** (22 in all):
+
+| Time (s) | Message | What |
+|---|---|---|
+| 3.150 / 3.846 | `on` / `off ch 16 50` | Shift held 0.70 s |
+| 3.511 / 3.731 | `on` / `off ch 5 10` | Shift+Slip, deck 1 (motor-off mode on, by Michael's account) |
+| 11.110 / 11.656 | `on` / `off ch 16 50` | Shift |
+| 11.330 / 11.536 | `on` / `off ch 5 10` | Shift+Slip, deck 1 (off again) |
+| 16.410 / 16.941 | `on` / `off ch 16 50` | Shift |
+| 16.685 / 16.871 | `on` / `off ch 6 10` | Shift+Slip, deck 2 (on) |
+| 20.427 / 20.958 | `on` / `off ch 16 50` | Shift |
+| 20.698 / 20.868 | `on` / `off ch 6 10` | Shift+Slip, deck 2 (off again) |
+| 24.855 / 24.946 | `on` / `off ch 1 0` | Play, deck 1: the motor starts |
+| 34.571 | `cc ch 15 96 127` | torque switch to HIGH |
+| 37.606 | `cc ch 15 96 0` | torque switch back to LOW |
+| 39.780 / 39.830 | `on` / `off ch 1 0` | Play, deck 1: the motor stops |
+
+- **What the One sends when motor-off mode is toggled, with the motors stopped: only the Shift+Slip note**, note 10 on ch 5 (deck 1) or ch 6 (deck 2), on
+  and off, inside a Shift press (note 50 ch 16). Plain Slip is note 9 (census 03). No CC, no other note, no state
+  message follows, on any channel, and the One sends the same note to turn the mode on and off: the host can't tell
+  the two apart except by counting presses from a known state. The power-on dump (01) holds no such state either
+  (its note-offs include Slip, `off ch 5 9` and `off ch 6 9` at 1.993 and 1.998 s, and nothing for note 10). Take 15 opens with `off ch 5
+  10` in its start backlog (0.000 s), the release of a press from before the take. No take shows the mode doing
+  anything (both motors were stopped throughout), so that note 10 *is* the motor-off toggle rests on Michael's
+  account: UNVERIFIED by capture.
+- **The `cc ch 15 96` of this take is the rear torque switch, not motor-off** (127 = HIGH, 0 = LOW; M5-03 named it,
+  the power-on dump sends 0 with torque LOW). It moved while deck 1 spun freely, and the speed didn't change: 1 s
+  windows from 34 to 38 s read 1.0005, 0.9985, 1.0002 and 0.9989 (device ratio), the same ±0.2 % as before (26–33 s).
+  Torque matters against a hand, which this take didn't do. Torque HIGH with a hand on the record: round 2.
+- **What the platter did:** nothing until Play. Deck 1 sends no platter message from 0 to 24.86 s, and deck 2 none
+  in the whole take apart from its start backlog (64 pairs in the first ms: § Other deck's stray pairs). Both motors
+  were stopped through all four Shift+Slip presses, so the take can't show motor-off mode acting on a spinning
+  platter or on Play. After the two presses per deck (on, then off), Play started deck 1 normally at 24.855 s: 0.1
+  after 49 ms, 0.99 after 265 ms (as § Motor's spin-ups), 0.99941 from 26 to 39 s. That fits Michael's account (a
+  second Shift+Slip turns the mode off) without proving it. **What Play does in motor-off mode (does the platter
+  stay still, does Play still send note 0, does the platter still send CC 6 when turned by hand) is UNVERIFIED:**
+  round 2, Shift+Slip once, then Play, turn the platter by hand, Play, Shift+Slip again.
+- For M6/M7: map note 10 on ch 5/6 to nothing that changes Mixxx's playback model on its own. A host that wants to
+  know the mode has to track the presses (and can lose count across a power cycle). Whether the platter's motion in
+  that mode (hand turns with the motor off) is the same as the hand takes (07–14, motor off but not in motor-off
+  mode) is round 2.
+
+**Stop Time** is CC 72 on the deck's channel, 0 at the minimum, 127 at the maximum, 60 at 12 o'clock on both decks
+(power-on dump). The knob sends a value per step as it turns (19: 58 → 0 in 59 messages, 3.49–4.57 s; 20: 1 → 127,
+4.40–5.80 s, then back 126 → 61 at 22.2–31.9 s, after the stop; 33: 60 → 0, 3.54–5.07 s; 34: 1 → 127, 5.81–8.65 s,
+then 126 → 65 at 23.97–27.29 s; `take-events <take> --no-platter`). The One applies it
+to its own spin-down; the host only reads it. Spin-down times by setting are in § Motor: to 0.1× in 0.2–0.4 s at the
+minimum, 2.7 s at 12 o'clock and 6.2–6.3 s at the maximum, a straight ramp except at the minimum. The motor's
+spin-up doesn't depend on it: 20 and 34 start with the knob at 0 (left there by 19 and 33) and reach 0.99 in 271 and
+266 ms, the same as 21, 23 and 24 (261–272 ms; § Motor), where the knob was last seen at 60 (deck 2, power-on dump; no CC 72
+before 21) and 61 (deck 1, end of 20). Stop Time with Shift: not captured (round 2).
 
 ## Pitch fader and Range
 
@@ -346,7 +630,29 @@ noted).
 
 ## Other deck's stray pairs
 
-M5-05 fills this section.
+Written by M5-05 (brief B9). `tools/analyze-platter <take> --deck <the other deck>`:
+
+| Take | Other deck | Pairs | When | CC 6 deltas | Timer per tick | Reading |
+|---|---|---|---|---|---|---|
+| 23 (deck 1 take) | 2 | 128 | all in the first ms (0.000059–0.000090 s) | +2 ×123, +1 ×2, +3 ×2: net +254 | 1414.9 | start backlog: deck 2 spinning at speed (0.997×) |
+| 24 (deck 2 take) | 1 | 128 | first ms (0.000061–0.000113 s) | +2 ×82, +1 ×22, +3 ×23: net +255 | 1406.3 | start backlog: deck 1 at speed (1.003×) |
+| 25 | 2 | 64 | first ms (0.000087 s) | +2 ×63: net +126 | 1416.0 | start backlog: deck 2 at speed (0.997×) |
+| 26 (strip) | 1 | 1 | 17.257 s | none (a single pair) | — | one tick event, mid-take |
+
+(Pairs are CC 6 messages, each with its pitch bend. The timer per tick is analyze-platter's net timer over net
+ticks; 1411.2 is ratio 1.)
+
+- **None of them is creep.** The three big ones are the start backlogs of their takes (256, 256 and 128 messages,
+  § Platter format): what the One held while no one read its port, and the other deck was still turning at motor speed when they were sent
+  (timestamps about 2,826 counts per 2 ticks). They say nothing about the take itself. 26's one pair, mid-take, is a
+  lone deck 1 message while Michael used the strip (a lone pair has no delta, so how far it moved is unknown): a bump
+  of the deck, not a drift. Michael saw
+  no deck 1 creep, and no take shows any.
+- **For M7:** when Mixxx opens the port it may get up to 256 messages of buffered motion in the first ms (§ Platter
+  format, start backlog), including the other deck's. The core then reads a deck as `scratching` for up to 0.3 s
+  before any press (M5-02 on 21). A deck that isn't playing must not move its track on that burst: M7 should ignore
+  platter messages for the first few ms after the port opens, or reset the decoder after the first heartbeat.
+  `MOVE_RATIO` alone doesn't stop it, since the backlog reads at speed.
 
 ## Platter runs
 
@@ -354,7 +660,11 @@ M5-08 fills this section.
 
 ## Not data
 
-Takes 16 and 22 (the MK1 has no 33/45 switch; Michael's notes). M5-05 adds anything else.
+Takes 16 and 22 (the MK1 has no 33/45 switch; Michael's notes). Also (M5-05): the note messages inside a take's
+start backlog (17: `off ch 1 0`; 21: `off ch 2 0`; 31: Play on and off 17 µs apart; 15: `off ch 5 10`) are presses
+from before the port opened, not events of the take; `platter-run`'s default expectedRatio counts 31's as a press,
+which happens to match a motor already running. 17, 18, 19, 32 and 33 begin with the motor already running and no
+press: their runs need `--expected`.
 
 ## What M5 could not answer
 

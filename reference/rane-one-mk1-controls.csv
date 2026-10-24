@@ -3,7 +3,7 @@
 # confidence: capture = the takes alone name it (a dedicated take, a pad prompt, Michael's note on the take, or the other Shift layer of a control so pinned); mk2 = the rest of the name comes from the MK2 map; unknown = some of the name is an inference neither shows (the evidence may still cite an MK2 keyPath). Analysis: docs/research/2026-10-24-census-analysis.md § Census
 status,channel,number,name,evidence,confidence
 E0,1,,Deck 1 platter timer (pitch bend; pairs with CC 6),07-hand-d1-slow.jsonl@2.75-40.58,capture
-90,1,0,Deck 1 Play,15-motor-d1-33.jsonl@1.77-1.86,capture
+90,1,0,Deck 1 Play,15-motor-d1-33.jsonl@1.77-1.86; 19-motor-d1-stop-min.jsonl@7.04-7.12; 20-motor-d1-stop-max.jsonl@2.22-11.77; 23-pitch-d1.jsonl@3.36-3.43; 25-motor-toggle.jsonl@24.85-39.83,capture
 B0,1,0,Deck 1 library encoder turn (relative: only 65 seen; 63 UNVERIFIED on deck 1),03-census-d1-controls.jsonl@119.56-126.31; mk2:turntable1.libraryRotary,mk2
 90,1,1,Deck 1 Cue,03-census-d1-controls.jsonl@5.83-7.26; mk2:turntable1.cuePositionOrJumpConsideringPlayState1,mk2
 90,1,2,Deck 1 Sync,03-census-d1-controls.jsonl@13.53-14.80; mk2:turntable1.bpmSync,mk2
@@ -32,7 +32,7 @@ B0,1,43,Deck 1 strip search MSB (14-bit with CC 75 LSB),26-strip.jsonl@7.05-24.2
 B0,1,72,Deck 1 Stop Time knob,19-motor-d1-stop-min.jsonl@3.49-4.58,capture
 B0,1,75,Deck 1 strip search LSB (14-bit with CC 43 MSB),26-strip.jsonl@7.05-24.20,capture
 E0,2,,Deck 2 platter timer (pitch bend; pairs with CC 6),12-hand-d2-slow.jsonl@4.44-19.09,capture
-90,2,0,Deck 2 Play,21-motor-d2-33.jsonl@2.10-2.18,capture
+90,2,0,Deck 2 Play,21-motor-d2-33.jsonl@2.10-2.18; 24-pitch-d2.jsonl@1.97-2.04; 33-motor-d2-stop-min.jsonl@8.91-9.11; 34-motor-d2-stop-max.jsonl@1.77-15.71,capture
 B0,2,0,Deck 2 library encoder turn (relative 63/65),05-census-d2-controls.jsonl@72.33-79.26; mk2:turntable2.libraryRotary,mk2
 90,2,1,Deck 2 Cue,05-census-d2-controls.jsonl@2.91-4.87; mk2:turntable2.cuePositionOrJumpConsideringPlayState1,mk2
 B0,2,1,Deck 2 library encoder turn with Shift,05-census-d2-controls.jsonl@83.40-86.44; mk2:turntable2.libraryRotary,mk2
