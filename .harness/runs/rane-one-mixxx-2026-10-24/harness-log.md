@@ -11,3 +11,4 @@
 - 2026-10-24 03:57 · M5-10 · claude-opus-5-5 · passes=false · 18 min · 9/19 passing
 - 2026-10-24 05:28 · M5-10 · claude-opus-5-5 · passes=true · 89 min · 10/19 passing
 - 2026-10-24 05:28 · merged main into harness/rane-one-mixxx-2026-10-24
+- 2026-10-24 05:33 · verify M5: M5-06 failed the re-check, back in the queue (one more attempt)
