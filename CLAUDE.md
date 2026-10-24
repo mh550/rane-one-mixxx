@@ -61,7 +61,10 @@ live DJ use on Mixxx 2.5.6 (Flatpak), and written to upstream standards so it ca
 - Research: `docs/research/`. `2026-10-19-prior-art.md` is the current summary; the 2026-09-17 files are older.
 - Reference: `reference/rane-one-mk2-djay-midi-map.csv` is a djay mapping for the **MK2**: a hint, not truth.
 
+## On-limits
+- `~/.var/app/org.mixxx.Mixxx/.mixxx/` (Michael's real Mixxx profile and library. This is on limits because I don't
+  yet use Mixxx, so modifying things in here won't affect me and my workflow.)
+
 ## Off-limits
-- `~/.var/app/org.mixxx.Mixxx/.mixxx/` (Michael's real Mixxx profile and library).
 - `~/.rane-armed`: only Michael creates or removes it.
 - Other checkouts in `~/projects`.
