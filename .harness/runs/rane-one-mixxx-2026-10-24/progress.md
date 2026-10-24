@@ -15,6 +15,14 @@ over the spec on scope: **M5 then M6, nothing else, no M7 platter wiring.**
 
 ---
 
+### 2026-10-24 12:40 · M5-06 · not yet (parked)
+
+- Re-attempt after the M5 verify failed step 4. **Step 4 can't hold as written:** deck 2's fader bottom (take 24, value 0) reads 0.464×, 0.496× and 0.493× in the three sweeps. That is one value with three speeds, so no function of the value fits all three within ±0.5 %. Deck 1 and deck 2's top/centre hold within 0.5 %.
+- New evidence that it is the motor, not the timer or estimator: net ticks over host time, 250 ms windows (`tools/platter-windows 24-pitch-d2.jsonl --deck 2 --window-ms 250`). Sweep 1 reads 0.460–0.466× for 21.25–22.25 s. Sweeps 2/3 reach 0.500–0.502× at 37.0–37.5 s and 51.5–52.0 s, then fall to 0.488–0.494×. So 0.5× is the target and `motorRatioFromFader` is right; deck 2 sags at torque LOW.
+- Changed: `tests/platter-fader.test.mjs` adds 1 test pinning that ("in the ticks themselves"; a mutant with a 0.49× target fails). One sentence in doc § Pitch fader and Range. Tests 1056 → 1057, `check.sh` green. Nothing sent to the One; Mixxx not run. `passes` left false.
+- **Question for Michael (in INBOX.md):** (a) reword step 4 so deck 2's bottom is pinned as a sag, which is what the tests do (recommended), or (b) keep it and wait for round 2's torque-HIGH take of deck 2 at the fader's bottom.
+- Proposed change: step 4 as in (a). Also: "whether 0 is the top" can't be read from the takes; 16383 is the fast end, and which physical end that is stays UNVERIFIED (round 2).
+
 ### 2026-10-24 verify M5
 
 Re-ran every step; `npm test` 1056/1056 pass (exit 0). Nothing sent to the One, no Mixxx run.

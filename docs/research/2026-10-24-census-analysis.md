@@ -693,7 +693,9 @@ no centre row.)
   was. UNVERIFIED (round 2: move the fader to the top, say so). For the mapping it doesn't matter: it maps the value,
   and the motor follows the value.
 - **Deck 2 sags at the slow end.** At 0 it reads 0.464 (sweep 1), 0.496 and 0.493: 0.8–7.2 % under 0.5× by device time (7.3 % by the
-estimator). The
+estimator). It is in the ticks, not the timer: net ticks over host time (`tools/platter-windows 24-pitch-d2.jsonl
+  --deck 2 --window-ms 250`) read 0.460–0.466× for 21.25–22.25 s in sweep 1, and 0.498–0.502× at 37.0–37.5 s and
+  51.5–52.0 s before falling to 0.488–0.496× (`tests/platter-fader.test.mjs`, "in the ticks themselves"). The
   device ratio of 200 ms windows shows it reaching 0.5000 and then falling away (`tools/platter-windows 24-pitch-d2.jsonl
   --deck 2 --from 51.2 --to 52.8`: 0.5002, 0.5000, 0.4994, then 0.4948, 0.4869; `--from 20.6 --to 22.6`: from 0.5019
   down to 0.4557). Over the whole take, at the best-fit delay below, deck 2's 10 ms windows run a mean 2.80 % and

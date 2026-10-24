@@ -11,6 +11,7 @@ import { loadPlatter } from "./helpers/load-platter.mjs";
 import { ROOT } from "./helpers/synth.mjs";
 import { faderSweeps, faderExpected } from "../tools/lib/fader-sweeps.mjs";
 import { runCore, timeline } from "../tools/lib/platter-run.mjs";
+import { platterWindows } from "../tools/lib/platter-windows.mjs";
 
 const P = loadPlatter();
 const CENSUS = join(ROOT, "captures", "2026-10-23-census");
@@ -97,6 +98,18 @@ test("24, deck 2: the top and centre holds are within 0.5 %; the bottom ones sag
   // The sag, not the target: before it sags, deck 2 turns at 0.5x within 0.5 % for a 200 ms window in the last sweep.
   const last = takes[2].holds.find((h) => h.value === 0 && h.sweep === 3);
   assert.ok(last.est.windowMax >= 0.4975 && last.est.windowMax <= 0.5025, String(last.est.windowMax));
+});
+
+test("24, deck 2's sag at 0 is in the ticks themselves: net ticks over host time (no device timer, no estimator)", () => {
+  const host = (from, to) => platterWindows(P, recs[2], { deck: 2, windowMs: 250, fromUs: from * 1e6, toUs: to * 1e6 })
+    .windows.map((w) => w.hostRatio);
+  // Sweep 1: 1.25 s at 0.460-0.466x, never near 0.5x.
+  for (const r of host(21.25, 22.25)) assert.ok(r >= 0.455 && r <= 0.47, String(r));
+  // Sweeps 2 and 3: the motor reaches 0.5x within 0.5 % (so 0.5x is its target), then falls to 0.488-0.494x.
+  for (const [from, to] of [[37.0, 37.5], [51.5, 52.0]]) {
+    for (const r of host(from, to)) assert.ok(Math.abs(r / 0.5 - 1) <= 0.005, `${from}: ${r}`);
+  }
+  for (const r of host(52.0, 52.75)) assert.ok(r >= 0.485 && r < 0.4975, String(r));
 });
 
 test("Range changes nothing: each end reads the same speed in all three sweeps (within 0.0005 on deck 1, 0.0015 at deck 2's top)", () => {
