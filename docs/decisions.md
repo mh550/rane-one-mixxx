@@ -396,3 +396,25 @@ rule that holds now, with one "(Updated in place <date>: …)" line naming what 
   heartbeats, about 45 ms for a held record) instead of being bounded.
   To undo: `MARKER_GLITCH_FRACTION` 0 in the config (or drop the `glitch` branch in `createDecoder`). Michael: OK
   to treat these as glitches? They come only in reverse play here (deck 1's reverse pad on). (2026-10-24)
+
+- **D29 *default* · A negative `expectedRatio` is the motor reversed, and the state machine mirrors every rule for
+  it.** `createStateMachine().update()` used to count `expectedRatio < 0` as malformed input. It now takes any
+  finite value: "motor on" means `expectedRatio ≠ 0`, the backspin (T1, T3) is a push *against* the motor's
+  direction (`sign(e) · ratio` against `BACKSPIN_RATIO`/`BACKSPIN_EXIT_RATIO`), and D24's stall absorption works
+  along the clock's direction at the takeover. Every other rule already used `|ratio|` or `ratio / e`. Mirrored
+  input (ratio, expectedRatio, playRatio and ticks negated) gives the same states and control and the negated
+  position, on census 18 (backspin), 31 (hold), 23 (the fader, with `RETARGET_MS` 200) and a D24 stall
+  (`tests/platter-state.test.mjs` "D29: …", red before). `tools/platter-run --expected` takes a negative ratio.
+  Why: deck 1's reverse pad was on through takes 15 and 17 (Michael's note on 18), so the motor ran backwards at
+  speed for 60 s (`captures/2026-10-23-census/15-motor-d1-33.jsonl` −0.9995, M5-05). With `expectedRatio` +1 the
+  core read that as a backspin and kept the platter in control the whole take. With −1 from the Play press, 15
+  holds `motor_at_speed` from 2.415 s to the end with no control flip, and 17 runs at speed → held → back
+  (§ Platter runs). A DJ hitting the reverse pad live must not leave the deck with the platter in control. How
+  the glue learns the direction (the pad's note 16 is UNVERIFIED, round 2; or Mixxx's `reverse` control) and
+  whether Mixxx should follow the One's reverse at all are M7's. Risk: expectedRatio flipping from +1 straight to −1 at speed (reverse pressed while
+  playing) hands the deck to the platter on that update as `backspin` (T1, no `TAKEOVER_MS` wait), then
+  scratching/held while the motor turns round, and back to `motor_at_speed` about 0.75 s later in a scripted flip;
+  no flip under 20 ms, but `SPINUP_MS` isn't re-armed by a sign change (unpinned either way). D24's direction is
+  the clock's (`playRatio`'s sign), which only differs from expectedRatio's if the glue makes it so (unpinned). To undo:
+  restore `isNonNegative(e)` in `updateUnguarded` and `e > 0` for `e !== 0`. Michael: should the reverse pad
+  make Mixxx play backwards (Mixxx `reverse`), with the motor? (2026-10-24)

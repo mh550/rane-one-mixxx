@@ -15,6 +15,16 @@ over the spec on scope: **M5 then M6, nothing else, no M7 platter wiring.**
 
 ---
 
+### 2026-10-24 09:20 · M5-08 · passes
+
+- New **`tools/platter-run-all`** (lib `tools/lib/platter-run-all.mjs`, shared arg parsing `tools/lib/platter-run-cli.mjs`): the 24 platter takes (07–15, 17–21, 23–26, 29–34) with each one's `--deck`/`--expected`, one line each. **Glitches 0 on every take.** Doc § Platter runs has the table (what Michael did, the arguments, the states in words, glitches) and a WRAP_JUMP table. Tests 1022 → 1050 (`tests/platter-run-all.test.mjs`, step 3 pins in `tests/platter-run.test.mjs`, D29 mirror tests, WRAP_JUMP pins, pipe tests).
+- **D29 *default* (new):** a negative expectedRatio means the motor is reversed, and the state machine mirrors its rules for it. Before, it was malformed input, and take 15 (reverse pad on) read as 62 s of `backspin` under the platter. Now 15 holds `motor_at_speed` from 2.415 s to 65 s, and 17 goes at speed → held → at speed. Forward runs give byte-identical output on all 22 forward takes (checked by the reviewer). `--expected` takes signed ratios.
+- **WRAP_JUMP 1.8 stands.** New decoder stats `maxShrink`/`maxGapShrink`: 08 1.29×, 29 1.34× after a ≥ 2.9 ms gap, 1.48× at most anywhere (32), 0 unwrap errors. The 21.44× in 17 (and 18/19/31/32's) is inside the start backlog. Fixed bug: `platter-run`, `take-events`, `analyze-platter` and `census` cut piped output at 64 KiB (they wrote, then called process.exit).
+- Verified: `check.sh` green, 1050 tests; mutations caught (15 at +1; dropping `d *` in T1, in `peak` and in the untrusted-sample absorb). Opus review: 1 Important (that absorb branch untested in reverse), 4 minor, all fixed (`reviews/M5-08-findings.md`). Nothing sent to the One; Mixxx not run.
+- Next free decision: **D30**. For M7: a stop press hands the deck to the platter for the spin-down (T8, 0.7–7.1 s). 24 hands deck 2 to the platter 5 times at the fader's slow end (D27).
+- Questions for Michael: (D29) should the One's reverse pad make Mixxx play backwards with the motor (Mixxx `reverse`), or should the mapping treat it as something else?
+- Proposed change: none. The `--help` texts of platter-run/deck.mjs still call Play "assumed (UNVERIFIED)", although M5-05 verified it; M5-10 could update them.
+
 ### 2026-10-24 07:55 · M5-07 · passes
 
 - Every DEFAULTS key checked against the census and cited in the `mapping/rane-one-platter.js` header; **no existing value changed**. New key **`MARKER_GLITCH_FRACTION` none → 0.25** (D28 *default*, takes 08/15): a −1 under 2.9 ms after a timed delta whose ticks would take < 0.25 of the limit is a mis-timed message → `untrusted` sample, stat `glitchMarkers`, `platter-run` prints "N mis-timed markers". It catches exactly 08 4.284 s and 15 5.207/37.989 s (next lowest 0.69); take 15's 1 ms `backspin→scratching→backspin` flips are gone. Core also enforces D25's hysteresis pairs (both defaults if out of order) and exports `RaneOnePlatter.TUNABLE` (the 11 D25 keys). Plan § Constants to re-check filled. Tests 1013 → 1022.

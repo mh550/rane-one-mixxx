@@ -135,7 +135,7 @@
         "WRAP_JUMP 1.8 (M4-08 review #1) is checked on the fast takes 08 and 29: the document gives the largest per-tick interval shrink seen and 0 unwrap errors, or the amended value with its test.",
         "npm test is green."
       ],
-      "passes": false
+      "passes": true
     },
     {
       "id": "M5-09",

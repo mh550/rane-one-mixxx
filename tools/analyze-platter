@@ -107,10 +107,11 @@ if (markers || period !== null) {
   }
 }
 
-if (json) {
-  process.stdout.write(JSON.stringify({ file, deck, rpm, backlog, ...r }) + "\n");
-  process.exit(0);
-}
+// No process.exit after a write: a pipe would get only the first 64 KiB.
+if (json) process.stdout.write(JSON.stringify({ file, deck, rpm, backlog, ...r }) + "\n");
+else process.stdout.write(text());
+
+function text() {
 const signed = (d) => (d > 0 ? `+${d}` : String(d));
 const byValue = (h) => Object.entries(h).map(([k, n]) => [Number(k), n]).sort((x, y) => x[0] - y[0]);
 const hist = (h, limit) => {
@@ -190,4 +191,5 @@ for (const o of r.others) {
   else if (o.type === "off") len = " (note-off without a note-on)";
   out.push(`${what} ch ${o.ch ?? "-"} at ${(o.t_us / 1e6).toFixed(3)} s${len}`);
 }
-process.stdout.write(out.join("\n") + "\n");
+return out.join("\n") + "\n";
+}

@@ -14,15 +14,19 @@ export const HEARTBEAT_US = 20000;
 const isPress = (r, ch) => r.type === "on" && r.ch === ch && r.d1 === PLAY_NOTE && r.d2 > 0;
 const isRelease = (r, ch) => (r.type === "off" || (r.type === "on" && r.d2 === 0)) && r.ch === ch && r.d1 === PLAY_NOTE;
 
-// "<seconds>:<ratio>,…" with strictly rising times → [{ t_us, e }], or null.
+// "<seconds>:<ratio>,…" with strictly rising times → [{ t_us, e }], or null. The ratio may carry a leading "-":
+// the motor reversed (D29; deck 1's reverse pad in census 15 and 17).
 export function parseExpected(s) {
   const out = [];
   for (const part of s.split(",")) {
     const kv = part.split(":");
-    if (kv.length !== 2 || !DECIMAL.test(kv[0]) || !DECIMAL.test(kv[1])) return null;
+    if (kv.length !== 2 || !DECIMAL.test(kv[0])) return null;
+    const neg = kv[1].startsWith("-");
+    const mag = neg ? kv[1].slice(1) : kv[1];
+    if (!DECIMAL.test(mag)) return null;
     const t_us = Math.round(Number(kv[0]) * 1e6);
     if (out.length > 0 && t_us <= out[out.length - 1].t_us) return null;
-    out.push({ t_us, e: Number(kv[1]) });
+    out.push({ t_us, e: neg && Number(mag) !== 0 ? -Number(mag) : Number(mag) });
   }
   return out;
 }

@@ -124,15 +124,12 @@ if ("diff" in opt) {
   const lines = diffCensus(rows, mk2);
   const n = (k) => lines.filter((d) => d.diff === k).length;
   const summary = `${counts}; diff: both ${n("both")}, only-mk1 ${n("only-mk1")}, only-mk2 ${n("only-mk2")}`;
+  // No process.exit after a write: a pipe would get only the first 64 KiB.
   if (!("out" in opt)) {
     process.stdout.write(formatCsv(DIFF_HEADER, lines));
     process.stderr.write(`census: ${summary}\n`);
-    process.exit(0);
-  }
-  write(formatCsv(DIFF_HEADER, lines, comments("rane-one-mk1-vs-mk2")), summary);
-  process.exit(0);
-}
-write(formatCsv(HEADER, rows, comments("rane-one-mk1-midi-map")), counts);
+  } else write(formatCsv(DIFF_HEADER, lines, comments("rane-one-mk1-vs-mk2")), summary);
+} else write(formatCsv(HEADER, rows, comments("rane-one-mk1-midi-map")), counts);
 
 // The comment lines of a written file: the first names the file kind, the command (shell-quoted where needed; a line
 // break in a file name is shown as \n so the comment stays one line) and the date; --comment's text follows.

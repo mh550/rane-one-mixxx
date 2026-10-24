@@ -14,6 +14,8 @@ import { readJsonl, formatLine, toRecord } from "../tools/lib/jsonl.mjs";
 import { loadPlatter, QUICK_CAPTURE } from "./helpers/load-platter.mjs";
 import { synthDir } from "./helpers/synth.mjs";
 import { runCore, timeline, glitches, parseExpected, HEARTBEAT_US } from "../tools/lib/platter-run.mjs";
+import { parseRunArgs, platterRun } from "../tools/lib/platter-run-cli.mjs";
+import { TAKES, CENSUS_DIR } from "../tools/lib/platter-run-all.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const TOOL = join(ROOT, "tools", "platter-run");
@@ -155,12 +157,17 @@ test("glitches: a control flip that flips back within 20 ms is listed; a state c
   ]);
 });
 
-test("parseExpected reads <seconds>:<ratio>,… in rising time, and refuses anything else", () => {
+test("parseExpected reads <seconds>:<ratio>,… in rising time (the ratio may be negative), and refuses anything else", () => {
   assert.deepEqual(parseExpected("0:0,19.236:1,44.67:0"),
     [{ t_us: 0, e: 0 }, { t_us: 19236000, e: 1 }, { t_us: 44670000, e: 0 }]);
   assert.deepEqual(parseExpected("1.5:1.08"), [{ t_us: 1500000, e: 1.08 }]);
-  for (const bad of ["", "1", "1:", ":1", "1:x", "x:1", "1:-1", "-1:1", "2:1,1:0", "1:1,1:0", "1:1,", "1e3:1",
-    "1:Infinity", "1:1:1"]) {
+  // D29: a signed ratio is the motor reversed (deck 1's reverse pad in census 15 and 17).
+  assert.deepEqual(parseExpected("0:0,1.773677:-1,9:-.5"),
+    [{ t_us: 0, e: 0 }, { t_us: 1773677, e: -1 }, { t_us: 9000000, e: -0.5 }]);
+  assert.deepEqual(parseExpected("0:-0"), [{ t_us: 0, e: 0 }]);
+  assert.ok(Object.is(parseExpected("0:-0")[0].e, 0), "-0 reads as 0");
+  for (const bad of ["", "1", "1:", ":1", "1:x", "x:1", "1:--1", "1:+1", "1:-", "-1:1", "2:1,1:0", "1:1,1:0", "1:1,",
+    "1e3:1", "1:Infinity", "1:-Infinity", "1:1:1"]) {
     assert.equal(parseExpected(bad), null, bad);
   }
 });
@@ -371,4 +378,84 @@ test("tools/platter-run --help documents --deck: channel and Play note per deck,
   assert.match(r.stdout, /deck 2: the same on channel 2/);
   assert.match(r.stdout, /12-hand-d2-slow\.jsonl/);
   assert.match(r.stdout, /21-motor-d2-33\.jsonl/);
+});
+
+test("tools/platter-run --json through a pipe is whole: census 24 with the fader, not the first 64 KiB (M5-08)", () => {
+  const take = new URL("../captures/2026-10-23-census/24-pitch-d2.jsonl", import.meta.url).pathname;
+  const r = spawnSync(TOOL, [take, "--deck", "2", "--expected", "fader:35", "--json"], { encoding: "utf8",
+    maxBuffer: 1 << 26 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(r.stdout.length > 1 << 16, `${r.stdout.length} bytes`);
+  const changes = r.stdout.trim().split("\n").map((l) => JSON.parse(l));
+  assert.equal(changes.filter((c) => c.kind === "press").length, 1);
+  assert.ok(changes.filter((c) => c.kind === "expected").length > 1000);
+});
+
+// ------------------------------------------------------------------------- M5-08: the census platter takes
+// Each take run with the arguments tools/platter-run-all lists for it (docs/research/2026-10-24-census-analysis.md
+// § Platter runs): what Michael played must read back as states.
+const censusRun = (n) => {
+  const { file, args } = TAKES.find((t) => t.file.startsWith(n));
+  const res = platterRun(P, readJsonl(join(ROOT, CENSUS_DIR, file)), parseRunArgs(args));
+  return { file, args, ...res, states: res.changes.filter((c) => c.kind === "state") };
+};
+
+test("census 18 and 32 (backspin with the motor on) reach backspin, and come back to motor_at_speed", () => {
+  for (const n of ["18", "32"]) {
+    const r = censusRun(n);
+    const at = r.states.findIndex((c) => c.state === "backspin");
+    assert.ok(at > 0, `${r.file}: ${r.states.map((c) => c.state)}`);
+    assert.equal(r.states[at - 1].state, "scratching", "the hand pulled the record back first");
+    assert.equal(r.states.at(-1).state, "motor_at_speed", `${r.file} ends at speed`);
+    assert.deepEqual(r.glitches, []);
+  }
+});
+
+test("census 17 and 31 (record held, motor on) reach held with expectedRatio non-zero, and hand back after release", () => {
+  for (const [n, e] of [["17", -1], ["31", 1]]) {
+    const r = censusRun(n);
+    const held = r.run.updates.filter((u) => u.state === "held");
+    assert.ok(held.length > 100, `${r.file}: ${held.length} held updates`);
+    for (const u of held) assert.equal(u.expectedRatio, e, `${r.file} at ${u.t} µs`);
+    assert.deepEqual(r.states.map((c) => c.state),
+      ["stopped", "motor_at_speed", "scratching", "held", "scratching", "settling", "motor_at_speed"], r.file);
+    assert.deepEqual(r.glitches, []);
+  }
+});
+
+test("census 19, 20, 33 and 34 (motor stopped by Play) end in stopped, with expectedRatio 0", () => {
+  for (const n of ["19", "20", "33", "34"]) {
+    const r = censusRun(n);
+    const last = r.run.updates.at(-1);
+    assert.equal(last.state, "stopped", r.file);
+    assert.equal(last.expectedRatio, 0, r.file);
+    assert.equal(r.states.at(-1).state, "stopped", r.file);
+    assert.ok(r.states.some((c) => c.state === "motor_at_speed"), `${r.file} ran first`);
+    assert.deepEqual(r.glitches, []);
+  }
+});
+
+test("census 15 (deck 1 reversed, expectedRatio -1 from Play, D29) and 21 (deck 2) hold motor_at_speed to the end, 60 s", () => {
+  for (const [n, e] of [["15", -1], ["21", 1]]) {
+    const r = censusRun(n);
+    const entry = r.run.updates.findIndex((u) => u.state === "motor_at_speed");
+    const us = r.run.updates.slice(entry);
+    assert.ok(us[0].t <= 3 * S, `${r.file}: at speed from ${us[0].t} µs`);
+    assert.ok(us.at(-1).t - us[0].t >= 60 * S, `${r.file}: ${(us.at(-1).t - us[0].t) / S} s at speed`);
+    for (const u of us) {
+      assert.equal(u.state, "motor_at_speed", `${r.file} at ${u.t} µs`);
+      assert.equal(u.control, "clock");
+      assert.equal(u.expectedRatio, e);
+    }
+    assert.equal(r.states.at(-1).state, "motor_at_speed");
+    assert.deepEqual(r.glitches, []);
+  }
+});
+
+test("census 25 (Shift+Slip and torque with the motors stopped, deck 1 played once) ends in stopped", () => {
+  const r = censusRun("25");
+  assert.deepEqual(r.states.map((c) => c.state), ["stopped", "motor_at_speed", "scratching", "stopped"]);
+  assert.deepEqual(r.run.presses.map((p) => Math.round(p.t_us / 1000)), [24855, 39780]);
+  assert.equal(r.run.updates.at(-1).state, "stopped");
+  assert.deepEqual(r.glitches, []);
 });

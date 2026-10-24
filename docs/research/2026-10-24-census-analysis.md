@@ -412,7 +412,7 @@ on, forward (18–20, 23, 25). The reverse motor turns at the forward motor's sp
 deltas −2 ×57,387, −1 ×683, −3 ×831 in 4–63 s, timer deltas all about +2,824), so the decoder needs no change for it.
 Takes 15 and 17 are mirrored-direction data: the core reads them as `backspin` with an expectedRatio of +1
 (`platter-run 15-motor-d1-33.jsonl`: `backspin` from 2.782 s), which is right for what it is told; M5-08 runs them with
-−1 expected.
+−1 expected (D29: the state machine mirrors itself for a negative expectedRatio; § Platter runs).
 
 **Does the reverse button send MIDI? (brief B5).** Note 16 on ch 1/2 (the MK2 map's `turntableN.reverse`) is in
 the deck census takes, not the pad takes: `take-events 03-census-d1-controls.jsonl` has one press on ch 1 (81.946 s)
@@ -801,7 +801,96 @@ ticks; 1411.2 is ratio 1.)
 
 ## Platter runs
 
-M5-08 fills this section.
+Written by M5-08 (spec §5 M5 open question 6). Every platter take through the whole core (decoder → estimator →
+state machine, a heartbeat every 20 ms) with **`tools/platter-run-all`** (new): one line per take with the
+arguments, the glitch count, the takeovers (`to platter`: control from the clock to the platter), the decoder's
+counts and the states in order, and a last line `24 takes: 0 control flips under 20 ms`. Each row re-runs alone as
+`tools/platter-run captures/2026-10-23-census/<take> <arguments>`; the table of arguments is
+`tools/lib/platter-run-all.mjs` (`tests/platter-run-all.test.mjs` re-runs 15, 24 and 29 alone and checks they give the same states). A
+**glitch** is a control flip (clock ↔ platter) that flips back within 20 ms. Times are seconds of the take; "Play"
+is a note 0 press on the deck's channel (§ Motor).
+
+How the arguments were chosen:
+- `--deck` is the take's deck (25 and 26 are deck 1's: Play on ch 1, the strip). The other deck's pairs in 23–26
+  are start backlogs (§ Other deck's stray pairs) and are not run.
+- `--expected` (expectedRatio: the speed the untouched platter should turn at) is left to Play's presses unless the
+  take needs more. **17, 18, 19, 31, 32, 33 begin with the motor already running** (no press starts it; 31's
+  on/off at 0.000 s is from before the port opened, § Not data), so they start at 1. 19 and 33 then drop to 0 at
+  their stop press (7.042559 s and 8.912328 s, the note-ons in `tools/take-events <take> --no-platter`).
+  **15 and 17 ran with deck 1's reverse pad on**, so the motor turns at −1: `--expected` takes a negative ratio
+  and the state machine mirrors itself for it (**D29 *default***, new; before it, 15 read as `scratching` then
+  `backspin` under platter control from 2.781 s to the end, 62.2 s). 23 and 24 follow the pitch fader 35 ms late (`--expected fader:35`, D27 and
+  `FADER_LAG_MS`), as the M7 glue will.
+
+| Take | What Michael did | Arguments | States (`tools/platter-run-all`) | Glitches |
+|---|---|---|---|---|
+| 07 | deck 1 by hand, slow, forward then back | `--deck 1` | stopped; scratching forward 3.045–16.180 (+0.055 at entry); stopped; scratching back 25.224–32.900; stopped | 0 |
+| 08 | deck 1 by hand, fast | `--deck 1` | stopped; scratching forward 1.167–2.918 (+0.141); stopped; back 3.349–5.000; stopped | 0 |
+| 09 | deck 1, ten turns mark to mark, steadied onto the mark | `--deck 1` | stopped; scratching 3.858–17.920 (the ten turns); stopped; two small moves 18.387–18.840 (+) and 18.994–19.680 (−), the steadying; stopped | 0 |
+| 10 | five taps on deck 1's record, motor off | `--deck 1` | stopped throughout (6 samples, five −1 tick moves, each a saturation marker: none past `MOVE_RATIO`) | 0 |
+| 11 | deck 1 by hand with Shift held | `--deck 1` | four short turns, each stopped between: back 6.162, forward 8.160, forward 10.210, back 13.600; stopped from 14.128 | 0 |
+| 12 | deck 2 by hand, slow | `--deck 2` | stopped; scratching forward 4.468–10.208 (+0.100); stopped; back 12.980–17.425; stopped | 0 |
+| 13 | deck 2, ten turns | `--deck 2` | stopped; scratching 4.094–20.168 (one run, the ten turns); stopped | 0 |
+| 14 | five taps on deck 2's record | `--deck 2` | stopped throughout (3 samples, two +1 tick moves) | 0 |
+| 15 | deck 1 motor on, 33, 60 s (reverse pad on) | `--deck 1 --expected 0:0,1.773677:-1` | start backlog scratching 0.020–0.320 (−0.827, before Play); stopped; Play 1.774; motor_at_speed from 2.415 (−1.004) to the end at 65.000 | 0 |
+| 17 | deck 1 motor on, record held still (reverse on) | `--deck 1 --expected 0:-1` | motor_at_speed 0.154 (−1.000); grabbed 2.670 → held 2.817–7.811; released → settling 7.848; motor_at_speed 8.634 to the end | 0 |
+| 18 | deck 1 motor on, backspin (reverse off) | `--deck 1 --expected 0:1` | motor_at_speed 0.155; grabbed 2.634, held 2.710, pulled back 2.757 → **backspin 2.778–4.202**; scratching; held 4.620; released 4.708 → settling 4.744; motor_at_speed 5.339 | 0 |
+| 19 | deck 1 running, stopped by Play, Stop Time min | `--deck 1 --expected 0:1,7.042559:0` | motor_at_speed 0.154; Play 7.043 → scratching (the spin-down under the platter, T8) → **stopped 8.040** to the end | 0 |
+| 20 | deck 1 Play, run, Play, Stop Time max | `--deck 1` | Play 2.226; motor_at_speed 2.647; Play 11.680 → scratching (spin-down) → **stopped 18.786** | 0 |
+| 21 | deck 2 motor on, 33, 60 s | `--deck 2` | start backlog scratching 0.020–0.320 (+0.861); stopped; Play 2.103; motor_at_speed from 2.526 to the end at 65.000 | 0 |
+| 23 | deck 1 pitch fader, three sweeps, Range between | `--deck 1 --expected fader:35` | Play 3.368; motor_at_speed from 3.779 to the end at 83.354, through every sweep: **0 takeovers** | 0 |
+| 24 | deck 2 pitch fader, the same | `--deck 2 --expected fader:35` | Play 1.979; motor_at_speed 2.393; **5 takeovers**, each at the fader's slow end and back at speed: 20.967–23.311, 35.213–36.988, 37.977–39.993, 50.206–51.088, 52.190–54.377 (settling ↔ scratching once inside it, 52.504–52.639) | 0 |
+| 25 | Shift+Slip and the torque switch, motors stopped; deck 1 played once | `--deck 1` | stopped to Play 24.855; motor_at_speed 25.270; Play 39.780 → scratching (spin-down) → **stopped 43.180** to the end | 0 |
+| 26 | strip search | `--deck 1` | stopped throughout (one stray deck 1 pair at 17.257) | 0 |
+| 29 | deck 2 by hand, fast | `--deck 2` | stopped; scratching forward 1.368–3.280 (+0.428); stopped; back 3.501–5.420; stopped | 0 |
+| 30 | deck 2 by hand with Shift held | `--deck 2` | three short turns: back 2.774–4.622, forward 7.299–9.302, back 10.133–12.301; stopped | 0 |
+| 31 | deck 2 motor on, record held still | `--deck 2 --expected 0:1` | motor_at_speed 0.154; grabbed 3.842 → held 4.017–9.228; released → settling 9.275; motor_at_speed 9.592 | 0 |
+| 32 | deck 2 motor on, backspin | `--deck 2 --expected 0:1` | motor_at_speed 0.154; grabbed 1.695 → **backspin 1.845–3.139**; scratching; held 3.381; released 3.389 → settling 3.443; motor_at_speed 3.593 | 0 |
+| 33 | deck 2 running, stopped by Play, Stop Time min | `--deck 2 --expected 0:1,8.912328:0` | motor_at_speed 0.154; Play 8.912 → scratching (spin-down) → **stopped 9.583** | 0 |
+| 34 | deck 2 Play, run, Play, Stop Time max | `--deck 2` | Play 1.778; motor_at_speed 2.194; Play 15.610 → scratching (spin-down) → **stopped 22.238** | 0 |
+
+16 and 22 are not data (§ Not data). Pinned in `tests/platter-run.test.mjs` with the same arguments: 18 and 32
+reach `backspin` (after `scratching`) and end at speed; 17 and 31 reach `held` with expectedRatio −1/+1 and go
+through exactly stopped → motor_at_speed → scratching → held → scratching → settling → motor_at_speed; 19, 20, 33
+and 34 end in `stopped` with expectedRatio 0; 15 (at −1) and 21 hold `motor_at_speed` on every update from entry
+(≤ 3 s) to the end, over 60 s, with no control flip; 25 runs stopped → motor_at_speed → scratching → stopped.
+
+What this says:
+- **The glitch count is 0 on every take**, so no constant changes for it and no round 2 test is needed for it.
+  Each takeover in the table is a real event (a hand on the record, a stop press, a fader at deck 2's slow end, the
+  start backlog) and lasts 50 ms or more.
+- **Every timeline is what Michael played** (README notes and § Motor): hand turns read as scratching in the
+  direction turned with stopped between, the ten turns as one run (13) or the run plus the steadying (09), the taps
+  as nothing, every grab, hold, backspin, release and stop where the take has it.
+- **24's five takeovers are deck 2's slow-end sag** (§ Pitch fader and Range: 0.464–0.496× at value 0, 2.8–3.1 %
+  slow in the bottom quarter): the hybrid hands deck 2 to the platter while the fader sits low and gives it back
+  once the fader comes up. The music follows the platter there, so the deck stays in time with the record; the
+  cost is the platter's jitter instead of the clock. 23 (deck 1) has none. D27's question stands.
+- **A stop press hands the deck to the platter for the spin-down** (T8: expectedRatio 0 while the platter still
+  turns): 19 0.997 s, 20 7.106 s, 25 3.400 s, 33 0.671 s, 34 6.628 s, then `stopped`. That is the plan's T8 and
+  M7's choice (spec T8), not a glitch.
+- **The start backlog** (15, 21: `scratching` for 0.30 s before any press) is the One's buffered motion from before
+  the port opened (§ Platter format); M7 must not let it move a stopped deck (§ Other deck's stray pairs).
+- Decoder counts per take (the `|` fields): 0 timer unwrap errors everywhere; `untrusted` 1 in 15 and 21 (the gap
+  after the start backlog, 1.8 s and 2.1 s), 0 elsewhere; mis-timed markers 1 in 08 and 2 in 15 (D28), 0
+  elsewhere.
+
+**WRAP_JUMP 1.8 (M4-08 review #1) on the fast takes.** The decoder now keeps two stats (M5-08): `maxShrink`, the
+largest shrink of the per-tick device interval from one timed delta to the next, and `maxGapShrink`, the largest
+after a host gap of 2.9 ms or more, the only ones the wrap check judges; `tools/platter-run-all` prints both as
+`shrink …x, after a gap …x`.
+
+| Take | Unwrap errors | Wrap check fired (`untrusted`) | Largest shrink | Largest after a ≥ 2.9 ms gap |
+|---|---|---|---|---|
+| 08 (deck 1 fast) | 0 | 0 | 1.40× (1.177 s) | 1.29× (1.160 s) |
+| 29 (deck 2 fast) | 0 | 0 | 2.63× (1.359 s) | 1.34× (4.968 s) |
+| every platter take | 0 | 0 (the 2 untrusted are host gaps over 20 ms) | 21.44× (17, inside the start backlog at 0.0003 s); 2.63× (29) outside the first 1.2 ms | 1.48× (32 at 3.387 s) |
+
+So **WRAP_JUMP 1.8 stands**: no shrink the check judges comes within 0.32 of it, and the fast scratches that shrink
+the interval further (29's 2.63×, 31's 2.44× on the release from the hold at 9.235 s) all come under 2.9 ms apart,
+where the check doesn't apply. The large shrinks of 17 (21.44×), 19 (11.73×), 31 (7.51×), 32 (5.31×) and 18
+(3.76×) are all in the first 1.2 ms, the start backlog. Pinned in `tests/platter-decoder.test.mjs` ("M5-08: …").
+A real wrap behind lost messages stays UNVERIFIED: no take lost one (M7).
 
 ## Not data
 

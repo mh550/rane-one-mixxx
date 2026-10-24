@@ -60,11 +60,12 @@ try {
   process.exit(1);
 }
 const { events, hidden } = takeEvents(recs, { noPlatter, fromUs: (from ?? -Infinity) * 1e6, toUs: (to ?? Infinity) * 1e6 });
+// No process.exit after a write: a pipe would get only the first 64 KiB.
 if (json) {
   process.stdout.write(JSON.stringify({ file, messages: recs.length, hidden, events }) + "\n");
-  process.exit(0);
+} else {
+  const span = from !== null || to !== null ? ` (${from ?? 0}-${to ?? "end"} s)` : "";
+  const left = noPlatter ? `, ${hidden} CC 6/pitch bend on ch 1-2 left out` : "";
+  const out = [`${file}: ${recs.length} messages, ${events.length} shown${span}${left}`, ...events.map(formatEvent)];
+  process.stdout.write(out.join("\n") + "\n");
 }
-const span = from !== null || to !== null ? ` (${from ?? 0}-${to ?? "end"} s)` : "";
-const left = noPlatter ? `, ${hidden} CC 6/pitch bend on ch 1-2 left out` : "";
-const out = [`${file}: ${recs.length} messages, ${events.length} shown${span}${left}`, ...events.map(formatEvent)];
-process.stdout.write(out.join("\n") + "\n");

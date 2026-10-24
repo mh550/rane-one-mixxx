@@ -99,3 +99,11 @@ for (const [take, n, ch] of [["10-hand-d1-touch.jsonl", 12, 1], ["14-hand-d2-tou
     assert.deepEqual(o.events.map((e) => e.type), Array.from({ length: n }, (_, i) => (i % 2 ? "pb" : "cc")));
   });
 }
+
+test("--json through a pipe is whole: census 15's 126,224 messages, not the first 64 KiB (M5-08)", () => {
+  const take = join(ROOT, "captures", "2026-10-23-census", "15-motor-d1-33.jsonl");
+  const r = spawnSync(TOOL, [take, "--json"], { encoding: "utf8", maxBuffer: 1 << 26 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(r.stdout.length > 1 << 20, `${r.stdout.length} bytes`);
+  assert.equal(JSON.parse(r.stdout).events.length, 126224);
+});

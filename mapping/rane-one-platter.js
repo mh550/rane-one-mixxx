@@ -42,9 +42,11 @@
 //   WRAP_JUMP 1.8               capture: the per-tick device interval never shrinks more than 1.40x from one timed
 //                               delta to the next; a wrap behind lost messages shrinks it 2x or more. Every census
 //                               platter take: after a host gap of 2.9 ms or more (where the check applies) it shrinks
-//                               1.48x at most (32 at 3.387 s), so the check fired 0 times; faster scratches shrink it
-//                               up to 2.63x (29 at 1.359 s) but come under 2.9 ms apart. No take lost a message, so a
-//                               real wrap is UNVERIFIED (not a round 2 item: M7 sees how Mixxx delivers).
+//                               1.48x at most (32 at 3.387 s; 08 1.29x, 29 1.34x), so the check fired 0 times; faster
+//                               scratches shrink it up to 2.63x (29 at 1.359 s) but come under 2.9 ms apart, and so
+//                               does the start backlog (17: 21.44x in its first ms). The decoder's stats maxShrink and
+//                               maxGapShrink keep these (tools/platter-run-all prints them, M5-08). No take lost a
+//                               message, so a real wrap is UNVERIFIED (not a round 2 item: M7 sees how Mixxx delivers).
 //   FILTER "one-euro"           D22: the plan's pick rule (smaller scratch lag) on tests/helpers/filter-bench.mjs.
 //   EURO_MIN_CUTOFF_HZ 1, EURO_BETA 10, EURO_D_CUTOFF_HZ 20, and the alternative AB_ALPHA 0.5, AB_BETA 0.1:
 //                               grid-searched on synthetic data (D22). census 15, 4-63 s: the 1-Euro reads -1.0030 to
@@ -220,6 +222,13 @@ var RaneOnePlatter = (function() {
             malformed: 0,
             clockSteps: 0,
             glitchMarkers: 0,
+            // The largest shrink of the per-tick device interval from one timed delta to the next, and the
+            // largest after a host gap of wrapGapUs or more (the ones the WRAP_JUMP check judges), with the
+            // host time of each (M5-08).
+            maxShrink: 0,
+            maxShrinkUs: null,
+            maxGapShrink: 0,
+            maxGapShrinkUs: null,
         };
         let lastHostUs = -Infinity;
         let hostOffsetUs = 0; // absorbs host clocks stepping backwards (D21)
@@ -295,8 +304,19 @@ var RaneOnePlatter = (function() {
                     // shrinks more than 1.40x from one timed delta to the next (M4-08 review #1).
                     const dTicks = Math.abs(ticks - lastPbTicks);
                     perTick = dTicks > 0 ? u / dTicks : null;
-                    if (perTick !== null && lastPerTick !== null && hostTimeUs - lastPbHostUs >= wrapGapUs &&
-                            lastPerTick >= wrapJump * perTick) {
+                    const gapped = hostTimeUs - lastPbHostUs >= wrapGapUs;
+                    if (perTick !== null && lastPerTick !== null) {
+                        const shrink = lastPerTick / perTick;
+                        if (shrink > stats.maxShrink) {
+                            stats.maxShrink = shrink;
+                            stats.maxShrinkUs = hostTimeUs;
+                        }
+                        if (gapped && shrink > stats.maxGapShrink) {
+                            stats.maxGapShrink = shrink;
+                            stats.maxGapShrinkUs = hostTimeUs;
+                        }
+                    }
+                    if (perTick !== null && lastPerTick !== null && gapped && lastPerTick >= wrapJump * perTick) {
                         stats.untrustedTimers++;
                         timer -= 1;
                         status = "untrusted";
@@ -677,9 +697,10 @@ var RaneOnePlatter = (function() {
 
     // Platter state machine and hybrid switch-over (plan: State machine, Switch-over). update() takes
     // {ratio, hostTimeUs, expectedRatio, ticks, playRatio, untrusted}: the estimator's ratio, the host time in µs,
-    // the speed the untouched platter should turn at (0 with the motor off), the decoder's cumulative ticks, the
-    // rate Mixxx's clock plays at (optional, defaults to expectedRatio) and the decoder sample's `untrusted` flag
-    // (optional; only `true` counts, D24). It returns {state, control, position}:
+    // the speed the untouched platter should turn at (0 with the motor off, negative with it reversed: D29, which
+    // mirrors every rule), the decoder's cumulative ticks, the rate Mixxx's clock plays at (optional, defaults to
+    // expectedRatio) and the decoder sample's `untrusted` flag (optional; only `true` counts, D24). It returns
+    // {state, control, position}:
     // control is "clock" in stopped and motor_at_speed and "platter" otherwise, and position is the track
     // position in platter ticks, continuous across every change of control.
     const createStateMachine = function(config) {
@@ -721,7 +742,7 @@ var RaneOnePlatter = (function() {
         let lastUs = null;
         let lastE = 0;
         let lastPlay = 0;
-        let eRoseUs = -Infinity; // the last update where expectedRatio went from 0 to > 0
+        let eRoseUs = -Infinity; // the last update where expectedRatio went from 0 to non-zero
         let oldE = 0; // expectedRatio before its last change, and when that was, for RETARGET_MS
         let eChangedUs = -Infinity;
         let clockPosition = 0;
@@ -732,7 +753,8 @@ var RaneOnePlatter = (function() {
         let tickClock = 0;
         let armed = 0; // D24: the clock's advance at a silent takeover, until the first tick change decides
         let absorb = 0; // D24: forward ticks after a stall-made takeover that the clock has already played
-        let peak = 0; // the furthest forward the platter has moved since the takeover
+        let dir = 1; // D29: the clock's direction at the takeover (-1 reversed); D24's "forward" is along it
+        let peak = 0; // the furthest forward (along dir) the platter has moved since the takeover
         let burstEndUs = -Infinity; // D24: absorbing stops after this host time
         // Host time each condition began to hold without a break, or null while it doesn't hold.
         const since = {band: null, out: null, still: null, move: null, low: null};
@@ -754,10 +776,13 @@ var RaneOnePlatter = (function() {
             return Math.abs(r) <= heldRatio ? "held" : "scratching";
         };
 
-        // The plan's transition table, in its order; the first that matches wins.
+        // The plan's transition table, in its order; the first that matches wins. D29: with the motor reversed
+        // (e < 0) everything is mirrored, so a backspin is a push against the motor's direction: `d * r`.
         const next = function(r, e, dev, t) {
-            const inBand = e > 0 && Math.abs(dev) <= handbackTol;
-            if (e > 0 && r < backspinRatio && state !== "stopped" && state !== "backspin") {
+            const on = e !== 0;
+            const d = e < 0 ? -1 : 1;
+            const inBand = on && Math.abs(dev) <= handbackTol;
+            if (on && d * r < backspinRatio && state !== "stopped" && state !== "backspin") {
                 return "backspin"; // T1
             }
             switch (state) {
@@ -765,7 +790,7 @@ var RaneOnePlatter = (function() {
                 if (e === 0 && heldFor("still", t, stopUs)) {
                     return "stopped"; // T2
                 }
-                return e > 0 && r >= backspinExitRatio ? "scratching" : state; // T3
+                return on && d * r >= backspinExitRatio ? "scratching" : state; // T3
             case "stopped":
                 if (heldFor("band", t, settleUs)) {
                     return "motor_at_speed"; // T4
@@ -773,12 +798,12 @@ var RaneOnePlatter = (function() {
                 if (heldFor("move", t, takeoverUs)) {
                     return "scratching"; // T5
                 }
-                // "low" needs e > 0, so its run never starts before e rose: T5a counts from the rise at the
+                // "low" needs e !== 0, so its run never starts before e rose: T5a counts from the rise at the
                 // earliest.
                 if (heldFor("low", t, heldStartUs)) {
                     return "held"; // T5a
                 }
-                if (e > 0 && t - eRoseUs > spinupUs && !inBand) {
+                if (on && t - eRoseUs > spinupUs && !inBand) {
                     return heldOrScratching(r); // T6
                 }
                 return state;
@@ -825,29 +850,29 @@ var RaneOnePlatter = (function() {
             if (play === undefined) {
                 play = e;
             }
-            if (!isNumber(r) || !isNumber(t) || !isNonNegative(e) || !isNumber(ticks) || !isNumber(play) ||
+            if (!isNumber(r) || !isNumber(t) || !isNumber(e) || !isNumber(ticks) || !isNumber(play) ||
                 (lastUs !== null && t < lastUs)) {
                 return null;
             }
             stats.updates++;
-            if (e > 0 && !(lastE > 0)) {
+            if (e !== 0 && lastE === 0) {
                 eRoseUs = t;
             }
             if (e !== lastE) {
                 oldE = lastE;
                 eChangedUs = t;
             }
-            const dev = e > 0 ? r / e - 1 : NaN;
+            const dev = e !== 0 ? r / e - 1 : NaN;
             // RETARGET_MS: right after an expectedRatio change the at-speed band also covers the old value.
             let devAtSpeed = Math.abs(dev);
-            if (retargetUs > 0 && e > 0 && oldE > 0 && t - eChangedUs < retargetUs) {
+            if (retargetUs > 0 && e !== 0 && oldE !== 0 && t - eChangedUs < retargetUs) {
                 devAtSpeed = Math.min(devAtSpeed, Math.abs(r / oldE - 1));
             }
-            track("band", e > 0 && Math.abs(dev) <= handbackTol, t);
-            track("out", e > 0 && devAtSpeed > takeoverTol, t);
+            track("band", e !== 0 && Math.abs(dev) <= handbackTol, t);
+            track("out", e !== 0 && devAtSpeed > takeoverTol, t);
             track("still", e === 0 && Math.abs(r) <= stoppedRatio, t);
             track("move", e === 0 && Math.abs(r) > moveRatio, t);
-            track("low", e > 0 && Math.abs(r) <= heldRatio, t);
+            track("low", e !== 0 && Math.abs(r) <= heldRatio, t);
 
             const from = state;
             const to = next(r, e, dev, t);
@@ -873,7 +898,8 @@ var RaneOnePlatter = (function() {
             let position;
             if (wasClock) {
                 clockPosition += lastPlay * nominal * (lastUs === null ? 0 : (t - lastUs) / 1e6);
-                const advance = Math.max(0, clockPosition - tickClock); // the clock's play since the last tick
+                const d = lastPlay < 0 ? -1 : 1; // D29: the clock's direction
+                const advance = Math.max(0, d * (clockPosition - tickClock)); // the clock's play since the last tick
                 const silent = from === "motor_at_speed" && t - tickUs >= stallUs;
                 if (ticks !== lastTicks) {
                     tickUs = t;
@@ -883,13 +909,14 @@ var RaneOnePlatter = (function() {
                 if (!isClock) {
                     takeoverPosition = position;
                     takeoverTicks = ticks;
+                    dir = d;
                     peak = 0;
                     absorb = 0;
                     armed = 0;
                     if (silent && ticks === lastTicks) {
                         armed = advance;
                     } else if (silent && untrusted) {
-                        absorb = Math.max(0, advance - (ticks - lastTicks));
+                        absorb = Math.max(0, advance - d * (ticks - lastTicks));
                         burstEndUs = t + burstUs;
                     }
                 }
@@ -903,8 +930,8 @@ var RaneOnePlatter = (function() {
                 if (absorb > 0 && t > burstEndUs) {
                     absorb = Math.min(absorb, Math.max(0, peak));
                 }
-                peak = Math.max(peak, moved);
-                position = takeoverPosition + moved - Math.min(absorb, peak);
+                peak = Math.max(peak, dir * moved);
+                position = takeoverPosition + moved - dir * Math.min(absorb, peak);
                 if (isClock) {
                     clockPosition = position;
                     tickUs = t;
