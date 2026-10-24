@@ -15,6 +15,76 @@ over the spec on scope: **M5 then M6, nothing else, no M7 platter wiring.**
 
 ---
 
+### 2026-10-24 verify M5
+
+Re-ran every step; `npm test` 1056/1056 pass (exit 0). Nothing sent to the One, no Mixxx run.
+
+| Feature | Step | What you ran or read | What you saw | Holds |
+|---|---|---|---|---|
+| M5-01 | 1 | `grep '^## '` of docs/plans/2026-10-24-M5-truth.md | Sections Questions, Tool changes, Constants to re-check, Hardware round 2 candidates, Done when all present; Questions is a table with take, command, destination columns | yes |
+| M5-01 | 2 | Read the Questions table | Rows A1–A6, 1–7, B1–B10 with takes 09/13, 12/13/21, 17/31, 07/12/29, 10/14, 15/17 vs 18/21, 23/24, 25, 26, 01; 16 and 22 marked `not data` with Michael's no-hardware-33/45 reason | yes |
+| M5-01 | 3 | Compared the table's keys to `DEFAULTS` (mapping/rane-one-platter.js:131) | Every key listed, each with a take or `no take`/UNVERIFIED | yes |
+| M5-01 | 4 | Read docs/decisions.md D1, D25, D26 | D1 has no `*default*` and carries the `(Updated in place 2026-10-24: Michael settled hybrid)` line; D25 names the 11 keys; D26 *default* says 33⅓ only, RPM_45 unused, nothing sent; D27 is the next free number in the plan | yes |
+| M5-01 | 5 | Read spec §5 M7, §7 and line 3; `flatpak info`, grep `<settings>` | M7 bullet exists with the Spectra file, which exists in the Flatpak; 13 shipped mappings contain `<settings>`; §7 no longer asks about D1 or Serato; status line names the run | yes |
+| M5-01 | 6 | Read the plan's Tool changes | `--deck 1\|2` (ch 1/2, note 0) named; analysis doc named docs/research/2026-10-24-census-analysis.md | yes |
+| M5-01 | 7 | `npm test` | 1056 pass, 0 fail | yes |
+| M5-02 | 1 | Read tests/analyze-platter.test.mjs:232–284 and tests/platter-run.test.mjs:304–378; ran the three files | Twin tests assert deck 2 on channel 2 equals deck 1 on channel 1; `--deck 3` exits 2; all pass | yes |
+| M5-02 | 2 | `tools/analyze-platter 12-hand-d2-slow.jsonl --deck 2`, and without `--deck` | Deck 2: CC 6 deltas −1 ×2870, +1 ×3198 (of 6631), net −4; without it: 0 CC 6 messages ("other deck (ch 2): 6631 CC 6 … not analysed"); help says default 1 | yes |
+| M5-02 | 3 | `tools/platter-run 21-motor-d2-33.jsonl --deck 2` | Runs to the end; "0 timer unwrap errors"; "control flips under 20 ms: 0" | yes |
+| M5-02 | 4 | Both tools `--help`, `node --test tests/tools-usage.test.mjs` | Both document `--deck`, channel and Play note per deck, cite takes 12 and 21; usage test passes | yes |
+| M5-02 | 5 | `npm test` | green | yes |
+| M5-03 | 1 | Re-ran the map command from the CSV's first line into /tmp, and the `--diff` command; read commit b5c2b5f | `diff` of the map and the MK2 diff against the committed files: no differences; tool says 134 rows; commit message states 134 rows; diff has its command in a comment line | yes |
+| M5-03 | 2 | Checked reference/rane-one-mk1-controls.csv with a node script | Header `status,channel,number,name,evidence,confidence`; every one of the 134 map rows has exactly one controls row (141 rows total); confidence capture 57 / mk2 72 / unknown 12; Play, Range 43, fader CC 9, strip CCs, Slip note 10 ch 5/6 are `capture` with take times | yes |
+| M5-03 | 3 | Read controls rows for Shift and pads (`awk`, `grep`) | `90,16,50,Shift` capture (03@9.59–131.45); pad-mode notes 0, 7, 11, 12, 13 with MK2 mode names, marked `mk2`; shift layers listed | yes |
+| M5-03 | 4 | Read analysis doc § Census and § Power-on dump; `tools/take-events 01-power-on.jsonl --json` | Per-channel table, notes with no release, 14-bit pairs CC 9/41, FX rows matched to take 02's note; I counted 193 messages in take 01 with channels 1, 2, 5, 6, 9, 10, 15, 16 as the doc says; CLAUDE.md note comparison present | yes |
+| M5-03 | 5 | Ran the map reproduction myself (step 1); read tests/census-map.test.mjs header | Byte-for-byte reproduction holds; the test asserts it and the one-row-per-control check | yes |
+| M5-03 | 6 | `npm test` | green | yes |
+| M5-04 | 1 | `tools/analyze-platter 09-hand-d1-ten.jsonl`; `13-hand-d2-ten.jsonl --deck 2`; doc lines 187–220 | Net +36008 and +35987 as briefed; doc gives 3599.4/3600.8 and 3598.7 per turn, excludes 3584, discusses 3598 via the revolution period, mark error from Michael's note | yes |
+| M5-04 | 2 | Doc lines 222–262 (saturation) and D23/D24 text in decisions.md | Counts per take given (band 16,304–16,381: 5, not the plan's 0; −1 under 5.8 ms: 2 host gaps, 0 by device time) with explanation; states "saturation confirmed, with one exception"; D23 amendment recorded. Plan's "expected 0" was not met but is reported and amended | yes |
+| M5-04 | 3 | `tools/take-events 10-hand-d1-touch.jsonl` and `14-…` | 12 and 6 messages, all CC 6 + pitch bend pairs on ch 1/2; no touch message; spec §2 line 34 marked VERIFIED for vinyl-top taps, with motor-on/edge UNVERIFIED | yes |
+| M5-04 | 4 | Doc line 315 and grep | Takes 11 and 30: hand turns with Shift held, nothing new, with counts | yes |
+| M5-04 | 5 | Read tests/platter-decoder.test.mjs:438–460 | 09 → 0 unwrap errors, ticks 36008; 13 under ch 2 → +35,987, 0 errors, deck 1 sees none; 12 → 0 unwrap errors; all pass | yes |
+| M5-04 | 6 | Read header of mapping/rane-one-platter.js lines 9–26 | TICKS_PER_REV, TICK_MOD, TIMER_MOD, TIMER_MARKER_MIN and deck 2 channel cite census takes | yes |
+| M5-04 | 7 | `npm test` | green | yes |
+| M5-05 | 1 | `tools/analyze-platter` 15 (`--phases 4-63`) and 21 (`--deck 2`); doc lines 359–406 | 15 net −126082, timer 2,822,403/s; 21 net +125540, 2,822,501/s (0.0036 % off 2,822,400, within 0.01 %); doc gives rpm 33.318 / 33.273, per-message ranges | yes |
+| M5-05 | 2 | Doc lines 434–458 (hold) | 17 and 31: msgs/s 16.4 and 10.2, CC 6 ±1 histogram, 100 % markers, HELD_RATIO window reading 0.0175 / 0.0125 vs quick capture's 16/s | yes |
+| M5-05 | 3 | Doc line 460+ (stopped); `platter-run-all` ends for 19/20/33/34 | Max ratio over 200 ms windows and roll-back stated (≤ 0.015), STOPPED_RATIO margin stated; all four end `stopped` | yes |
+| M5-05 | 4 | `tools/platter-windows` 19 and 20 with `--cross`; doc lines 482–527 | My crossings (19: 0.99 at 38 ms, 0.1 at 386 ms; 20: 0.99 at 128 ms, 0.1 at 6.28 s) match the doc's tables; spin-up 261–272 ms, SPINUP_MS/HELD_START_MS/T8 get numbers | yes |
+| M5-05 | 5 | `tools/platter-windows 32-… --cross -0.5,-0.4`; doc lines 529–552 | Backspin 32: −0.5 crossed at 1.845 s, −0.4 at 1.807 s as in the doc; min ratios −2.154 / −2.346, times under −0.5/−0.4 and re-acceleration tabulated, BACKSPIN constants judged | yes |
+| M5-05 | 6 | `tools/take-events 25-motor-toggle.jsonl --no-platter`; doc § Shift+Slip and lines 419–432 | Sequence matches doc (Shift 16:50, note 10 ch 5/6, `cc ch15 96` 127/0 at 34.571/37.606 s); doc says nothing sent and that motor-off mode rests on Michael's account; reverse pad marked UNVERIFIED, round 2 step 4 | yes |
+| M5-05 | 7 | `take-events` times in take 25; doc table lines 337–351; controls CSV | Note-on times (15: 1.774, 21: 2.103, 23: 3.368, 24: 1.979) match; CSV "Deck N Play" confidence `capture` | yes |
+| M5-05 | 8 | Read tests/platter-speed.test.mjs:418–440 | Asserts 21 at +1.00 ± 0.01 and 15 at −1.00 ± 0.01 in every 1 s window, span ratios +0.99820 / −0.99954 | yes |
+| M5-05 | 9 | `npm test` | green | yes |
+| M5-06 | 1 | `tools/fader-sweeps 23-pitch-d1.jsonl`, `24-pitch-d2.jsonl --deck 2`; doc § Pitch fader and Range | Per sweep: values 16383/8192/0, ratios, Range presses (note 43 at 46.363 / 65.640 s on 23; 26.690 / 42.336 on 24); range ±50 % stated | yes |
+| M5-06 | 2 | Doc lines 700+ | States Range sends only note 43 and the motor mapping did not change between sweeps | yes |
+| M5-06 | 3 | `fader-sweeps` lag section; doc | Lag fit 25 ms (device) / 35 ms (estimator), steep sections 8–46 ms; RETARGET_MS recommendation (keep 0, read the fader late via FADER_LAG_MS) | yes |
+| M5-06 | 4 | `fader-sweeps 24-pitch-d2.jsonl --deck 2`; tests/platter-fader.test.mjs:83–100 | `motorRatioFromFader` exists and deck 1 holds are all within 0.5 %, but deck 2's bottom (0) holds read 0.46379, 0.49588, 0.49346 against 0.5 (−7.24 %, −0.82 %, −1.31 %); the test asserts that sag instead of ±0.5 %. Step says the top, centre and bottom of 23 **and 24** are within ±0.5 % | **no** |
+| M5-06 | 5 | decisions.md D27 | D27 *default* names rateRange 0.5, raw fader via `motorRatioFromFader` read FADER_LAG_MS late, alternative and `To undo` | yes |
+| M5-06 | 6 | `npm test` | green | yes |
+| M5-07 | 1 | `git log` M5-07 commit 8c51051; read tests | No existing value changed; one new key MARKER_GLITCH_FRACTION none → 0.25 with take citations, D28; message says tests failed first (I did not re-run the red state); constants no take covers say round 2/M7 | yes |
+| M5-07 | 2 | Read tests/platter-state.test.mjs:859–912; ran it | D25 test with TAKEOVER_TOL 0.06, HANDBACK_TOL 0.02, TAKEOVER_MS 40, SETTLE_MS 400 against defaults on one step script; invalid overrides fall back without throwing; pair-breaking falls back; 85 pass | yes |
+| M5-07 | 3 | Header lines 8–60; `node --test tests/platter-pure.test.mjs` | Header names TUNABLE and each D25 key with takes; pure test passes | yes |
+| M5-07 | 4 | Read plan `Constants to re-check` | Every DEFAULTS key has an Outcome (confirmed / changed old → new / UNVERIFIED round 2) | yes |
+| M5-07 | 5 | `npm test` | green | yes |
+| M5-08 | 1 | `tools/platter-run-all`; doc § Platter runs table | 24 takes 07–15, 17–21, 23–26, 29–34, each with command, states and glitch count; the script is re-runnable | yes |
+| M5-08 | 2 | Same run output | "glitches 0" on every take; "24 takes: 0 control flips under 20 ms" | yes |
+| M5-08 | 3 | Run output and tests/platter-run.test.mjs:403–455 | 18 and 32 reach `backspin`; 17 and 31 reach `held`; 19/20/33/34 end `stopped`; 15 and 21 `motor_at_speed` to the end (test line 438 with −1 for 15); 25 ends `stopped` 43.180; tests pin each | yes |
+| M5-08 | 4 | Doc lines 892–905 and run output | WRAP_JUMP check: largest shrink 08 1.40×, 29 2.63× (1.34× after a gap), 0 unwrap errors, 1.8 stands | yes |
+| M5-08 | 5 | `npm test` | green | yes |
+| M5-09 | 1 | Read HARDWARE-TESTS.md `## Round 2` | 9 steps, 14.5 min total; includes FX with Shift, Play hold 1 s per deck, contour knob and both reverse switches, reverse pad per deck, torque HIGH take, five vinyl taps and five platter-edge taps with times, step 9 prints the `unknown`/`mk2` rows (12 + 72, matching my count), INBOX instructions | yes |
+| M5-09 | 2 | `tools/capture-session --help` / `--list`; section text | Tool has no option for another list (48 lines in `--list`); the section says why steps are by hand and writes out `rec` helper with `tools/capture --port 'Rane ONE MIDI 1' --seconds N --out` | yes |
+| M5-09 | 3 | Read spec §5 M5 Answers and §2 | A1–A6, torque, items 1–7 each with takes or UNVERIFIED plus round 2 step; D26 named; §2 covers deck 2, 45 rpm, torque LOW, touch | yes |
+| M5-09 | 4 | Read progress M5-09 entry | "Question for Michael: can you do Round 2 (about 14 min …)?" | yes |
+| M5-09 | 5 | `npm test` | green | yes |
+| M5-10 | 1 | `ls reviews/`, read M5-findings.md | M5.diff (6398 lines) and M5-findings.md exist; 0 Critical, 3 Important each with a failing test in tests/m5-review.test.mjs and fixing commit 7dcf65b; simplifications listed | yes |
+| M5-10 | 2 | Re-derived 10 numbers myself | 09 +36008, 13 +35987, 15 −126082, 21 +125540, 15/21 timer rates, 19/20 spin-down crossings, 32 backspin crossings, 23 and 24 fader holds, 25 events, 01 count 193: all match the doc | yes |
+| M5-10 | 3 | Header vs DEFAULTS keys; `node --check`; platter-pure test | Every key appears in the header with a take or UNVERIFIED/round 2; check and test pass | yes |
+| M5-10 | 4 | Spec §5 M5, decisions.md | M5 marked "Done 2026-10-24" with links to plan, analysis, M5-findings; D25–D29 each have a `To undo` | yes |
+| M5-10 | 5 | `npm test` | green | yes |
+
+**Result: 9 features hold, 1 fails (M5-06 step 4, deck 2's bottom-end holds are 0.8–7.3 % under the function, not within ±0.5 %; the doc and test record the sag honestly, but the step as written does not hold). `passes` set to false for M5-06 only.**
+
+
 ### 2026-10-24 05:11 · M5-10 · passes
 
 - `reviews/M5-findings.md` written. `reviews/M5.diff` is the run's start (fad1f45) to M5-09 (91452cf), harness files left out, `cmp`-identical. One Opus reviewer: **0 Critical, 3 Important, 10 minor**. All fixed in **7dcf65b**; the Important ones went test-first (`tests/m5-review.test.mjs`, 3 tests, each red on the doc assertion). **I1**: no census take goes `stopped → held`, so T5a/T6 (held through Play) and D24 are UNVERIFIED. Round 2 step 2 now covers it (round 14.3 → 14.5 min). **I2**: `HANDBACK_TOL` against 1.0 is 45 of 21's 1,180 windows, not 20 (20 is off the mean). **I3**: spec A3's motor-off mode is UNVERIFIED by capture.
