@@ -165,7 +165,7 @@
         "docs/spec.md §5 M5 is marked done with the date and links the plan, the analysis document and M5-findings.md; docs/decisions.md's new entries from this milestone each have a `To undo` line.",
         "npm test is green."
       ],
-      "passes": false
+      "passes": true
     },
     {
       "id": "M6-01",

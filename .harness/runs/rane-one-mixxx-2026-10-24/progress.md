@@ -15,6 +15,15 @@ over the spec on scope: **M5 then M6, nothing else, no M7 platter wiring.**
 
 ---
 
+### 2026-10-24 05:11 · M5-10 · passes
+
+- `reviews/M5-findings.md` written. `reviews/M5.diff` is the run's start (fad1f45) to M5-09 (91452cf), harness files left out, `cmp`-identical. One Opus reviewer: **0 Critical, 3 Important, 10 minor**. All fixed in **7dcf65b**; the Important ones went test-first (`tests/m5-review.test.mjs`, 3 tests, each red on the doc assertion). **I1**: no census take goes `stopped → held`, so T5a/T6 (held through Play) and D24 are UNVERIFIED. Round 2 step 2 now covers it (round 14.3 → 14.5 min). **I2**: `HANDBACK_TOL` against 1.0 is 45 of 21's 1,180 windows, not 20 (20 is off the mean). **I3**: spec A3's motor-off mode is UNVERIFIED by capture.
+- Minors fixed: A1 deck/period, D25/D27 wording, D1 `To undo`, stale UNVERIFIEDs in 4 files, 23 → 24 ms, take 24 metrics, reverse-control conflict. Simplifications in e2c7eea (`NOMINAL` once, `timedDelta`, the decoder's `shrink`); `platter-run-all`/`platter-windows`/`fader-sweeps` JSON is byte-identical. The rest is deferred to M9.
+- Verified: ten doc numbers (hand 09/13/07/29, motor 15/21/17/31/18/32, pitch 23/24, census map) re-derived, all MATCH. `node --check` and `tests/platter-pure.test.mjs` pass; the header tests fail on the M5-09 header. `check.sh` green, tests 1053 → 1056. Nothing sent to the One; Mixxx not run.
+- Next: M6. Next free decision **D30**. For M7: log `glitchMarkers` (D28); `FADER_LAG_MS` is not in `TUNABLE`.
+- Question for Michael: round 2 step 2 now asks you to hold the record still while pressing Play (+6 s per deck). OK?
+- Proposed change: CLAUDE.md says "settled: D1–D8, D13", but D25 is yours and settled too. Add D25?
+
 ### 2026-10-24 10:05 · M5-09 · passes
 
 - `HARDWARE-TESTS.md` gains **`## Round 2`**: 9 steps, **14.3 min** (13.3 plus 1 min setup), by-hand `tools/capture --port 'Rane ONE MIDI 1' --seconds N` commands (a `rec` helper), because `tools/capture-session`'s list is fixed at 34 recordings. Covers FX with Shift, Play/Shift+Play per deck, the deck contour section, the reverse pad per deck, 5 taps on the vinyl top and 5 on the platter edge per deck at timed seconds, torque HIGH takes (both decks, with the record and the platter edge held, deck 2 at the fader's bottom), the fader's fast end and a fast slam, and the 84 `unknown`/`mk2` rows of the controls CSV by name. 3 optional extras (replug, motor-off mode with Play, deck 2 sag) are not counted. The section ends with what to write in INBOX.md.
