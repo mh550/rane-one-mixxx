@@ -8,7 +8,7 @@
 - **Status:** facts about one unit on one evening. Where a take can't settle something it says UNVERIFIED and why;
   where it contradicts `2026-10-19-prior-art.md` or the MK2 djay map, the capture wins.
 - **Written by:** M5-03 (Census, Power-on dump, Strip search), M5-04 (Platter format), M5-05 (Motor, Shift+Slip and Stop
-  Time, Other deck's stray pairs, Not data). The other sections are filled by the feature named
+  Time, Other deck's stray pairs, Not data), M5-06 (Pitch fader and Range). The other sections are filled by the feature named
   in each.
 
 ## Census
@@ -608,9 +608,146 @@ before 21) and 61 (deck 1, end of 20). Stop Time with Shift: not captured (round
 
 ## Pitch fader and Range
 
-M5-06 fills this section. From the census (M5-03): Range is note 43 on the deck's channel, pressed twice in 23
-(46.36 s, 65.64 s) and twice in 24 (26.69 s, 42.34 s), each between two fader sweeps; Shift+Range sends note 13
-(MK2: key lock).
+Written by M5-06 (plan question B6). Commands: `tools/fader-sweeps <take> [--deck 2] [--json]` (new: every stretch
+where the fader stood still for 400 ms or more, the core's `motorRatioFromFader` there, the platter's device-timed
+ratio from 300 ms after the fader stopped, the 1-Euro estimator's mean and its lowest and highest 200 ms window, the
+Range presses and every other message, and the lag fit) and `tools/platter-run <take> [--deck 2] --expected
+fader[:<ms>]` (new: expectedRatio toggled by Play and, while on, the fader's ratio `<ms>` ago). Takes 23 (deck 1) and
+24 (deck 2), torque LOW, Stop Time at 12 o'clock; Michael's prompt was "to one end, then to the other end, then
+back to centre", three times, Range pressed between the runs.
+
+**The fader is a 14-bit pair, CC 9 (MSB) then CC 41 (LSB), on the deck's channel,** always adjacent with CC 9 first
+and almost always in the same µs (23: 4,476 pairs on ch 1, 24: 4,150 on ch 2; 9 and 11 have the LSB 20–190 µs later,
+e.g. 23 at 37.737299 → 37.737359 s), so a value is `CC 9 << 7 | CC 41`, taken on the LSB. **The firmware snaps
+three zones** (every value either take sends, from `fader-sweeps --json`'s holds and a one-off `node` count of the
+values): the bottom end reads 0 and the next value up is 19 (1–18 never appear, both takes); the top reads 16,383
+and the next value down is 16,252 (23) or 16,253 (24) (16,254–16,382 never appear); and the centre detent reads
+exactly 8,192: all 12 times the fader reaches the centre it reads 8,192, the 10 times it crosses to the other side
+too, even at 20–26 counts a step (24 at 33.580
+s: 8,218 → 8,192 → 8,166), and 8,191, 8,193, 8,194 and 8,196 never appear (8,195 once in 24). So there is a small
+centre dead band and end zones in the MIDI; the motor follows the values (the holds below), so the mapping just maps
+the value. The power-on dump reports 8,192 on both decks (01 at 1.999 s), but **a take gets no fader value until the
+fader moves** (23's first at 11.499 s, 24's at 8.362 s): the host can't know where it is before that. A moving
+fader sends a value every 8 ms (deck 1, median; 95 % within 20.1 ms) or 6 ms (deck 2; 95 % within 16.0 ms), a median
+21–22 counts apart; the fastest 100 ms of either take moves 781 (23) and 1,212 (24) counts, 0.048 and 0.074 of
+ratio: these were slow sweeps.
+
+**The holds** (`tools/fader-sweeps 23-pitch-d1.jsonl`, `… 24-pitch-d2.jsonl --deck 2`). "Device" is the platter's
+device-timed ratio over the hold after its first 300 ms; "estimator" is the 1-Euro's mean over the same stretch and
+the range of its 200 ms window means; "off" is device against `motorRatioFromFader`:
+
+| Take | Sweep | Fader (s) | Value | Function | Device | Off | Estimator mean (200 ms windows) |
+|---|---|---|---|---|---|---|---|
+| 23 | 1 | 19.086–22.059 | 16383 | 1.5 | 1.49929 | −0.05 % | 1.49929 (1.49784–1.50085) |
+| 23 | 1 | 27.075–28.534 | 8192 | 1 | 0.99948 | −0.05 % | 0.99948 (0.99893–1.00031) |
+| 23 | 1 | 34.514–36.661 | 0 | 0.5 | 0.49983 | −0.03 % | 0.49985 (0.49915–0.50032) |
+| 23 | 1 | 40.958–48.149 | 8192 | 1 | 0.99946 | −0.05 % | 0.99945 (0.99825–1.00067) |
+| 23 | 2 | 51.907–53.823 | 16383 | 1.5 | 1.49916 | −0.06 % | 1.49920 (1.49781–1.50064) |
+| 23 | 2 | 56.751–58.073 | 8192 | 1 | 0.99954 | −0.05 % | 0.99952 (0.99820–1.00047) |
+| 23 | 2 | 61.489–62.879 | 0 | 0.5 | 0.49953 | −0.09 % | 0.49952 (0.49888–0.49988) |
+| 23 | 2 | 64.357–66.939 | 8192 | 1 | 0.99973 | −0.03 % | 0.99972 (0.99873–1.00090) |
+| 23 | 3 | 69.749–71.163 | 16383 | 1.5 | 1.49915 | −0.06 % | 1.49914 (1.49806–1.50005) |
+| 23 | 3 | 73.101–73.654 | 8192 | 1 | 0.99787 | −0.21 % | 0.99786 (one window) |
+| 23 | 3 | 76.685–77.584 | 0 | 0.5 | 0.49976 | −0.05 % | 0.49978 (0.49975–0.49978) |
+| 23 | 3 | 79.704–83.354 | 8192 | 1 | 0.99957 | −0.04 % | 0.99957 (0.99852–1.00088) |
+| 24 | 1 | 13.136–15.091 | 16383 | 1.5 | 1.49807 | −0.13 % | 1.49806 (1.49348–1.50102) |
+| 24 | 1 | 16.734–17.169 | 8192 | 1 | 0.99543 | −0.46 % | 0.99515 (under one window) |
+| 24 | 1 | 20.824–22.400 | 0 | 0.5 | **0.46379** | **−7.24 %** | 0.46367 (0.45892–0.46779) |
+| 24 | 1 | 24.638–27.925 | 8192 | 1 | 0.99887 | −0.11 % | 0.99891 (0.99242–1.00572) |
+| 24 | 2 | 30.947–32.304 | 16383 | 1.5 | 1.49938 | −0.04 % | 1.49941 (1.49713–1.50264) |
+| 24 | 2 | 36.701–38.384 | 0 | 0.5 | 0.49588 | −0.82 % | 0.49599 (0.49007–0.50066) |
+| 24 | 2 | 40.572–43.719 | 8192 | 1 | 0.99651 | −0.35 % | 0.99645 (0.98589–1.00579) |
+| 24 | 3 | 46.971–48.447 | 16383 | 1.5 | 1.49917 | −0.06 % | 1.49918 (1.49858–1.50028) |
+| 24 | 3 | 51.347–52.741 | 0 | 0.5 | 0.49346 | −1.31 % | 0.49361 (0.48854–0.49987) |
+| 24 | 3 | 54.666–57.453 | 8192 | 1 | 0.99619 | −0.38 % | 0.99621 (0.98803–1.00474) |
+
+(Deck 2 never held the fader at the centre between sweep 2's top and bottom: it passed through, so sweep 2 of 24 has
+no centre row.)
+
+- **The range is ±50 % on both decks, in every sweep: 16,383 turns the platter at 1.5× (50 rpm), 0 at 0.5×
+  (16⅔ rpm), 8,192 at 1×.** Deck 1's holds are all within 0.21 % of `1 + 0.5 × (value − 8192)/8192` (8191 above the
+  centre), and within 0.09 % but for the 0.55 s centre hold at 73.1 s; they sit 0.03–0.09 % under it, which is deck 1's
+  0.05 % slow centre (§ Motor) carried across the range: the motor's ratio is its centre speed times the fader's.
+  Deck 2's top and centre holds are within 0.46 %.
+- **16,383 is the fast end** (`FADER_DIRECTION` +1). Which physical end of the fader that is, top or bottom, the takes
+  can't say: the prompt said "one end", both decks went to 16,383 first, and no note records where Michael's hand
+  was. UNVERIFIED (round 2: move the fader to the top, say so). For the mapping it doesn't matter: it maps the value,
+  and the motor follows the value.
+- **Deck 2 sags at the slow end.** At 0 it reads 0.464 (sweep 1), 0.496 and 0.493: 0.8–7.2 % under 0.5×. The
+  device ratio of 200 ms windows shows it reaching 0.5000 and then falling away (`tools/platter-windows 24-pitch-d2.jsonl
+  --deck 2 --from 51.2 --to 52.8`: 0.5002, 0.5000, 0.4994, then 0.4948, 0.4869; `--from 20.6 --to 22.6`: from 0.5019
+  down to 0.4557). Over the whole take, at the best-fit delay below, deck 2's 10 ms windows run a mean 2.80 % and
+  3.11 % under its centre speed × the function in the fader's bottom two eighths (0–4,095), 1.27 % in the third and
+  0.32 % in the fourth, and within 0.31 % in the top four; deck 1's are within 0.15 % in every eighth (`fader-sweeps`,
+  "off the fit" line). So deck 2's sag (§ Motor: dips to 0.9755 at the centre) is worse when it turns
+  slowly, at torque LOW. Whether torque HIGH fixes it is UNVERIFIED (round 2). No function of the fader value can fit
+  three different speeds at one value, so `tests/platter-fader.test.mjs` pins deck 2's bottom as it is: 0.8–7.3 %
+  under 0.5×, never over, and within 0.5 % of 0.5× for a 200 ms window before the sag in sweep 3.
+
+**Range sends note 43 and nothing else, and changes nothing on the motor.** `tools/fader-sweeps` lists every message
+that is not a platter pair or the deck's fader: in each take exactly one Play press (note 0: 23 at 3.368 s, 24 at
+1.979 s) and two Range presses (note 43 on the deck's channel: 23 at 46.363 s for 160 ms and 65.640 s for 140 ms; 24 at
+26.690 s for 220 ms and 42.336 s for 170 ms), on and off each. No CC, no other note, no LED-state reply. The fader
+keeps sending the same 0–16,383 after each press, and each end turns the platter at the same speed in all three
+sweeps: deck 1's top 1.49929, 1.49916, 1.49915 (spread 0.01 %) and bottom 0.49983, 0.49953, 0.49976 (0.06 %); deck 2's top
+1.49807, 1.49938, 1.49917. This is what Michael saw: no platter difference between Range settings. So on the MK1 the
+Range button is a host-side setting (Serato's software range); the motor's range is fixed at ±50 %. Shift+Range is
+note 13 (§ Census). Whether a longer press or a press with the motor stopped does anything is UNVERIFIED and not
+needed: the motor ignored two presses with it running.
+
+**The motor's lag behind the fader.** The fader's slow sweeps have no true steps, so two measures:
+
+- **Best fit:** the delay `d` for which the centre speed × `motorRatioFromFader(fader at t − d)` best fits the
+  platter's 10 ms device windows, over the whole take: **25 ms on deck 1** (rms 0.0017; 0 ms 0.0034, 50 ms 0.0036,
+  100 ms 0.0095) and **45 ms on deck 2** (rms 0.0130, most of it the sag; 0 ms 0.0157, 100 ms 0.0163). Deck 2's is
+  weakly set: 40–55 ms all fit within 0.0001 (a one-off fit above the centre only gives 35–40 ms). The same fit on
+  every estimator update, which is what the state machine compares, gives **35 ms and 55 ms** (rms 0.0015, 0.0129):
+  the 1-Euro adds about 10 ms.
+- **The steepest sections:** the six steepest 100 ms of each take (at least 3 s apart), from the fader's first
+  message: the fader's ratio covers 90 % of its change in 88–96 ms (by construction on a slow ramp: the sections are
+  100 ms long), the platter in 102–136 ms on deck 1 (lag 8–46
+  ms: 54.82, 59.21, 63.94, 67.86, 71.56, 77.81 s give 8, 18, 37, 28, 34, 46 ms) and 136–226 ms on deck 2 (lag 46, 56
+  and 60 ms above the centre at 15.37, 32.84, 49.00 s; 72, 118 and 136 ms below it at 53.84, 39.22, 22.50 s, where the
+  sag slows the climb). Each lag includes 4–6 ms of the centred 10 ms window and is not corrected for it
+  (`tests/fader-sweeps.test.mjs` reads a 40 ms synthetic lag as 46), so deck 1's are about 3–41 ms.
+
+So the motor follows the fader 20–50 ms behind it above the centre, and up to ~140 ms on deck 2 below it. The
+sweeps were slow (≤ 0.074 of ratio per 100 ms); a fast slam of the fader is not in the takes, and the motor's
+spin-up (0 → 0.99 in 261–272 ms, § Motor, about 4× per second) bounds how fast a slam can be followed.
+
+**What it means for the switch-over (`FADER_LAG_MS`, `RETARGET_MS`).** With expectedRatio following the fader
+(`tools/platter-run <take> [--deck 2] --expected fader:<ms>` counts the takeovers, the entries to `scratching`; the
+`RETARGET_MS` 50 rows and the largest deviation that every update of some 10 ms (`TAKEOVER_MS`) after 5 s keeps are a
+one-off `node` read of `runCore` with `faderExpected`, the functions behind that option, pinned in
+`tests/platter-fader.test.mjs`):
+
+| Fader read | 23, deck 1: takeovers | largest 10 ms deviation | 24, deck 2: takeovers | with `RETARGET_MS` 50 |
+|---|---|---|---|---|
+| now | 1 (77.668 s, a slow rise at 0.52×) | 3.79 % | 7 (20.97, 24.11, 35.33, 37.98, 49.09, 52.19, 52.64 s) | 7 |
+| 25 ms late | 0 | 2.28 % | 6 | 5 |
+| **35 ms late** | **0** | **1.65 %** | 6 | 6 |
+| 45 ms late | 0 | 1.01 % | 7 | 7 |
+| 50 ms late | 0 | 0.93 % | 7 | 7 |
+
+(`TAKEOVER_TOL` is 3 %, `TAKEOVER_MS` 10.) **The lag is handled by reading the fader late, not by `RETARGET_MS`:**
+`RETARGET_MS` keeps only the expectedRatio from before the *last* change, and a moving fader changes it every 6–8 ms,
+so 50–300 ms remove a takeover only at 25 ms on deck 2 (6 → 5) and nowhere else, and with the fader read now they
+only move deck 1's by 11 ms. **Recommendation, now `DEFAULTS.FADER_LAG_MS` 35** (for the M7 glue; the core doesn't
+read it): the estimator-path fit on deck 1, where 23 keeps 1.35 % of margin against the 3 % tolerance; 25 ms keeps
+only 0.72 % and a faster move than these slow sweeps would cross it. `RETARGET_MS` stays 0. Deck 2 is not settled
+by any delay. Read 25 ms late or later, every takeover is below the centre (expectedRatio 0.50–0.91), each at −3.0
+to −3.4 %; read now, one is above it (49.09 s at 1.13×, +3.2 %: lag on a fast fall). Four sit at the bottom (0.50×:
+20.97, 37.98, 52.19, 52.64 s at every delay), the rest at 0.69–0.91× on the way down or up, where sag and lag add,
+and later reads trade some for others (35 ms: 24.1 s goes, 50.21 s comes; 45–50 ms: 18.5 and 50.2 s come). Hand-free, deck 2 below the centre is under platter control for 15.5–18.3 % of the core's
+updates after 5 s (a one-off `node` read). That needs torque HIGH (round 2) or a wider `TAKEOVER_TOL` (a D25
+setting), not a lag.
+
+**For Mixxx (D27).** Mixxx plays at `rate_ratio = 1 + rate × rateRange × rate_dir`: 2.5.6's
+`common-controller-scripts.js` (the BPM tap, lines 568–572) sets `rate = (ratio − 1) / rateRange × rate_dir`, the
+inverse, so the formula is inferred, to be checked in the M6 Mixxx run. A mapping can set `rateRange` (2.5.6's Denon
+MC4000 script cycles 0.08, 0.16 and 0.5; Traktor Kontrol S4 MK3's sets 1.0 on a long press, and uses `rate_ratio`
+as its motor platters' expected speed, the alternative D27 names). With `rateRange` 0.5, `rate_ratio` equals
+`motorRatioFromFader` (to deck 1's 0.05 % and deck 2's 0.2–0.3 % motor trim). D27 *default* records the choice.
 
 ## Strip search
 
@@ -671,4 +808,6 @@ press: their runs need `--expected`.
 M5-09 collects these. From M5-03: the MK1's printed pad-mode names; the FX1–FX6 buttons (no press message); the
 FX section with Shift; which ch 15 knob is CC 35 and which 36; the trim/EQ order of CC 22–25; the deck 1 library
 encoder with Shift; the power-on state CCs with no census row; whether the strip sends 0 on a lift; whether the
-headphone cue buttons (note 27) latch as a pair.
+headphone cue buttons (note 27) latch as a pair. From M5-06: which physical end of the pitch fader is 16,383 (the fast
+end); the motor's lag on a fast fader move (23/24 are slow sweeps); whether deck 2's slow-end sag goes away at torque
+HIGH (round 2 item 14 in the plan).

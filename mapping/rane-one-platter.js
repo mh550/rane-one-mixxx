@@ -64,7 +64,21 @@
 //   MOVE_RATIO 0.05             UNVERIFIED. Capture: above the 0.018 wander, below the 0.1-0.45 hand turns (2-15 s).
 //   BURST_MS 20                 UNVERIFIED (M7: how Mixxx hands a stall's backlog to the script): D24's burst window.
 //                               A backlog spread at 50 us per message (8 ms for 80 ms) needs more than 2 ms.
-//   RETARGET_MS 0 (off)         UNVERIFIED: only for a motor that follows the pitch fader with lag (spec §6 step 5).
+//   RETARGET_MS 0 (off)         census 23, 24, with expectedRatio following the fader: 50-300 ms remove no takeover
+//                               but at one fader delay (25 ms, deck 2 6 -> 5; none at 0, 35, 45, 50 ms), because a
+//                               moving fader sends a new value every 6-8 ms (median) and RETARGET_MS keeps only the one
+//                               before the last. Stays 0; the lag is FADER_LAG_MS's (M5-06, D27).
+//   FADER_LAG_MS 35             census 23, 24: for the glue (M7), how late to read the pitch fader for expectedRatio.
+//                               The motor follows the fader 25 ms (deck 1) / 45 ms (deck 2) behind it by device time,
+//                               and the estimator 35 / 55 ms. At 35 ms take 23 has no takeover and its largest
+//                               deviation held 10 ms is 1.65 % (3.79 % read now, 2.28 % at 25 ms) against TAKEOVER_TOL 3 %;
+//                               deck 2's takeovers (5-7 at 0-50 ms) are its slow-end sag, which no delay removes. Slow
+//                               sweeps only (<= 0.074 of ratio per 100 ms): UNVERIFIED for a fast move (round 2).
+//   MOTOR_RANGE 0.5             census 23 (deck 1), 24 (deck 2): the fader's ends turn the platter at 0.5x and
+//                               1.5x of its centre speed (deck 1 within 0.21 % in all three sweeps; deck 2's top and
+//                               centre within 0.5 %, its bottom sags to 0.46x: torque LOW), whatever Range is set to.
+//   FADER_DIRECTION 1           census 23, 24: 16383 (CC 9 = 127, CC 41 = 127) is the fast end; which physical end
+//                               that is (top or bottom) is UNVERIFIED (round 2). -1 would make 0 the fast end.
 
 var RaneOnePlatter = (function() {
     "use strict";
@@ -97,6 +111,9 @@ var RaneOnePlatter = (function() {
         MOVE_RATIO: 0.05,
         RETARGET_MS: 0,
         BURST_MS: 20,
+        FADER_LAG_MS: 35,
+        MOTOR_RANGE: 0.5,
+        FADER_DIRECTION: 1,
         FILTER: "one-euro",
         EURO_MIN_CUTOFF_HZ: 1,
         EURO_BETA: 10,
@@ -860,8 +877,28 @@ var RaneOnePlatter = (function() {
         };
     };
 
+    // The speed ratio an untouched platter turns at for a 14-bit pitch fader value (CC 9 MSB, CC 41 LSB; census 23,
+    // 24): 1 at the centre 8192, 1 - MOTOR_RANGE at the slow end and 1 + MOTOR_RANGE at the fast end, linear on
+    // each side (8192 steps below the centre, 8191 above). FADER_DIRECTION +1 makes 16383 the fast end. A value that
+    // is not an integer in 0-16383 gives null. The motor's own trim (deck 2 turns 0.2 % slow at the centre) is not
+    // in it.
+    const motorRatioFromFader = function(value14, config) {
+        if (!isInt(value14, 0, 16383)) {
+            return null;
+        }
+        const range = option(config, "MOTOR_RANGE", function(x) {
+            return isPositive(x) && x < 1;
+        }, DEFAULTS.MOTOR_RANGE);
+        const direction = option(config, "FADER_DIRECTION", function(x) {
+            return x === 1 || x === -1;
+        }, DEFAULTS.FADER_DIRECTION);
+        const x = value14 >= 8192 ? (value14 - 8192) / 8191 : (value14 - 8192) / 8192;
+        return 1 + direction * range * x;
+    };
+
     return Object.freeze({
         DEFAULTS: DEFAULTS,
+        motorRatioFromFader: motorRatioFromFader,
         createDecoder: createDecoder,
         createSpeedEstimator: createSpeedEstimator,
         createStateMachine: createStateMachine,
