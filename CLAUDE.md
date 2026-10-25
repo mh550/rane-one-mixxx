@@ -20,8 +20,8 @@ live DJ use on Mixxx 2.5.6 (Flatpak), and written to upstream standards so it ca
   If the file is gone, Michael has disarmed it: stop sending and don't ask him to re-arm it. Send only messages
   you can trace to a capture, Mixxx's docs or the MK2 djay map, never SysEx or anything firmware-shaped, and
   log what you sent in progress. Michael is usually asleep during runs: nobody will see the LEDs or the platter.
-- **Never touch Michael's real Mixxx profile** `~/.var/app/org.mixxx.Mixxx/.mixxx/` (his gig library and
-  settings). Run Mixxx only with `--settings-path ~/.var/app/org.mixxx.Mixxx/dev-profile/` (inside the Flatpak's
+- **Test in the dev profile.** The real profile `~/.var/app/org.mixxx.Mixxx/.mixxx/` is on-limits (see
+  `## On-limits`), but runs use `--settings-path ~/.var/app/org.mixxx.Mixxx/dev-profile/` (inside the Flatpak's
   own data dir, so the sandbox can reach it; `~/projects` is not visible inside the Flatpak, so mappings are
   copied into the dev profile, not symlinked).
 - **No audio to the Rane One or speakers while unattended.** Unattended audio goes to a PipeWire null sink.

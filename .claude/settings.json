@@ -2,39 +2,17 @@
   "permissions": {
     "allow": [
       "Bash(tools/:*)",
-      "Bash(lsusb:*)",
-      "Bash(amidi -l)",
-      "Bash(aconnect -l)",
-      "Bash(aconnect -i)",
-      "Bash(aconnect -o)",
-      "Bash(aseqdump:*)",
-      "Bash(arecordmidi:*)",
-      "Bash(cat /proc/asound/:*)",
       "Bash(pw-record:*)",
-      "Bash(pw-cli ls:*)",
-      "Bash(pactl list:*)",
-      "Bash(ffmpeg:*)",
-      "Bash(ffprobe:*)",
-      "Bash(flatpak run org.mixxx.Mixxx:*)",
-      "Read(~/.var/app/org.mixxx.Mixxx/**)",
-      "Edit(~/.var/app/org.mixxx.Mixxx/dev-profile/**)",
-      "Write(~/.var/app/org.mixxx.Mixxx/dev-profile/**)"
+      "Edit(~/.var/app/org.mixxx.Mixxx/**)"
     ],
     "deny": [
-      "Edit(~/.var/app/org.mixxx.Mixxx/.mixxx/**)",
-      "Write(~/.var/app/org.mixxx.Mixxx/.mixxx/**)",
-      "Bash(rm *.var/app/org.mixxx.Mixxx/.mixxx*)",
-      "Edit(~/.rane-armed)",
-      "Write(~/.rane-armed)",
-      "Bash(touch ~/.rane-armed*)",
       "Bash(amidi * -s*)",
       "Bash(amidi * -S*)",
       "Bash(amidi * --send*)",
       "Bash(aplaymidi:*)",
       "Bash(sendmidi:*)",
-      "Bash(pactl set-default-sink:*)",
-      "Bash(pactl set-default-source:*)",
-      "Bash(wpctl set-default:*)"
+      "Edit(~/.rane-armed)",
+      "Bash(touch ~/.rane-armed*)"
     ]
   }
 }
