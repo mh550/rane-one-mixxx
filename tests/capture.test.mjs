@@ -3,13 +3,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync, readFileSync, existsSync, mkdirSync, constants } from "node:fs";
+import { writeFileSync, readFileSync, existsSync, mkdirSync, constants } from "node:fs";
 import { open } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 import { readJsonl } from "../tools/lib/jsonl.mjs";
+import { tempDir } from "./helpers/temp.mjs";
 
 const TOOL = join(dirname(fileURLToPath(import.meta.url)), "..", "tools", "capture");
 
@@ -20,7 +20,7 @@ IO  hw:2,0,0  Rane ONE MIDI 1
 O   hw:3,0,0  Out Only`;
 
 function setup({ list = AMIDI_LIST } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "capture-"));
+  const dir = tempDir("capture-");
   const bin = join(dir, "bin"), snd = join(dir, "snd");
   mkdirSync(bin);
   mkdirSync(snd);
