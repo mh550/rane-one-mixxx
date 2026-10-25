@@ -4,11 +4,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
-  mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, chmodSync, symlinkSync, copyFileSync,
+  mkdirSync, writeFileSync, readFileSync, existsSync, chmodSync, symlinkSync, copyFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { tempDir } from "./helpers/temp.mjs";
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "..", "tools", "null-sink");
 const RANE = "alsa_output.usb-Rane_Rane_ONE_A-00.analog-surround-40";
@@ -64,7 +64,7 @@ const LAUNCHERS = {
 };
 
 function setup({ state = {}, launcher = "stopped", env = {} } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "null-sink-"));
+  const dir = tempDir("null-sink-");
   const bin = join(dir, "bin"), stub = join(dir, "stub"), home = join(dir, "home");
   for (const d of [bin, stub, home]) mkdirSync(d);
   writeFileSync(join(bin, "pactl"), PACTL);

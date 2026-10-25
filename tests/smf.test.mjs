@@ -2,10 +2,10 @@
 // Spec: docs/plans/2026-10-19-M2-capture-replay.md, section "SMF library".
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, readdirSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { readSmf, writeSmf, ticksToMicros, readSmfFile, writeSmfFile } from "../tools/lib/smf.mjs";
+import { tempDir } from "./helpers/temp.mjs";
 
 const chunk = (type, body) => {
   const head = Buffer.alloc(8);
@@ -197,7 +197,7 @@ test("the writer rejects what an SMF for aplaymidi can't carry, and out-of-order
 });
 
 test("readSmfFile/writeSmfFile go through a temp file and rename", () => {
-  const dir = mkdtempSync(join(tmpdir(), "smf-"));
+  const dir = tempDir("smf-");
   const path = join(dir, "x.mid");
   const events = readSmf(HAND).events.filter((e) => e.kind !== "meta");
   writeSmfFile(path, { division: 1000, tempo: 1000000, events });

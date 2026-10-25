@@ -3,12 +3,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync, existsSync, readdirSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync, existsSync, readdirSync, statSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readJsonl } from "../tools/lib/jsonl.mjs";
 import { writeSmf } from "../tools/lib/smf.mjs";
+import { tempDir } from "./helpers/temp.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const TOOL = join(ROOT, "tools", "capture-convert");
@@ -43,7 +43,7 @@ test("platter.jsonl holds 29323 CC 6, 29323 pitch bend and 4 notes, all on chann
 });
 
 test("converting platter.mid again reproduces the committed platter.jsonl byte for byte", () => {
-  const dir = mkdtempSync(join(tmpdir(), "capture-convert-"));
+  const dir = tempDir("capture-convert-");
   const out = join(dir, "platter.jsonl");
   const r = run([join(ROOT, "captures/2026-10-19-quick/platter.mid"), "--out", out], dir);
   assert.equal(r.status, 0, r.stderr);
@@ -52,7 +52,7 @@ test("converting platter.mid again reproduces the committed platter.jsonl byte f
 });
 
 function fixture(events, opts = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "capture-convert-"));
+  const dir = tempDir("capture-convert-");
   const mid = join(dir, "step.mid");
   writeFileSync(mid, opts.raw ?? writeSmf({ division: 1000, tempo: 1000000, events }));
   return { dir, mid, jsonl: join(dir, "step.jsonl") };
@@ -174,7 +174,7 @@ test("--force replaces the file through a rename and a failed conversion keeps t
 });
 
 test("an input ending in .midi (any case) gets .jsonl", () => {
-  const dir = mkdtempSync(join(tmpdir(), "capture-convert-"));
+  const dir = tempDir("capture-convert-");
   writeFileSync(join(dir, "x.MIDI"), writeSmf({ events: [ev(0, 0xb0, 6, 92)] }));
   const r = run(["x.MIDI"], dir);
   assert.equal(r.status, 0, r.stderr);

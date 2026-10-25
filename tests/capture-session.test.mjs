@@ -4,15 +4,15 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync, readFileSync, existsSync, readdirSync, constants } from "node:fs";
+import { mkdirSync, writeFileSync, appendFileSync, readFileSync, existsSync, readdirSync, constants } from "node:fs";
 import { open } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
-import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { STEPS, GROUPS, totals, parseReadme, formatReadme, readmeHeader } from "../tools/lib/capture-session.mjs";
 import { localDate } from "../tools/lib/local-date.mjs";
 import { readJsonl } from "../tools/lib/jsonl.mjs";
+import { tempDir } from "./helpers/temp.mjs";
 
 const TOOL = join(dirname(fileURLToPath(import.meta.url)), "..", "tools", "capture-session");
 const RANE = "IO  hw:2,0,0  Rane ONE MIDI 1";
@@ -46,7 +46,7 @@ setInterval(() => {}, 1000);
 `;
 
 function setup({ list = "" } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "capture-session-"));
+  const dir = tempDir("capture-session-");
   const bin = join(dir, "bin"), root = join(dir, "captures");
   mkdirSync(bin);
   const stub = join(bin, "capture-stub");

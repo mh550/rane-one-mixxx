@@ -6,12 +6,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
-  mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, copyFileSync, symlinkSync,
+  mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, copyFileSync, symlinkSync,
   lstatSync, statSync, chmodSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { tempDir } from "./helpers/temp.mjs";
 
 const TOOLS = join(dirname(fileURLToPath(import.meta.url)), "..", "tools");
 const FILES = {
@@ -24,7 +24,7 @@ const FILES = {
 const BASE_ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("MIXXX_DEV_")));
 
 function setup({ files = FILES } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "install-mapping-"));
+  const dir = tempDir("install-mapping-");
   const repo = join(dir, "repo"), home = join(dir, "home");
   mkdirSync(join(repo, "tools", "lib"), { recursive: true });
   mkdirSync(join(repo, "mapping"));

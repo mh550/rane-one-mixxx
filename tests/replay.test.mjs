@@ -4,12 +4,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync, readFileSync, chmodSync, existsSync, readdirSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync, readFileSync, chmodSync, existsSync, readdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readSmfFile } from "../tools/lib/smf.mjs";
 import { readJsonl } from "../tools/lib/jsonl.mjs";
+import { tempDir } from "./helpers/temp.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SCRIPT = join(ROOT, "tools", "replay");
@@ -64,7 +64,7 @@ ${MIXXX}`;
 
 // Stub ALSA tools that append "<tool> <args>" to calls.log; aplaymidi also keeps a copy of the file it was given.
 function setup({ out = ACONNECT_OUT, list = LIST_PLAIN } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "replay-"));
+  const dir = tempDir("replay-");
   const log = join(dir, "calls.log");
   const stub = (name, body) => {
     writeFileSync(join(dir, name), `#!/usr/bin/env bash\necho "${name} $*" >> "${log}"\n${body}\n`);
