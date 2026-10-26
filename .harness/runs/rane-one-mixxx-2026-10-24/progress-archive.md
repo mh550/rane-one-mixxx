@@ -16,6 +16,23 @@ over the spec on scope: **M5 then M6, nothing else, no M7 platter wiring.**
 
 ---
 
+### 2026-10-26 03:50 · M6-03 · passes
+
+Deck buttons on ch 1/2 and 5/6 (Play, Cue, Sync, Load, Back, pitch bends, Range/keylock, Reverse/censor, Slip/motor-off, pad parameter, loop and auto-loop buttons) and Shift are mapped as Components in RaneOne.Deck, with 108 XML entries (0x9n and 0x8n). Every input is guarded, nothing is sent, and the suite is green.
+
+- **Files:** mapping/Rane-One-scripts.js, mapping/Rane-One.midi.xml, tests/mapping-deck.test.mjs, tests/mapping-xml.test.mjs
+- **Verified:** Suite 1074 → 1152 green. mapping-deck: 76 tests; one per CSV deck row on both decks, Shift via note 50 ch 16. mapping-xml: 2 new tests (every key guarded; full init on a hostile engine); a mutation with guardInputs disabled fails 4 tests. Replay of 03: 6592 msgs, 24 controls changed, 0 thrown. Replay of 05: 6734 msgs, 24 controls, 0 thrown. node --check ok; grep -c midi.send = 0. Opus review: 1 Important finding (fixed test-first), 6 Minor.
+- **Tests:** 1074 → 1152
+- **Dead end:** defining the component classes when the script loads — mapping-xml's load() runs the script without Components when the Flatpak is absent, so the classes are defined in RaneOne.defineComponents at init
+- **Discovery** (affects M6-05, M6-03): Take 03 also presses deck 1's pads and pad-mode buttons (ch 5 notes 0, 7, 11–13, 20–35). After M6-03 these stay unhandled until M6-05; take 05's unhandled list is only CC 9/41 and the deck knobs (CC 0/1/43/72/75).
+- **Discovery** (affects M6-05, M6-06): guardInputs replaces each input with a wrapper, so ComponentContainer.shift() no longer zeroes a held Components push Button. sameNote may hold only components that track their own held key (RaneOne.PushButton/BendButton). This matters for the M6-05 pad-mode buttons.
+- **Discovery** (affects M6-07, M7): Mixxx 2.5.6 forces reverse and slip_enabled to 0 when reverseroll is released (RateControl::slotReverseRollActivate, per the reviewer reading the 2.5.6 source). RaneOne.ReverseRoll writes back the earlier values. It assumes the slot runs inside setValue (direct connection); M6-07's dev-Mixxx replay can confirm.
+- **Discovery** (affects M6-04, M6-05, M6-06): Building blocks for later M6 features: RaneOne.Layered (two notes, release on either), RaneOne.PushButton (tracks its held key), RaneOne.Button (a note-off is a release), RaneOne.noop/count (keys like '90 ch 1 43'), RaneOne.releaseAll (called in shutdown), RaneOne.shifted.
+- **Proposed change:** M6-03 step 3 should also allow deck 1's pads and pad-mode buttons (M6-05) in take 03's unhandled list. The take presses them, and the test lists them as M6-05's.
+- **Proposed change:** M6 plan table: 'press only' rows on Mixxx push controls (start, Load, Back, beatjump, loop_halve/double, loop_in/out) are momentary in the code, 1 on press and 0 on release. Mixxx's loop_in/loop_out act on the release, and Components' push Button does the same.
+- **Proposed change:** Reviewer Minor finding, not fixed: if init fails, keys like RaneOne.deck1.cue.input throw a TypeError in Mixxx's wrapper. M6-09 could add stub decks or a guarded dispatcher.
+- *04-M6-03 · claude-opus-5-5*
+
 ### 2026-10-26 03:28 · M6-02 · passes
 
 M6-02 passes; commit `3007be8` is pushed to `harness/rane-one-mixxx-2026-10-24`. The suite is green: 1058 → 1074 tests. - **Harness:** `tests/helpers/fake-mixxx.mjs` loads Mixxx 2.5.6's own scripts and Components library from the Flatpak, records engine calls, and makes `midi` sends throw. Without the Flatpak its tests skip with the reason. - **Real mapping:** it has no controls yet, so the three…
