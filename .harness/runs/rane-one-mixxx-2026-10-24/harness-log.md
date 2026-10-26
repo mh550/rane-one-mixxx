@@ -16,3 +16,5 @@
 - 2026-10-24 05:37 · M5-06 parked (waiting on Michael): Michael to reword M5-06 step 4 (deck 2 bottom pinned as a sag) or wait for the round 2 torque-HIGH take
 - 2026-10-24 05:37 · waiting on Michael: M5-06 (parked; answer in INBOX.md, then harness continue rane-one-mixxx-2026-10-24)
 - 2026-10-24 05:37 · run ended (waiting on Michael: M5-06): 9/19 passing · 14 sessions (14 real) · 10 features passed · $72.37 · 5.1 h · by kind: init 1 ($5.24), coding 12 ($65.98), verify 1 ($1.15) · by model: claude-fable-5-1 1 ($5.24), claude-opus-5-5 11 ($65.40), claude-sonnet-5-5 2 ($1.72)
+- 2026-10-26 02:50 · merged main into harness/rane-one-mixxx-2026-10-24
+- 2026-10-26 02:50 · journal started; progress.md kept as progress-archive.md
