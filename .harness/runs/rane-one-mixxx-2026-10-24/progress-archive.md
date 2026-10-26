@@ -16,6 +16,21 @@ over the spec on scope: **M5 then M6, nothing else, no M7 platter wiring.**
 
 ---
 
+### 2026-10-26 05:24 · M6-09 · passes
+
+M6 reviewed (Opus, reviews/M6.diff): 0 Critical, 3 Important fixed test-first in d956007: one slip hold per deck for overlapping rolls/censor, 14-bit MSB stores and LSB applies (one rate write per pair), control names pinned to M6-07's dev run. Minor M1 (re-init keeps a playing deck's volume), docs M2-M4, simplifications S1/S2/S4. Spec §5 M6 done.
+
+- **Files:** mapping/Rane-One-scripts.js, tests/m6-review.test.mjs, tests/helpers/fake-mixxx.mjs, tests/mapping-mixer.test.mjs, tests/fixtures/mixxx-2.5.6-connected-keys.txt, tests/fixtures/README.md, docs/spec.md, docs/decisions.md, docs/plans/2026-10-24-M6-mapping.md, docs/mapping-reference.md, .harness/runs/rane-one-mixxx-2026-10-24/reviews/M6.diff, .harness/runs/rane-one-mixxx-2026-10-24/reviews/M6-findings.md
+- **Verified:** check.sh green, 1262 tests; tests/m6-review.test.mjs 12 tests, I1/I2/M1 red before the fix (quoted in M6-findings.md); I3 mutation loop_halve->loop_halv fails it; grep -c midi.send = 0; D30-D35 each have To undo. Mixxx 2.5.6 roll/censor slip behaviour read from loopingcontrol.cpp and ratecontrol.cpp at tag 2.5.6. No MIDI sent, no Mixxx run.
+- **Tests:** 1250 → 1262
+- **Dead end:** I3 test with num_samplers set after the DEBUG init — debugConnect skips samplers past num_samplers at init, so the sampler keys looked unproven; the dev Mixxx had 8 at init (M6-replay.md logs [Sampler7])
+- **Discovery** (affects M7): The fake Mixxx now applies 2.5.6's own side effects: beatlooproll_X_activate forces slip_enabled 1 (0 when the last roll ends), reverseroll forces reverse and slip 1/0. Tests that set this state by hand still pass.
+- **Discovery** (affects M7): tests/fixtures/mixxx-2.5.6-connected-keys.txt pins every control name to M6-07's dev-Mixxx run: a mapping change that uses a new (group, key) fails tests/m6-review.test.mjs I3 until a dev-Mixxx DEBUG run proves it and it is added. M7's platter keys (scratch2, scratch2_enable, …) will need that.
+- **Discovery** (affects M7): 14-bit pairs now write once (MSB stores, LSB applies); census has 0 lone MSBs in 16,479 pairs, LSB at most 190 us after its MSB. M7's fader history gets one sample per pair.
+- **Discovery** (affects M7): Pitch bend keying (fake by status alone, XML midino 0x00) is still UNVERIFIED: M7 must settle it before the platter relies on it (review M5).
+- **Proposed change:** M6-09 step 2's 'every handler path is guarded' could name the one residual path: a container that fails to build leaves its XML keys resolving to null inside Mixxx's wrapper (needs a JS bug; noted in M6-findings.md).
+- *10-M6-09 · claude-opus-5-5*
+
 ### 2026-10-26 05:05 · M6-08 · passes
 
 Added docs/mapping-reference.md (deck, pads per mode, mixer, FX, Shift tables; MIDI row, Mixxx control, UNVERIFIED for mk2/unknown rows; platters not wired until M7), a Round 3 press-each-control list in HARDWARE-TESTS.md (9.5 min), and README status.
