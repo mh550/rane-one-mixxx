@@ -5,12 +5,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, existsSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readJsonl } from "../tools/lib/jsonl.mjs";
 import { parseCsv, readCensusCsv } from "../tools/lib/census.mjs";
+import { tempDir } from "./helpers/temp.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const TOOL = join(ROOT, "tools", "census");
@@ -31,7 +31,7 @@ const DATE = /\d{4}-\d{2}-\d{2}$/;
 // Runs the committed command with --out pointed at a temp file; returns [committed lines, rerun lines] with the
 // first line's date and --out path made equal, so the comparison is byte for byte on everything else.
 function rerun(rel, args) {
-  const out = join(mkdtempSync(join(tmpdir(), "census-map-")), "out.csv");
+  const out = join(tempDir("census-map-"), "out.csv");
   const r = run(args.map((a) => (a === rel ? out : a)));
   assert.equal(r.status, 0, r.stderr);
   const again = readFileSync(out, "utf8").split("\n");

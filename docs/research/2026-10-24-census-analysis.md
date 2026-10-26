@@ -704,7 +704,8 @@ estimator). It is in the ticks, not the timer: net ticks over host time (`tools/
   "off the fit" line). So deck 2's sag (§ Motor: dips to 0.9755 at the centre) is worse when it turns
   slowly, at torque LOW. Whether torque HIGH fixes it is UNVERIFIED (round 2). No function of the fader value can fit
   three different speeds at one value, so `tests/platter-fader.test.mjs` pins deck 2's bottom as it is: 0.8–7.3 %
-  under 0.5×, never over, and within 0.5 % of 0.5× for a 200 ms window before the sag in sweep 3.
+  under 0.5×, never over, and within 0.5 % of 0.5× in every 250 ms host-time window before the sag in sweeps 2 and 3
+  (Michael's answer (a), 2026-10-26: M5-06 step 4 is pinned this way).
 
 **Range sends note 43 and nothing else, and changes nothing on the motor.** `tools/fader-sweeps` lists every message
 that is not a platter pair or the deck's fader: in each take exactly one Play press (note 0: 23 at 3.368 s, 24 at

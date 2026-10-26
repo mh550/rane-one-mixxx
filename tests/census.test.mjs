@@ -309,7 +309,7 @@ test("--diff with no capture file diffs the committed MK1 map, the same as diffi
 });
 
 test("--diff --out writes the diff with its command and date in the first comment line, and keeps an existing file without --force", () => {
-  const dir = mkdtempSync(join(tmpdir(), "census-"));
+  const dir = tempDir("census-");
   const out = join(dir, "diff.csv");
   const mk2 = "reference/rane-one-mk2-djay-midi-map.csv";
   let r = run(["--diff", mk2, SMALL, "--out", out, "--comment", "a note"]);

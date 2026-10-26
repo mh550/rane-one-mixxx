@@ -90,7 +90,7 @@ test("23, deck 1: every hold at the top, centre and bottom is within 0.5 % of th
 test("24, deck 2: the top and centre holds are within 0.5 %; the bottom ones sag 0.8-7.3 % under 0.5x", () => {
   for (const h of takes[2].holds) {
     if (h.value === 0) {
-      assert.ok(off(h) < -0.005 && off(h) > -0.075, `0 at ${h.fromUs / 1e6} s: ${h.device}`);
+      assert.ok(off(h) < -0.008 && off(h) > -0.073, `0 at ${h.fromUs / 1e6} s: ${h.device}`);
     } else {
       assert.ok(Math.abs(off(h)) <= 0.005, `${h.value} at ${h.fromUs / 1e6} s: ${h.device} vs ${h.expected}`);
     }
@@ -105,7 +105,8 @@ test("24, deck 2's sag at 0 is in the ticks themselves: net ticks over host time
     .windows.map((w) => w.hostRatio);
   // Sweep 1: 1.25 s at 0.460-0.466x, never near 0.5x.
   for (const r of host(21.25, 22.25)) assert.ok(r >= 0.455 && r <= 0.47, String(r));
-  // Sweeps 2 and 3: the motor reaches 0.5x within 0.5 % (so 0.5x is its target), then falls to 0.488-0.494x.
+  // Sweeps 2 and 3: the motor reaches 0.5x within 0.5 % in every 250 ms window (so 0.5x is its target), then falls
+  // to 0.488-0.494x.
   for (const [from, to] of [[37.0, 37.5], [51.5, 52.0]]) {
     for (const r of host(from, to)) assert.ok(Math.abs(r / 0.5 - 1) <= 0.005, `${from}: ${r}`);
   }
