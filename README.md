@@ -5,6 +5,8 @@ here is ready for a gig yet.
 
 - What and why: [`docs/spec.md`](docs/spec.md) · decisions: [`docs/decisions.md`](docs/decisions.md)
 - Rules for agents (and humans): [`CLAUDE.md`](CLAUDE.md)
+- Status (M6): every non-platter control of the MK1 is mapped, and nothing is sent to the controller; the platters only
+  count messages until M7. What each control does: [`docs/mapping-reference.md`](docs/mapping-reference.md)
 - Tests: `npm test`
 - Sending MIDI to the controller: only through `tools/midi-send`, which refuses the Rane One unless
   `~/.rane-armed` exists.
