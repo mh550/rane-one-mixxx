@@ -474,3 +474,11 @@ rule that holds now, with one "(Updated in place <date>: …)" line naming what 
   held (note 50; whether Shift changes the strip's own CCs is UNVERIFIED, round 2 step 9). The strip's release is UNVERIFIED. No MK2
   hint (the MK2 map has no strip). To undo: drop the `play`/Shift test in `RaneOne.Strip`. Michael: keep the
   guard, or should the strip always search? (2026-10-24)
+- **D35 *default* · The channel faders start at 0 in Mixxx until the One reports them.** The One sends its
+  fader and knob positions only in the power-on dump (`captures/2026-10-23-census/01-power-on.jsonl`: CC 28 = 0 on
+  ch 1 and 2), not when a port opens (D27), and Mixxx starts with `volume` 1. So with the One powered first, a deck
+  whose fader is down would play to the Main at full level until its fader moves. `RaneOne.init` sets
+  `[Channel1]`/`[Channel2]` `volume` to 0: silence until the first CC 28, which the Pot applies at once (soft takeover
+  starts after it). The crossfader, EQ, trim and filter keep Mixxx's centred defaults. To undo: drop the `volume`
+  line in `RaneOne.setStart`. Michael: OK that a fader left up is silent until you nudge it? Round 2: does anything
+  make the One report its positions (a replug, Shift)? (2026-10-26)

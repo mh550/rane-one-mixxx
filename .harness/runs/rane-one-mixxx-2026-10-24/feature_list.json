@@ -228,7 +228,7 @@
         "The XML has `<control>` entries for both bytes of the 14-bit fader and for every Pot and encoder, and a test asserts the XML has no duplicate (status, channel, number) entry.",
         "npm test is green."
       ],
-      "passes": false
+      "passes": true
     },
     {
       "id": "M6-05",

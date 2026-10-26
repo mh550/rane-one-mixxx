@@ -3,7 +3,7 @@
     <info>
         <name>Rane One (MK1)</name>
         <author>mh550</author>
-        <description>Unfinished mapping for the Rane One (MK1) with motorized platters. Work in progress (M6): it loads Mixxx's Components library, maps the deck buttons (M6-03) and sends nothing to the controller.</description>
+        <description>Unfinished mapping for the Rane One (MK1) with motorized platters. Work in progress (M6): it loads Mixxx's Components library, maps the deck buttons (M6-03), the pitch fader, strip, mixer, library encoders and FX knobs (M6-04) and sends nothing to the controller.</description>
     </info>
     <controller id="Rane ONE">
         <scriptfiles>
@@ -1091,6 +1091,371 @@
                 <key>RaneOne.deck2.autoLoop.input</key>
                 <status>0x85</status>
                 <midino>0x41</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 knobs and faders (M6-04): channel 1. -->
+            <!-- Deck 1 library encoder turn (UNVERIFIED: mk2; direction UNVERIFIED, D33) -->
+            <control>
+                <group>[Library]</group>
+                <key>RaneOne.deck1.browse.input</key>
+                <status>0xB0</status>
+                <midino>0x00</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 library encoder turn with Shift (UNVERIFIED: mk2; not seen on deck 1, deck 2's row) -->
+            <control>
+                <group>[Library]</group>
+                <key>RaneOne.deck1.browse.input</key>
+                <status>0xB0</status>
+                <midino>0x01</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 pitch fader MSB (14-bit, CC 9 then CC 41, D27) -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.pitch.inputMSB</key>
+                <status>0xB0</status>
+                <midino>0x09</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 pitch fader LSB -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.pitch.inputLSB</key>
+                <status>0xB0</status>
+                <midino>0x29</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 strip search MSB (14-bit with CC 75, D34) -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.strip.inputMSB</key>
+                <status>0xB0</status>
+                <midino>0x2B</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 strip search LSB -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.strip.inputLSB</key>
+                <status>0xB0</status>
+                <midino>0x4B</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 Stop Time knob (stored for M7, counted) -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.stopTimeKnob.input</key>
+                <status>0xB0</status>
+                <midino>0x48</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Mixer channel 1 (M6-04): Pots with soft takeover, and the headphone cue state. -->
+            <!-- Mixer channel 1 trim (gain) knob (UNVERIFIED: unknown) -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.mixer.channel1.trim.input</key>
+                <status>0xB0</status>
+                <midino>0x16</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Mixer channel 1 EQ high (UNVERIFIED: unknown) -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.mixer.channel1.eqHigh.input</key>
+                <status>0xB0</status>
+                <midino>0x17</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Mixer channel 1 EQ mid (UNVERIFIED: unknown) -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.mixer.channel1.eqMid.input</key>
+                <status>0xB0</status>
+                <midino>0x18</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Mixer channel 1 EQ low (UNVERIFIED: unknown) -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.mixer.channel1.eqLow.input</key>
+                <status>0xB0</status>
+                <midino>0x19</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Mixer channel 1 filter knob (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.mixer.channel1.filter.input</key>
+                <status>0xB0</status>
+                <midino>0x1A</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Mixer channel 1 headphone cue button state (UNVERIFIED: unknown) -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.mixer.channel1.pfl.input</key>
+                <status>0x90</status>
+                <midino>0x1B</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Mixer channel 1 headphone cue button state (UNVERIFIED: unknown), release -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.mixer.channel1.pfl.input</key>
+                <status>0x80</status>
+                <midino>0x1B</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Mixer channel 1 fader (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.mixer.channel1.volume.input</key>
+                <status>0xB0</status>
+                <midino>0x1C</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 knobs and faders (M6-04): channel 2. -->
+            <!-- Deck 2 library encoder turn (UNVERIFIED: mk2; direction UNVERIFIED, D33) -->
+            <control>
+                <group>[Library]</group>
+                <key>RaneOne.deck2.browse.input</key>
+                <status>0xB1</status>
+                <midino>0x00</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 library encoder turn with Shift (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Library]</group>
+                <key>RaneOne.deck2.browse.input</key>
+                <status>0xB1</status>
+                <midino>0x01</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 pitch fader MSB (14-bit, CC 9 then CC 41, D27) -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.pitch.inputMSB</key>
+                <status>0xB1</status>
+                <midino>0x09</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 pitch fader LSB -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.pitch.inputLSB</key>
+                <status>0xB1</status>
+                <midino>0x29</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 strip search MSB (14-bit with CC 75, D34) -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.strip.inputMSB</key>
+                <status>0xB1</status>
+                <midino>0x2B</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 strip search LSB -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.strip.inputLSB</key>
+                <status>0xB1</status>
+                <midino>0x4B</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 Stop Time knob (stored for M7, counted) -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.stopTimeKnob.input</key>
+                <status>0xB1</status>
+                <midino>0x48</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Mixer channel 2 (M6-04): Pots with soft takeover, and the headphone cue state. -->
+            <!-- Mixer channel 2 trim (gain) knob (UNVERIFIED: unknown) -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.mixer.channel2.trim.input</key>
+                <status>0xB1</status>
+                <midino>0x16</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Mixer channel 2 EQ high (UNVERIFIED: unknown) -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.mixer.channel2.eqHigh.input</key>
+                <status>0xB1</status>
+                <midino>0x17</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Mixer channel 2 EQ mid (UNVERIFIED: unknown) -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.mixer.channel2.eqMid.input</key>
+                <status>0xB1</status>
+                <midino>0x18</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Mixer channel 2 EQ low (UNVERIFIED: unknown) -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.mixer.channel2.eqLow.input</key>
+                <status>0xB1</status>
+                <midino>0x19</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Mixer channel 2 filter knob (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.mixer.channel2.filter.input</key>
+                <status>0xB1</status>
+                <midino>0x1A</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Mixer channel 2 headphone cue button state (UNVERIFIED: unknown) -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.mixer.channel2.pfl.input</key>
+                <status>0x91</status>
+                <midino>0x1B</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Mixer channel 2 headphone cue button state (UNVERIFIED: unknown), release -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.mixer.channel2.pfl.input</key>
+                <status>0x81</status>
+                <midino>0x1B</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Mixer channel 2 fader (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.mixer.channel2.volume.input</key>
+                <status>0xB1</status>
+                <midino>0x1C</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Front panel, crossfader, torque switch and the FX depth and beat knobs (M6-04): channels 15 and 16. -->
+            <!-- Front panel knob CC 35 (UNVERIFIED: unknown; cue mix or level, round 2 step 9) -->
+            <control>
+                <group>[Master]</group>
+                <key>RaneOne.mixer.headMix.input</key>
+                <status>0xBE</status>
+                <midino>0x23</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Front panel knob CC 36 (UNVERIFIED: unknown; cue mix or level, round 2 step 9) -->
+            <control>
+                <group>[Master]</group>
+                <key>RaneOne.mixer.headGain.input</key>
+                <status>0xBE</status>
+                <midino>0x24</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Motor torque switch (stored for M7, counted) -->
+            <control>
+                <group>[Master]</group>
+                <key>RaneOne.mixer.torqueSwitch.input</key>
+                <status>0xBE</status>
+                <midino>0x60</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- FX beat knob (endless, D32) -->
+            <control>
+                <group>[EffectRack1_EffectUnit1]</group>
+                <key>RaneOne.fx.beat.input</key>
+                <status>0xBF</status>
+                <midino>0x03</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- FX depth knob (UNVERIFIED: mk2; D32) -->
+            <control>
+                <group>[EffectRack1_EffectUnit1]</group>
+                <key>RaneOne.fx.depth.input</key>
+                <status>0xBF</status>
+                <midino>0x04</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Crossfader (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Master]</group>
+                <key>RaneOne.mixer.crossfader.input</key>
+                <status>0xBF</status>
+                <midino>0x08</midino>
                 <options>
                     <script-binding/>
                 </options>

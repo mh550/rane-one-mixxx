@@ -1,5 +1,6 @@
 // Rane One (MK1) glue between Mixxx and the platter core (rane-one-platter.js, loaded first), built on Mixxx's
-// Components library (midi-components-0.0.js). M6 in progress: the deck buttons are mapped (M6-03, the M6 plan's
+// Components library (midi-components-0.0.js). M6 in progress: the deck buttons (M6-03), the pitch fader, strip,
+// mixer, front-panel knobs, library encoders and the FX depth and beat knobs (M6-04) are mapped (the M6 plan's
 // control table, docs/plans/2026-10-24-M6-mapping.md); nothing here sends to the controller (D9: no outputs, no
 // MIDI send calls, no component has a `midi` option).
 
@@ -64,19 +65,21 @@ RaneOne.forEachObject = function(root, path, fn) {
     walk(root, path);
 };
 
-// Wraps every component `input` under root with RaneOne.guard, named by its path ("deck1.cue.input"), so no input
-// Mixxx calls can throw (CLAUDE.md). Inputs already guarded are left alone; RaneOne.shift runs it again on what it
+// Wraps every component `input` (and the 14-bit `inputMSB`/`inputLSB`) under root with RaneOne.guard, named by its
+// path ("deck1.cue.input"), so no input Mixxx calls can throw (CLAUDE.md). Inputs already guarded are left alone; RaneOne.shift runs it again on what it
 // shifted, since a Components shift() may swap a component's input. Note: a wrapped input is no longer
 // Button.prototype.input, so ComponentContainer.shift() won't zero a held Components push Button: the same-note
 // containers hold only components that track their own held key.
 RaneOne.guardInputs = function(root, path) {
     RaneOne.forEachObject(root, path, function(obj, at) {
-        if (typeof obj.input === "function" && !obj.input.guarded) {
-            const raw = obj.input;
-            obj.input = RaneOne.guard(at + ".input", function() {
-                return raw.apply(this, arguments);
-            });
-        }
+        ["input", "inputMSB", "inputLSB"].forEach(function(name) {
+            if (typeof obj[name] === "function" && !obj[name].guarded) {
+                const raw = obj[name];
+                obj[name] = RaneOne.guard(at + "." + name, function() {
+                    return raw.apply(this, arguments);
+                });
+            }
+        });
     });
 };
 
@@ -256,6 +259,98 @@ RaneOne.defineComponents = RaneOne.guard("defineComponents", function() {
         },
     });
 
+    // A control the One reports as a reported state, not a press (the headphone cue buttons, note 27): inKey is set
+    // to 1 on a note-on above 0 and to 0 on a note-on 0 or a note-off.
+    RaneOne.StateButton = subclass(Component, {
+        input: function(channel, control, value, status) {
+            engine.setValue(this.group, this.inKey, RaneOne.isPress(status, value) ? 1 : 0);
+        },
+    });
+
+    // A message stored for M7 under owner[name] (Stop Time, the torque switch), and counted; no Mixxx control.
+    RaneOne.Store = subclass(RaneOne.Counted, {
+        input: function(channel, control, value, status) {
+            RaneOne.count(status, control);
+            this.owner[this.name] = value;
+        },
+    });
+
+    // A relative encoder (63/65, census 02, 03, 05): adds (value − 64) × step to each [group, key] of `targets`,
+    // through setValue, kept within min..max when they are given. `shiftNumber`: the number the One sends instead
+    // with Shift held (CC 1 for the library encoders), which moves by `shiftStep`.
+    RaneOne.Encoder = subclass(components.Encoder, {
+        input: function(channel, control, value) {
+            const delta = (value - 64) * (control === this.shiftNumber ? this.shiftStep : this.step);
+            const that = this;
+            this.targets.forEach(function(target) {
+                if (that.min === undefined) {
+                    engine.setValue(target[0], target[1], delta);
+                } else {
+                    const now = engine.getValue(target[0], target[1]) + delta;
+                    engine.setValue(target[0], target[1], Math.min(that.max, Math.max(that.min, now)));
+                }
+            });
+        },
+    });
+
+    // One knob driving several soft-takeover Pots (the FX depth knob: `mix` of both effect units, D32).
+    RaneOne.Pots = subclass(Component, {
+        input: function(channel, control, value, status, group) {
+            this.pots.forEach(function(pot) {
+                pot.input(channel, control, value, status, group);
+            });
+        },
+    });
+
+    // A 14-bit control sent MSB first (pitch fader CC 9/41, take 23: CC 9 leads in every pair; strip CC 43/75,
+    // take 26). An MSB alone applies (MSB << 7) + 64, within 64 steps of any LSB, so a lost LSB costs 1/256 of the
+    // travel; its LSB then applies the exact value. An LSB before any MSB is the tail of a pair whose MSB came
+    // before the port opened, so it is dropped. Subclasses define apply(v).
+    RaneOne.FourteenBit = subclass(Component, {
+        msb: null,
+        inputMSB: function(channel, control, value) {
+            this.msb = value;
+            this.apply((value << 7) + 64);
+        },
+        inputLSB: function(channel, control, value) {
+            if (this.msb !== null) {
+                this.apply((this.msb << 7) | value);
+            }
+        },
+    });
+
+    // The pitch fader (D27): the motor runs at RaneOnePlatter.motorRatioFromFader(v) (0 = 0.5×, 8192 = 1×,
+    // 16383 = 1.5×, census 23, 24) whatever Range says, so Mixxx's rate is set against the live rateRange and
+    // rate_dir to play at that ratio: rate = rate_dir × (ratio − 1) / rateRange, clamped to ±1. No soft takeover:
+    // the motor follows the fader at once. A rateRange under 0.5 can't reach the ends: logged once per deck.
+    RaneOne.PitchFader = subclass(RaneOne.FourteenBit, {
+        apply: function(v) {
+            const ratio = RaneOnePlatter.motorRatioFromFader(v);
+            const range = engine.getValue(this.group, "rateRange");
+            if (ratio === null || !(range > 0)) {
+                return;
+            }
+            if (range < 0.5 && !this.warned) {
+                this.warned = true;
+                console.warn("RaneOne: " + this.group + " rateRange " + range +
+                    " is under the motor's 0.5: Mixxx and the platter part at the fader's ends (D27)");
+            }
+            const direction = engine.getValue(this.group, "rate_dir") < 0 ? -1 : 1;
+            const rate = Math.min(1, Math.max(-1, direction * (ratio - 1) / range));
+            engine.setValue(this.group, "rate", rate + 0);
+        },
+    });
+
+    // Strip search (D34): playposition = v / 16383, only while the deck is stopped or Shift is held, so a brush of
+    // the strip can't jump a playing track.
+    RaneOne.Strip = subclass(RaneOne.FourteenBit, {
+        apply: function(v) {
+            if (!engine.getValue(this.group, "play") || RaneOne.shifted) {
+                engine.setValue(this.group, "playposition", v / 16383);
+            }
+        },
+    });
+
     // One deck: its rows on channel n (1/2) and n + 4 (5/6), as the M6 plan's control table gives them (Shift
     // layers: D31; library buttons: D33). Every button is press-only or momentary; push controls get their 0 on
     // the release, as Components' push Button does. Mixer rows on the deck channels belong to RaneOne.Mixer.
@@ -288,6 +383,14 @@ RaneOne.defineComponents = RaneOne.guard("defineComponents", function() {
         this.range = layered(43, 13, new RaneOne.Counted({}), toggle("keylock"));
         // Note 16 as the reverse pad is UNVERIFIED (round 2 step 4).
         this.reverse = layered(16, 17, toggle("reverse"), new RaneOne.ReverseRoll({group: group, inKey: "reverseroll"}));
+        // Library encoder (D33): CC 0, CC 1 with Shift (seen on deck 2 only; deck 1's is UNVERIFIED). Which way
+        // 65 scrolls is UNVERIFIED.
+        this.browse = new RaneOne.Encoder({targets: [["[Library]", "MoveVertical"]], step: 1, shiftNumber: 1, shiftStep: 10});
+        this.pitch = new RaneOne.PitchFader({group: group});
+        this.strip = new RaneOne.Strip({group: group});
+        // Stop Time (CC 72): the One's spin-down setting, for M7.
+        this.stopTime = null;
+        this.stopTimeKnob = new RaneOne.Store({owner: this, name: "stopTime"});
 
         // Channel n + 4.
         this.slip = layered(9, 10, toggle("slip_enabled"), new RaneOne.MotorOffButton({deck: this}));
@@ -299,19 +402,89 @@ RaneOne.defineComponents = RaneOne.guard("defineComponents", function() {
     };
     RaneOne.Deck.prototype = Object.create(components.Deck.prototype);
     RaneOne.Deck.prototype.constructor = RaneOne.Deck;
+
+    // The mixer (the M6 plan's control table): per channel trim, EQ, filter, headphone cue and fader, on the deck
+    // channels but not a deck; the crossfader; the front-panel knobs (which of CC 35/36 is the cue mix and which
+    // the level is UNVERIFIED, round 2 step 9); the torque switch stored for M7. Every knob and fader is a Pot with
+    // soft takeover. The EQ bands (high/mid/low from the sweep order) and trim are UNVERIFIED (`unknown` rows).
+    RaneOne.Mixer = function() {
+        const pot = function(group, key) {
+            return new components.Pot({group: group, inKey: key});
+        };
+        const channel = function(n) {
+            const group = "[Channel" + n + "]";
+            const eq = "[EqualizerRack1_" + group + "_Effect1]";
+            return new components.ComponentContainer({
+                trim: pot(group, "pregain"),
+                eqHigh: pot(eq, "parameter3"),
+                eqMid: pot(eq, "parameter2"),
+                eqLow: pot(eq, "parameter1"),
+                filter: pot("[QuickEffectRack1_" + group + "]", "super1"),
+                pfl: new RaneOne.StateButton({group: group, inKey: "pfl"}),
+                volume: pot(group, "volume"),
+            });
+        };
+        this.channel1 = channel(1);
+        this.channel2 = channel(2);
+        this.crossfader = pot("[Master]", "crossfader");
+        this.headMix = pot("[Master]", "headMix");
+        this.headGain = pot("[Master]", "headGain");
+        this.torque = null;
+        this.torqueSwitch = new RaneOne.Store({owner: this, name: "torque"});
+    };
+    RaneOne.Mixer.prototype = Object.create(components.ComponentContainer.prototype);
+    RaneOne.Mixer.prototype.constructor = RaneOne.Mixer;
+
+    // The FX section (D32), shared by both decks. M6-04: the depth knob (CC 4 ch 16, `mix` of both units, soft
+    // takeover) and the beat knob (CC 3 ch 16, `super1` of both units ±1/32 per tick). TODO(M6-06): the paddles,
+    // FX1–6 state, Tap, and D32's rule that drops the depth 0 the One sends with each paddle-on.
+    RaneOne.Fx = function() {
+        const units = ["[EffectRack1_EffectUnit1]", "[EffectRack1_EffectUnit2]"];
+        this.depth = new RaneOne.Pots({pots: units.map(function(unit) {
+            return new components.Pot({group: unit, inKey: "mix"});
+        })});
+        this.beat = new RaneOne.Encoder({targets: units.map(function(unit) {
+            return [unit, "super1"];
+        }), step: 1 / 32, min: 0, max: 1});
+    };
+    RaneOne.Fx.prototype = Object.create(components.ComponentContainer.prototype);
+    RaneOne.Fx.prototype.constructor = RaneOne.Fx;
+});
+
+RaneOne.containers = ["deck1", "deck2", "mixer", "fx"];
+
+// Builds one container and guards its inputs at once, in its own guard: one that fails to build leaves the others
+// built and guarded.
+RaneOne.build = RaneOne.guard("build", function(name) {
+    RaneOne[name] = null;
+    const made = name === "mixer" ? new RaneOne.Mixer() : name === "fx" ? new RaneOne.Fx() : new RaneOne.Deck(Number(name.slice(4)));
+    RaneOne.guardInputs(made, name);
+    RaneOne[name] = made;
 });
 
 RaneOne.init = RaneOne.guard("init", function(id) {
     console.log("RaneOne: init " + id);
     RaneOne.defineComponents();
-    RaneOne.deck1 = new RaneOne.Deck(1);
-    RaneOne.deck2 = new RaneOne.Deck(2);
-    RaneOne.guardInputs(RaneOne.deck1, "deck1");
-    RaneOne.guardInputs(RaneOne.deck2, "deck2");
+    RaneOne.containers.forEach(RaneOne.build);
+    RaneOne.setStart();
+});
+
+// Mixxx's state at init, in its own guard (an engine that refuses it must not stop init):
+// - D27: the rate range matches the motor's 1 ± 0.5×, so the pitch fader's ends reach the motor's speeds.
+// - D35: the One reports its faders only at power-on (01: both channel faders at 0), not when a port opens, so the
+//   channel faders start at 0 (silence) until the first CC 28 sets them; the Pot applies its first value at once.
+RaneOne.setStart = RaneOne.guard("setStart", function() {
+    ["[Channel1]", "[Channel2]"].forEach(function(group) {
+        engine.setValue(group, "rateRange", 0.5);
+        engine.setValue(group, "volume", 0);
+    });
 });
 
 RaneOne.shutdown = RaneOne.guard("shutdown", function() {
     console.log("RaneOne: shutdown");
-    RaneOne.releaseAll(RaneOne.deck1, "deck1");
-    RaneOne.releaseAll(RaneOne.deck2, "deck2");
+    RaneOne.containers.forEach(function(name) {
+        if (RaneOne[name]) {
+            RaneOne.releaseAll(RaneOne[name], name);
+        }
+    });
 });

@@ -62,6 +62,7 @@ const group = (deck) => `[Channel${deck}]`;
 const fresh = () => {
   const h = loadMapping();
   for (const d of [1, 2]) h.setValue(group(d), "beatjump_size", 4);
+  h.sets.length = 0; // init's rateRange (D27) and volume (D35) writes are tested in mapping-mixer.test.mjs
   return h;
 };
 // Presses and releases one note, Shift held around it when asked; returns the sets it recorded.
@@ -204,19 +205,18 @@ test("an engine that throws inside a deck handler doesn't reach Mixxx: the guard
 });
 
 // Takes 03 and 05 (the deck-control censuses): every deck button the take presses records its control, nothing
-// throws, and what is left unhandled is only other features' rows: the pitch fader CC 9/41 and the deck knobs
-// (library encoder CC 0/1, strip CC 43/75, Stop Time CC 72) for M6-04, and the pads and pad-mode buttons for M6-05.
-const LATER = (u) => (u.status >> 4 === 0xb && u.ch <= 2 && [0, 1, 9, 41, 43, 72, 75].includes(u.number))
-  || (u.status >> 4 !== 0xb && (u.ch === 5 || u.ch === 6) && ([0, 7, 11, 12, 13].includes(u.number) || (u.number >= 20 && u.number <= 35)));
+// throws, and what is left unhandled is only the pads and pad-mode buttons (M6-05); the pitch fader and deck knobs
+// are M6-04's, handled.
+const LATER = (u) => u.status >> 4 !== 0xb && (u.ch === 5 || u.ch === 6) && ([0, 7, 11, 12, 13].includes(u.number) || (u.number >= 20 && u.number <= 35));
 for (const take of ["03-census-d1-controls", "05-census-d2-controls"]) {
-  test(`replaying ${take} touches every deck button it presses and leaves unhandled only the pitch fader, deck knobs and pads`, { skip }, () => {
+  test(`replaying ${take} touches every deck button it presses and leaves unhandled only the pads`, { skip }, () => {
     const h = fresh();
     const file = join(CENSUS, `${take}.jsonl`);
     const r = h.replay(file);
     assert.ok(r.sent > 1000, String(r.sent));
     assert.equal(r.thrown.length, 0, JSON.stringify(r.thrown[0]));
     const odd = r.unhandled.filter((u) => !LATER(u));
-    assert.equal(odd.length, 0, `unhandled outside M6-04/M6-05: ${JSON.stringify(odd.slice(0, 5))}`);
+    assert.equal(odd.length, 0, `unhandled outside M6-05: ${JSON.stringify(odd.slice(0, 5))}`);
     const pressed = new Set(readFileSync(file, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l))
       .filter((m) => m.type === "on").map((m) => `${m.ch},${m.d1}`));
     const touched = new Set(r.sets.map(([g, k]) => `${g},${k}`));

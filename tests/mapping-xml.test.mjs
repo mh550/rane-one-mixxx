@@ -94,7 +94,9 @@ function load(log, warn = log, globals = {}) {
 
 test("RaneOne.init and RaneOne.shutdown each log exactly one line", () => {
   const lines = [];
-  const { RaneOne } = load((...a) => lines.push(a.join(" ")));
+  // A working engine: this is about what init and shutdown log; the hostile-engine tests below cover throwing.
+  const engine = new Proxy({}, { get: () => () => 0 });
+  const { RaneOne } = load((...a) => lines.push(a.join(" ")), undefined, { engine });
   RaneOne.init("Midi Through Port-0", true);
   assert.deepEqual(lines, ["RaneOne: init Midi Through Port-0"]);
   RaneOne.shutdown();
