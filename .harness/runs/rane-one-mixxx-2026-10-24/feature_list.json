@@ -273,7 +273,7 @@
         "The Mixxx this feature started is stopped (`tools/mixxx-dev stop`, then `tools/mixxx-dev status` prints `stopped`), and the route check output from `tools/mixxx-dev start` quoted in the check file shows the mixxx-dev null sink only.",
         "npm test is green."
       ],
-      "passes": false
+      "passes": true
     },
     {
       "id": "M6-08",

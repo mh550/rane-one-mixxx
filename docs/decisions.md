@@ -339,15 +339,16 @@ rule that holds now, with one "(Updated in place <date>: …)" line naming what 
   late, not from `rate_ratio`.** The MK1's motor follows its own fader at 1 ± 0.5× (0 = 0.5×, 8192 = 1×, 16383 = 1.5×)
   whatever Range is set to, and Range sends only note 43 (`captures/2026-10-23-census/23-pitch-d1.jsonl`,
   `24-pitch-d2.jsonl`; `docs/research/2026-10-24-census-analysis.md` § Pitch fader and Range). Mixxx plays at
-  `rate_ratio = 1 + rate × rateRange × rate_dir` (inferred from its inverse in 2.5.6's `common-controller-scripts.js`
-  568–572; M6's Mixxx run checks it), and a mapping may set `rateRange` (2.5.6's Denon MC4000 and Traktor Kontrol S4
+  `rate_ratio = 1 + rate × rateRange × rate_dir` (exactly so in the dev Mixxx: 5474 logged pairs, rate −1/0/+1 →
+  1.5/1/0.5 with `rate_dir` −1; `.harness/runs/rane-one-mixxx-2026-10-24/checks/M6-replay.md` § D27), and a mapping may set `rateRange` (2.5.6's Denon MC4000 and Traktor Kontrol S4
   MK3 scripts do). So:
   - **M6** sets `rateRange` 0.5 on `[Channel1]` and `[Channel2]` in `init` and maps the fader in script against the
     **live** range: `rate = rate_dir × (motorRatioFromFader(v) − 1) / rateRange`, clamped to ±1, so `rate_ratio`
     equals the motor's ratio whatever the user's slider-direction preference, and still does if Preferences, a skin
     or a script changes `rateRange` to 0.5 or more. Below 0.5 the ends can't be reached and audio and platter part
-    company there: M6 logs it once (whether applying Preferences resets `rateRange` is UNVERIFIED; M6's Mixxx run
-    checks). **The pitch fader gets no soft takeover** (the motor follows the fader at once; a Mixxx rate waiting for
+    company there: M6 logs it once. Applying Preferences keeps 0.5 unless the user picks another range: 2.5.6's
+    `DlgPrefDeck::slotUpdate` sets the combo box from the live `rateRange` and `slotApply` writes the combo box back
+    (it also saves `RateRangePercent` 50 to mixxx.cfg). That is from the source; a live Apply click is UNVERIFIED. **The pitch fader gets no soft takeover** (the motor follows the fader at once; a Mixxx rate waiting for
     pick-up would disagree with the platter). The Range button is not mapped to `rateRange` (it changes nothing on
     the motor); what else it does is M6's call.
   - **The fader's position is unknown until it moves.** The One sends it in the power-on dump (01: 8192 on both decks)
@@ -377,6 +378,7 @@ rule that holds now, with one "(Updated in place <date>: …)" line naming what 
     `FADER_LAG_MS`. Michael: is a fixed ±50 % Mixxx range OK (the on-screen rate always reads ±50 %, 0.006 % per fader
     step)? The other way, Mixxx's range following the Range button, would make Mixxx's tempo and the platter's speed
     disagree everywhere but the centre. (2026-10-24)
+  (Updated in place 2026-10-26: M6-07's dev-Mixxx run confirmed the `rate_ratio` formula; Preferences read from the 2.5.6 source.)
 - **D28 *default* · A −1 that comes too soon after a fast timed delta is a mis-timed message, not saturation.** The
   decoder flags a timestamp marker (unsigned delta ≥ `TIMER_MARKER_MIN`) as `untrusted` instead (stat
   `glitchMarkers`, `tools/platter-run`'s "mis-timed markers") when the delta before it was timed, it arrives under

@@ -471,8 +471,9 @@ RaneOne.defineComponents = RaneOne.guard("defineComponents", function() {
             const rate = Math.min(1, Math.max(-1, direction * (ratio - 1) / range));
             engine.setValue(this.group, "rate", rate + 0);
         },
+        // rate_ratio is Mixxx's own result, logged so the dev Mixxx can check D27's formula against `rate`.
         debugKeys: function() {
-            return [[this.group, "rate"]];
+            return [[this.group, "rate"], [this.group, "rate_ratio"]];
         },
     });
 

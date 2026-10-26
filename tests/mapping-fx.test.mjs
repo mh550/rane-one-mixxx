@@ -296,6 +296,13 @@ test("with RaneOne.DEBUG off, init makes no connection; on, a change logs 'RaneO
   assert.ok(keys.includes("[Channel1],sync_enabled") && keys.includes("[Channel1],beatsync"));
 });
 
+// M6-07's dev-Mixxx check reads D27's rate_ratio = 1 + rate × rateRange × rate_dir off the log, so the pitch fader
+// connects rate_ratio too (Mixxx computes it; the mapping never sets it).
+test("with RaneOne.DEBUG on, the pitch fader's rate_ratio is connected on both decks", { skip }, () => {
+  const keys = debugMapping().connections.map((c) => `${c.group},${c.key}`);
+  assert.ok(keys.includes("[Channel1],rate_ratio") && keys.includes("[Channel2],rate_ratio"), fmt(keys.filter((k) => k.includes("rate"))));
+});
+
 test("with RaneOne.DEBUG on, every control the census replay changes has a debug connection", { skip }, () => {
   const missing = new Set();
   for (const take of TAKES) {
