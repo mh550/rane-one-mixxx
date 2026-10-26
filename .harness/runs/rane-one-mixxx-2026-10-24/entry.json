@@ -1,0 +1,68 @@
+{
+ "feature": "M6-01",
+ "kind": "coding",
+ "outcome": "passes",
+ "summary": "Wrote docs/plans/2026-10-24-M6-mapping.md: a 137-row control table generated from the controls CSV (every row except the platter pair), the script structure (decks, mixer, FX, Shift by note vs by state, 14-bit rule, guarded inputs), the fake-Mixxx harness, the dev-Mixxx replay check, out of scope. D30-D34 defaults added. Suite 1058 green.",
+ "files": [
+  "docs/plans/2026-10-24-M6-mapping.md",
+  "docs/decisions.md"
+ ],
+ "verified_how": "Table rows counted against the CSV (137 = 141 - 4 platter rows); awk: every Pot row has soft takeover, every mk2/unknown row says UNVERIFIED; each D30-D34 has an MK2 hint and a To undo line; control names grepped in the Flatpak 2.5.6 controllers/skins; check.sh green, 1058 tests.",
+ "tests_before": 1058,
+ "tests_after": 1058,
+ "dead_ends": [
+  {
+   "tried": "planning note-offs to reuse the 0x9n XML entry",
+   "why": "the One sends real 0x8n note-offs (414 in takes 02-06, 25-28) and Mixxx binds by exact status byte, so every note needs a 0x8n entry too"
+  }
+ ],
+ "discoveries": [
+  {
+   "text": "The One releases buttons with 0x8n note-offs (414 in the census takes) and reports states as 0x9n value 0 (78): the XML needs 0x90 and 0x80 entries per note.",
+   "affects": [
+    "M6-02",
+    "M6-03",
+    "M6-05",
+    "M6-06"
+   ]
+  },
+  {
+   "text": "Components' Pot calls engine.softTakeover only from its first input (Pot.input -> connect), so a takeover test must send a value first.",
+   "affects": [
+    "M6-02",
+    "M6-04"
+   ]
+  },
+  {
+   "text": "FX1-6 rows only ever send value 0, all six with each paddle change, and CC 4 = 0 rides along with each paddle-on: mapping FX1-6 to effect enables would turn every effect off at each paddle move (D32 makes them no-ops; depth drops that zero).",
+   "affects": [
+    "M6-06"
+   ]
+  },
+  {
+   "text": "Mixxx 2.5.6 has no [Mixer] group in shipped mappings or skins ([Master] still), and no beatjump_size_halve/double.",
+   "affects": [
+    "M6-04",
+    "M6-05"
+   ]
+  },
+  {
+   "text": "tests/mapping-xml.test.mjs asserts the two-file script list and loads scripts without Components; M6-02 must change both (plan section Test harness).",
+   "affects": [
+    "M6-02"
+   ]
+  }
+ ],
+ "questions": [
+  "D30: are Hot Cue / Saved Loop / Roll / Sampler / Beat Jump the pad modes you want (Beat Jump on the MK2's Stems button, since Mixxx 2.5 has no stems)?",
+  "D31: OK that Shift+Play is just Play, and Shift+Cue jumps to the start without stopping?",
+  "D32: is each FX paddle its own deck's effect unit, and should Tap change a track's BPM (bpm_tap) at all?",
+  "D33: should Shift+Load eject or clone the other deck instead of loading, and which way should the browse knob scroll?",
+  "D34: keep the strip-search guard (only while stopped or with Shift), or let it always jump?"
+ ],
+ "proposed_changes": [
+  "M6-04 step 2 names 'channel 16 note 4' as an encoder press: per the controls CSV it is FX Tap (M6-06); there is no encoder press row. It should say Load (notes 6/8) and Back (7/18) per D33.",
+  "M6-06 step 1 calls ch 9 notes 0-2 / ch 10 notes 3-5 the paddles: per the controls CSV those are the FX1-6 state rows, and the paddles are note 16 on ch 9/10. FX1-6 are counted no-ops by D32, not effect selectors.",
+  "M6-01 step 2's 'no-op (counted) for unknown rows' read as rows with no Mixxx function; confidence-unknown rows with a guessable function (trim, EQ, cue, CC 35/36) are mapped and marked UNVERIFIED (plan, How to read it)."
+ ]
+}
