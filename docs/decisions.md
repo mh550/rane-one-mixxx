@@ -419,3 +419,58 @@ rule that holds now, with one "(Updated in place <date>: …)" line naming what 
   the clock's (`playRatio`'s sign), which only differs from expectedRatio's if the glue makes it so (unpinned). To undo:
   restore `isNonNegative(e)` in `updateUnguarded` and `e > 0` for `e !== 0`. Michael: should the reverse pad
   make Mixxx play backwards (Mixxx `reverse`), with the motor? (2026-10-24)
+- **D30 *default* · Pad modes: Hot Cue, Saved Loop, Roll, Sampler, Beat Jump, per deck, Hot Cue at start.** The
+  five mode notes (0, 13, 7, 11, 12 on ch 5/6; the pad notes 20–27 and, with Shift, 28–35 don't change with the
+  mode, so the mode is the mapping's state: census analysis § Census) select: **0 Hot Cue** `hotcue_1..8_activate`,
+  Shift `_clear`; **13 Saved Loop** a second hotcue bank `hotcue_9..16_activate`/`_clear` (a hotcue set while a loop
+  is on stores the loop in Mixxx 2.4+: UNVERIFIED on 2.5.6); **7 Roll** `beatlooproll_X_activate` held, X = 1/16 …
+  8, Shift `beatloop_X_toggle`; **11 Sampler** `[Sampler1..8],cue_gotoandplay`, Shift `cue_gotoandstop`, shared by
+  both decks; **12 Beat Jump** pads 1–4 back 1/2/4/8 beats, 5–8 forward, Shift ×4. A mode note with Shift selects
+  the same mode. The pad parameter buttons (40/41) beat-jump back/forward by `beatjump_size`; with Shift (42/43)
+  they halve/double it. Hint: the MK2 djay map (`reference/rane-one-mk2-djay-midi-map.csv`, `customProcessor.
+  raneOneMk2Turntable1PadMode*`) names the modes Hot Cue, Saved Loop, Roll, Sampler and **Stems**; Mixxx 2.5 has no
+  stems, so 12 becomes Beat Jump (djay's padMode 10 is its skip mode), and djay's parameter buttons are pitch-play
+  range, which Mixxx lacks. The MK1's printed mode names are UNVERIFIED (round 2: a photo). Plan
+  `docs/plans/2026-10-24-M6-mapping.md` § Control table. To undo: change the mode table in `RaneOne.Pad` (one
+  object per mode); nothing outside the pads depends on it. Michael: are these the five modes you want, and is
+  Beat Jump right for the Stems button? (2026-10-24)
+- **D31 *default* · Deck buttons' Shift layers.** **Shift+Play = Play** (`play` toggled either way: the One's own
+  Play starts its motor whatever Shift does, and Mixxx must follow the motor; Components' `PlayButton` would make
+  it `reverse`; whether Play sends a different note with Shift is UNVERIFIED, round 2 step 2). **Shift+Cue
+  (note 5) = `start`**, jump to the track's start keeping the play state (MK2 `gotoZero`; Components'
+  `start_stop` would stop Mixxx while the motor keeps turning). Shift+Sync (3) = sync off (MK2 `bpmSync`
+  `buttonMode=off`); Sync (2) is Components' tap = `beatsync`, hold = `sync_enabled`. Range (43) = nothing (D27);
+  Shift+Range (13) = `keylock` toggle (MK2 `key`). Reverse (16) toggles `reverse`; Shift+Reverse (17) =
+  `reverseroll` while held (censor). The pitch bend buttons are `rate_temp_up/down`, with Shift `_small`. Shift
+  +Slip (10) is the One's motor-off mode: stored for M7, no Mixxx control. A Shift-layer press ends on a release
+  of either note (the One may release it on the unshifted number). To undo: each is one line in
+  `RaneOne.Deck`'s member table. Michael: OK? In particular Shift+Play doing nothing extra, and Shift+Cue jumping
+  to the start without stopping. (2026-10-24)
+- **D32 *default* · FX section: paddle = its deck's effect unit on/off; FX1–6 do nothing; depth = mix, beat =
+  super1, on both units; Tap = the paddled deck's `bpm_tap`.** Paddle note 16 on ch 9 (deck 1) / ch 10 (deck 2)
+  reports its state (127 on, pulled or locked up; 0 off), so it **sets** `[EffectRack1_EffectUnit1],group_[Channel1]_enable` /
+  `…Unit2…[Channel2]…` to the state rather than toggling. **The FX1–6 rows are counted no-ops:** in
+  `captures/2026-10-23-census/02-census-mixer.jsonl` their only messages are value 0, all six at once with each
+  paddle change (38.47–51.29 s); mapping them to `enabled` would switch every effect off at each paddle move.
+  **Depth** (CC 4 ch 16) is a soft-takeover Pot on `mix` of units 1 and 2 (MK2 `turntable1/2.fx1–3WetDryValue`).
+  The One also sends **CC 4 = 0 with each paddle-on, at the same `t_us`, just before the FX burst** (02 at 38.47,
+  41.01, 43.31 s): a depth 0 that follows a value above 8 is held and dropped if the FX burst (ch 9 note 0) comes
+  next, else applied with the next message or after 50 ms. **Beat** (CC 3 ch 16, endless, 63/65) steps `super1` of
+  both units by ±1/32 per message (MK2 `fx1–3ParameterValue` on both turntables). **Tap** (note 4 ch 16) is
+  `bpm_tap` on the deck whose paddle is on (deck 1 if both, no-op if none; MK2 `fxBpmTap` with
+  `fxTapTurntable`); note `bpm_tap` changes that track's BPM unless its beatgrid is locked. With Shift: not
+  captured (round 2 step 1). To undo: `RaneOne.Fx` alone holds this; Tap → no-op is one line. Michael: is the
+  paddle per deck as read, and should Tap touch a track's BPM at all? (2026-10-24)
+- **D33 *default* · Library: browse encoders, Load, Back.** Both decks' encoders (CC 0 on ch 1/2, relative)
+  move `[Library],MoveVertical` by value − 64 per message (65 = +1, down the list; the direction is UNVERIFIED:
+  deck 1 only sent 65, and the MK2 map marks it `flipped`); with Shift (CC 1, seen on deck 2) by ±10. **Load**
+  (6) and **Shift+Load** (8) both `LoadSelectedTrack` on that deck (the MK2 map loads on both); Back (7) is
+  `[Library],MoveFocusBackward`; Shift+Back (18) toggles `[Skin],show_maximized_library` (MK2: mark songs, which
+  Mixxx lacks). No encoder press is in the census. To undo: four lines in `RaneOne.Deck`. Michael: should Shift+
+  Load do something else (eject, or clone the other deck)? Which way should the knob scroll? (2026-10-24)
+- **D34 *default* · Strip search moves the track only while the deck is stopped, or with Shift held.** The
+  strip (CC 43 MSB / CC 75 LSB, 14 bits, `captures/2026-10-23-census/26-strip.jsonl`) sets `playposition` =
+  value / 16383. A brush of the strip during a set would jump a playing track, so while `play` is 1 it needs Shift
+  held (note 50; whether Shift changes the strip's own CCs is UNVERIFIED, round 2 step 9). The strip's release is UNVERIFIED. No MK2
+  hint (the MK2 map has no strip). To undo: drop the `play`/Shift test in `RaneOne.Strip`. Michael: keep the
+  guard, or should the strip always search? (2026-10-24)
