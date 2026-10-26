@@ -258,7 +258,7 @@
         "Every XML entry for a control the controls CSV marks `mk2` or `unknown` carries `UNVERIFIED` in its XML comment.",
         "npm test is green."
       ],
-      "passes": false
+      "passes": true
     },
     {
       "id": "M6-07",
