@@ -1,10 +1,15 @@
 // Rane One (MK1) glue between Mixxx and the platter core (rane-one-platter.js, loaded first), built on Mixxx's
-// Components library (midi-components-0.0.js). M6 in progress: the deck buttons (M6-03), the pitch fader, strip,
-// mixer, front-panel knobs, library encoders and the FX depth and beat knobs (M6-04), the pads and pad modes (M6-05)
-// are mapped (the M6 plan's control table, docs/plans/2026-10-24-M6-mapping.md); nothing here sends to the
-// controller (D9: no outputs, no MIDI send calls, no component has a `midi` option).
+// Components library (midi-components-0.0.js). Every MK1 row of the census is mapped (the M6 plan's control table,
+// docs/plans/2026-10-24-M6-mapping.md): the deck buttons (M6-03), the pitch fader, strip, mixer, front-panel knobs,
+// library encoders and FX knobs (M6-04), the pads and pad modes (M6-05), the rest of the FX section, the no-ops and
+// the platter placeholders M7 replaces (M6-06). Nothing here sends to the controller (D9: no outputs, no MIDI send
+// calls, no component has a `midi` option).
 
 var RaneOne = {};
+
+// When true, init connects every Mixxx control the mapping can change and logs each change (RaneOne.debugConnect).
+// tools/install-mapping --debug turns it on in the dev profile's copy only, by rewriting this one line.
+RaneOne.DEBUG = false;
 
 // Wraps a handler so it never throws into Mixxx: an exception is swallowed and logged once per handler name, at
 // Warning level so it shows in Mixxx's default log. Every function Mixxx calls (init, shutdown, input handlers)
@@ -40,7 +45,17 @@ RaneOne.count = function(status, control) {
 };
 
 RaneOne.noop = RaneOne.guard("noop", function(channel, control, value, status) {
+    RaneOne.heard(status, control);
     RaneOne.count(status, control);
+});
+
+// Called first by every input Mixxx calls (guarded inputs, noop, shift), before the message is handled: the FX depth
+// knob's held zero (D32, RaneOne.FxDepth) is settled by the message that comes next. Nested inputs call it again,
+// which changes nothing. Its own guard: a failure here must not drop the message or use up its handler's warning.
+RaneOne.heard = RaneOne.guard("heard", function(status, control) {
+    if (RaneOne.fx && RaneOne.fx.depth && RaneOne.fx.depth.heard) {
+        RaneOne.fx.depth.heard(status, control);
+    }
 });
 
 // The One releases buttons with real note-offs (0x8n) and reports some states as 0x9n value 0 (M6-01 discovery).
@@ -75,7 +90,8 @@ RaneOne.guardInputs = function(root, path) {
         ["input", "inputMSB", "inputLSB"].forEach(function(name) {
             if (typeof obj[name] === "function" && !obj[name].guarded) {
                 const raw = obj[name];
-                obj[name] = RaneOne.guard(at + "." + name, function() {
+                obj[name] = RaneOne.guard(at + "." + name, function(channel, control, value, status) {
+                    RaneOne.heard(status, control);
                     return raw.apply(this, arguments);
                 });
             }
@@ -100,6 +116,7 @@ RaneOne.releaseAll = function(root, path) {
 RaneOne.shifted = false;
 RaneOne.shift = {
     input: RaneOne.guard("shift.input", function(channel, control, value, status) {
+        RaneOne.heard(status, control);
         RaneOne.shifted = RaneOne.isPress(status, value);
         ["deck1", "deck2"].forEach(function(name) {
             const container = RaneOne[name] && RaneOne[name].sameNote;
@@ -194,6 +211,9 @@ RaneOne.defineComponents = RaneOne.guard("defineComponents", function() {
         pressKey: function() {
             return this.inKey + (this.isShifted ? "_small" : "");
         },
+        debugKeys: function() {
+            return [[this.group, this.inKey], [this.group, this.inKey + "_small"]];
+        },
     });
 
     // Auto loop (note 63 on ch 5/6): with a loop on (loop_enabled), reloop_toggle ends it; else beatloop_activate
@@ -202,6 +222,9 @@ RaneOne.defineComponents = RaneOne.guard("defineComponents", function() {
     RaneOne.AutoLoop = subclass(RaneOne.PushButton, {
         pressKey: function() {
             return engine.getValue(this.group, "loop_enabled") ? "reloop_toggle" : "beatloop_activate";
+        },
+        debugKeys: function() {
+            return [[this.group, "reloop_toggle"], [this.group, "beatloop_activate"]];
         },
     });
 
@@ -222,6 +245,9 @@ RaneOne.defineComponents = RaneOne.guard("defineComponents", function() {
                 engine.setValue(this.group, "beatjump_size", Math.min(512, Math.max(1 / 32, size)));
             }
         },
+        debugKeys: function() {
+            return [[this.group, "beatjump_size"]];
+        },
     });
 
     // Shift+Reverse, the censor: reverseroll while held. Mixxx 2.5.6 (RateControl::slotReverseRollActivate) sets
@@ -239,6 +265,9 @@ RaneOne.defineComponents = RaneOne.guard("defineComponents", function() {
                 engine.setValue(this.group, "slip_enabled", this.before[1]);
                 this.before = null;
             }
+        },
+        debugKeys: function() {
+            return [[this.group, "reverseroll"], [this.group, "reverse"], [this.group, "slip_enabled"]];
         },
     });
 
@@ -307,6 +336,19 @@ RaneOne.defineComponents = RaneOne.guard("defineComponents", function() {
                 }
             }
         },
+        // Every target of every mode, both layers (a sampler past num_samplers has none).
+        debugKeys: function() {
+            const keys = [[this.group, "slip_enabled"]];
+            for (const mode in this.modes) {
+                for (const shifted of [false, true]) {
+                    const target = this.modes[mode](this.group, this.number, shifted);
+                    if (target) {
+                        keys.push(target);
+                    }
+                }
+            }
+            return keys;
+        },
     });
 
     // The five pad-mode notes (D30, table at RaneOne.Pad): a press selects that mode for the deck's pads; Shift
@@ -324,6 +366,14 @@ RaneOne.defineComponents = RaneOne.guard("defineComponents", function() {
     RaneOne.Counted = subclass(Component, {
         input: function(channel, control, value, status) {
             RaneOne.count(status, control);
+        },
+    });
+
+    // TODO(M7): the platter (CC 6 and the pitch bend on the deck's channel). Until M7 replaces it, it only counts.
+    RaneOne.Platter = subclass(Component, {
+        messages: 0,
+        input: function() {
+            this.messages++;
         },
     });
 
@@ -369,6 +419,9 @@ RaneOne.defineComponents = RaneOne.guard("defineComponents", function() {
                     engine.setValue(target[0], target[1], Math.min(that.max, Math.max(that.min, now)));
                 }
             });
+        },
+        debugKeys: function() {
+            return this.targets.slice();
         },
     });
 
@@ -418,6 +471,9 @@ RaneOne.defineComponents = RaneOne.guard("defineComponents", function() {
             const rate = Math.min(1, Math.max(-1, direction * (ratio - 1) / range));
             engine.setValue(this.group, "rate", rate + 0);
         },
+        debugKeys: function() {
+            return [[this.group, "rate"]];
+        },
     });
 
     // Strip search (D34): playposition = v / 16383, only while the deck is stopped or Shift is held, so a brush of
@@ -456,6 +512,10 @@ RaneOne.defineComponents = RaneOne.guard("defineComponents", function() {
         this.cue = layered(1, 5, new components.CueButton({group: group, outConnect: false}), push("start"));
         this.sync = layered(2, 3, new components.SyncButton({group: group, outConnect: false}),
             new RaneOne.SetButton({group: group, inKey: "sync_enabled", value: 0}));
+        // For the debug log: Components' SyncButton has no inKey; it sets beatsync (tap) and sync_enabled (hold).
+        this.sync.debugKeys = function() {
+            return [[group, "beatsync"], [group, "sync_enabled"]];
+        };
         this.load = layered(6, 8, push("LoadSelectedTrack"), push("LoadSelectedTrack"));
         this.back = layered(7, 18, push("MoveFocusBackward", "[Library]"), toggle("show_maximized_library", "[Skin]"));
         // Range changes nothing on the motor and must not touch rateRange (D27); Shift+Range is key lock.
@@ -467,6 +527,7 @@ RaneOne.defineComponents = RaneOne.guard("defineComponents", function() {
         this.browse = new RaneOne.Encoder({targets: [["[Library]", "MoveVertical"]], step: 1, shiftNumber: 1, shiftStep: 10});
         this.pitch = new RaneOne.PitchFader({group: group});
         this.strip = new RaneOne.Strip({group: group});
+        this.platter = new RaneOne.Platter({});
         // Stop Time (CC 72): the One's spin-down setting, for M7.
         this.stopTime = null;
         this.stopTimeKnob = new RaneOne.Store({owner: this, name: "stopTime"});
@@ -520,12 +581,97 @@ RaneOne.defineComponents = RaneOne.guard("defineComponents", function() {
     RaneOne.Mixer.prototype = Object.create(components.ComponentContainer.prototype);
     RaneOne.Mixer.prototype.constructor = RaneOne.Mixer;
 
-    // The FX section (D32), shared by both decks. M6-04: the depth knob (CC 4 ch 16, `mix` of both units, soft
-    // takeover) and the beat knob (CC 3 ch 16, `super1` of both units ±1/32 per tick). TODO(M6-06): the paddles,
-    // FX1–6 state, Tap, and D32's rule that drops the depth 0 the One sends with each paddle-on.
+    // An FX paddle (note 16 on ch 9 for deck 1, ch 10 for deck 2: D32). It reports its state, 127 pulled or locked
+    // up and 0 down (02 at 38.47–51.29 s), so it sets the unit's enable for its deck to that state, never toggles;
+    // `on` is read by Tap.
+    RaneOne.Paddle = subclass(RaneOne.StateButton, {
+        on: false,
+        input: function(channel, control, value, status) {
+            this.on = RaneOne.isPress(status, value);
+            engine.setValue(this.group, this.inKey, this.on ? 1 : 0);
+        },
+    });
+
+    // FX Tap (note 4 ch 16, D32): bpm_tap on the deck whose paddle is on, deck 1 if both; a counted no-op if none.
+    // 1 on the press and 0 on the release, to the deck the press picked.
+    RaneOne.FxTap = subclass(Component, {
+        held: null,
+        input: function(channel, control, value, status) {
+            if (this.held) {
+                engine.setValue(this.held, "bpm_tap", 0);
+                this.held = null;
+            }
+            if (RaneOne.isPress(status, value)) {
+                const group = this.fx.paddle1.on ? "[Channel1]" : this.fx.paddle2.on ? "[Channel2]" : null;
+                if (group) {
+                    this.held = group;
+                    engine.setValue(group, "bpm_tap", 1);
+                } else {
+                    RaneOne.count(status, control);
+                }
+            }
+        },
+        debugKeys: function() {
+            return [["[Channel1]", "bpm_tap"], ["[Channel2]", "bpm_tap"]];
+        },
+    });
+
+    // The FX depth knob (CC 4 ch 16): `mix` of both units, soft takeover (D32). The One also sends CC 4 = 0 with
+    // each paddle-on, at the same t_us and just before the FX state burst (02 at 38.47, 41.01, 43.31 s). So a 0
+    // after a value above 8, or before any value (02's paddles come before its depth sweep), is held: the burst's
+    // first message (note 0 ch 9) drops it; any other message applies it first (RaneOne.heard), and so does a
+    // 50 ms timer. Platter messages (CC 6 and the pitch bend on ch 1/2, every 1 ms per deck with the motors on,
+    // take 25) neither drop nor apply it: whether one can fall between the zero and the burst is UNVERIFIED (no
+    // paddle-on is captured with a motor running), so only the timer settles a zero they keep coming after.
+    // Shutdown drops a held zero (RaneOne.shutdown). `zero`, not `held`, so RaneOne.releaseAll leaves it alone.
+    RaneOne.FxDepth = subclass(RaneOne.Pots, {
+        last: null,
+        zero: null,
+        timer: 0,
+        input: function(channel, control, value, status, group) {
+            if (value === 0 && (this.last === null || this.last > 8)) {
+                const that = this;
+                this.zero = [channel, control, status, group];
+                this.timer = engine.beginTimer(50, RaneOne.guard("fx.depth.timer", function() {
+                    that.timer = 0;
+                    that.settle(true);
+                }), true);
+                return;
+            }
+            this.last = value;
+            RaneOne.Pots.prototype.input.call(this, channel, control, value, status, group);
+        },
+        heard: function(status, control) {
+            const kind = status & 0xf0;
+            const platter = (status & 0x0f) <= 1 && (kind === 0xe0 || (kind === 0xb0 && control === 6));
+            if (this.zero && !platter) {
+                this.settle(!(status === 0x98 && control === 0));
+            }
+        },
+        settle: function(apply) {
+            const zero = this.zero;
+            this.zero = null;
+            if (this.timer) {
+                engine.stopTimer(this.timer);
+                this.timer = 0;
+            }
+            if (apply && zero) {
+                this.last = 0;
+                RaneOne.Pots.prototype.input.call(this, zero[0], zero[1], 0, zero[2], zero[3]);
+            }
+        },
+    });
+
+    // The FX section (D32), shared by both decks: the paddles, the FX1–6 state report (ch 9 notes 0–2, ch 10 notes
+    // 3–5: only value 0, all six with each paddle change, so a counted no-op), Tap, the depth knob and the beat knob
+    // (CC 3 ch 16, `super1` of both units ±1/32 per tick). With Shift: not captured (round 2 step 1).
     RaneOne.Fx = function() {
         const units = ["[EffectRack1_EffectUnit1]", "[EffectRack1_EffectUnit2]"];
-        this.depth = new RaneOne.Pots({pots: units.map(function(unit) {
+        this.paddle1 = new RaneOne.Paddle({group: units[0], inKey: "group_[Channel1]_enable"});
+        this.paddle2 = new RaneOne.Paddle({group: units[1], inKey: "group_[Channel2]_enable"});
+        this.fxState = new RaneOne.Counted({});
+        this.tap = new RaneOne.FxTap({fx: this});
+        this.depth = new RaneOne.FxDepth({pots: units.map(function(unit) {
             return new components.Pot({group: unit, inKey: "mix"});
         })});
         this.beat = new RaneOne.Encoder({targets: units.map(function(unit) {
@@ -552,6 +698,49 @@ RaneOne.init = RaneOne.guard("init", function(id) {
     RaneOne.defineComponents();
     RaneOne.containers.forEach(RaneOne.build);
     RaneOne.setStart();
+    if (RaneOne.DEBUG) {
+        RaneOne.debugConnect();
+    }
+});
+
+// The debug log (RaneOne.DEBUG): one engine.makeConnection per (group, key) the containers can change, which logs
+// "RaneOne: <group>,<key> = <value>" on each change, Mixxx's own report of what moved (the M6 plan's replay check
+// greps it). The keys are each component's [group, inKey] plus its debugKeys() for the ones it picks at the press.
+// Not playposition (the strip's): Mixxx moves it all the time a deck plays, which would flood the log. Each key is
+// connected in its own guard, so one Mixxx refuses doesn't stop the rest.
+RaneOne.debugConnections = [];
+RaneOne.debugDisconnect = RaneOne.guard("debugDisconnect", function() {
+    RaneOne.debugConnections.forEach(function(connection) {
+        connection.disconnect();
+    });
+    RaneOne.debugConnections = [];
+});
+RaneOne.debugConnect = RaneOne.guard("debugConnect", function() {
+    RaneOne.debugDisconnect();
+    const seen = {};
+    RaneOne.containers.forEach(function(name) {
+        RaneOne.forEachObject(RaneOne[name], name, function(obj) {
+            const keys = typeof obj.debugKeys === "function" ? obj.debugKeys() : [];
+            if (typeof obj.group === "string" && typeof obj.inKey === "string") {
+                keys.push([obj.group, obj.inKey]);
+            }
+            keys.forEach(function(key) {
+                const id = key[0] + "," + key[1];
+                if (seen[id]) {
+                    return;
+                }
+                seen[id] = true;
+                RaneOne.guard("debugConnect " + id, function() {
+                    const connection = engine.makeConnection(key[0], key[1], function(value) {
+                        console.log("RaneOne: " + id + " = " + value);
+                    });
+                    if (connection) {
+                        RaneOne.debugConnections.push(connection);
+                    }
+                })();
+            });
+        });
+    });
 });
 
 // Mixxx's state at init, in its own guard (an engine that refuses it must not stop init):
@@ -567,9 +756,13 @@ RaneOne.setStart = RaneOne.guard("setStart", function() {
 
 RaneOne.shutdown = RaneOne.guard("shutdown", function() {
     console.log("RaneOne: shutdown");
+    if (RaneOne.fx && RaneOne.fx.depth) {
+        RaneOne.fx.depth.settle(false);
+    }
     RaneOne.containers.forEach(function(name) {
         if (RaneOne[name]) {
             RaneOne.releaseAll(RaneOne[name], name);
         }
     });
+    RaneOne.debugDisconnect();
 });

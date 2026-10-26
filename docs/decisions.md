@@ -457,13 +457,17 @@ rule that holds now, with one "(Updated in place <date>: …)" line naming what 
   paddle change (38.47–51.29 s); mapping them to `enabled` would switch every effect off at each paddle move.
   **Depth** (CC 4 ch 16) is a soft-takeover Pot on `mix` of units 1 and 2 (MK2 `turntable1/2.fx1–3WetDryValue`).
   The One also sends **CC 4 = 0 with each paddle-on, at the same `t_us`, just before the FX burst** (02 at 38.47,
-  41.01, 43.31 s): a depth 0 that follows a value above 8 is held and dropped if the FX burst (ch 9 note 0) comes
-  next, else applied with the next message or after 50 ms. **Beat** (CC 3 ch 16, endless, 63/65) steps `super1` of
-  both units by ±1/32 per message (MK2 `fx1–3ParameterValue` on both turntables). **Tap** (note 4 ch 16) is
+  41.01, 43.31 s): a depth 0 that follows a value above 8, or comes before any depth value, is held and dropped if
+  the FX burst (ch 9 note 0) comes next, else applied with the next message or after 50 ms. **Beat** (CC 3 ch 16,
+  endless, 63/65) steps `super1` of both units by ±1/32 per message (MK2 `fx1–3ParameterValue` on both turntables). **Tap** (note 4 ch 16) is
   `bpm_tap` on the deck whose paddle is on (deck 1 if both, no-op if none; MK2 `fxBpmTap` with
   `fxTapTurntable`); note `bpm_tap` changes that track's BPM unless its beatgrid is locked. With Shift: not
   captured (round 2 step 1). To undo: `RaneOne.Fx` alone holds this; Tap → no-op is one line. Michael: is the
   paddle per deck as read, and should Tap touch a track's BPM at all? (2026-10-24)
+  (Updated in place 2026-10-26: a depth 0 before any depth value is held too, since 02's paddle-ons all come before
+  its depth sweep and the port may open with the knob anywhere; platter messages neither drop nor apply a held 0,
+  only the 50 ms timer does, until round 2's optional step 13 shows whether one can come between the 0 and the
+  burst; M6-06, `RaneOne.FxDepth`.)
 - **D33 *default* · Library: browse encoders, Load, Back.** Both decks' encoders (CC 0 on ch 1/2, relative)
   move `[Library],MoveVertical` by value − 64 per message (65 = +1, down the list; the direction is UNVERIFIED:
   deck 1 only sent 65, and the MK2 map marks it `flipped`); with Shift (CC 1, seen on deck 2) by ±10. **Load**

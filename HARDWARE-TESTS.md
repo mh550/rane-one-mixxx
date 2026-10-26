@@ -183,6 +183,10 @@ is **14.5 min**.
   (35 s). Take 25 never pressed Play in the mode. About 1 min.
 - 12. Deck 2's untouched motor: Play, 60 s, torque LOW, pitch centre (`rec 14-sag-d2 70`): does it sag again, down to
   0.9755 as in take 21? If it does, swap the records/slipmats between the decks and repeat. About 1.5 min.
+- 13. `rec 15-fx-motors 40`: depth knob at about 3 o'clock, Play on both decks (3 s; both motors run), then deck 1's
+  FX paddle up and down at 10, 15, 20 and 25 s, deck 2's at 12, 17, 22 and 27 s; Play on both at 35 s. Does a
+  platter message (CC 6, pitch bend) ever come between the depth 0 and the FX burst at a paddle-on (D32's held
+  zero, M6-06; 02 had the motors off)? About 1 min.
 
 Not in round 2: 45 rpm (the MK1 has no hardware switch; Serato sets it, D26) and anything that sends to the One.
 

@@ -151,10 +151,14 @@ export function loadMapping({ xml = MAPPING_XML, env = process.env, controllerNa
     }
     return wrappers.get(key);
   };
+  // A pitch bend (0xEn) is keyed by its status alone: its first data byte is the value's LSB, and Mixxx's own
+  // mappings bind 14-bit pitch bend faders with one entry and no <midino> (Icon-iControls.midi.xml,
+  // MVave-SMC-Mixer.midi.xml in 2.5.6). Mixxx's exact rule in C++ is UNVERIFIED (M7 needs it for the platter).
+  const tableKey = (status, d1) => (status & 0xf0) === 0xe0 ? `${status},pitch bend` : `${status},${d1}`;
   const table = new Map();
   for (const c of mapping.controls) {
     if (!c.options.includes("script-binding")) throw new Error(`fake-mixxx handles <script-binding/> controls only: ${c.key}`);
-    const k = `${c.status},${c.midino}`;
+    const k = tableKey(c.status, c.midino);
     table.set(k, [...(table.get(k) ?? []), c]);
   }
   const call = (what, fn) => {
@@ -194,7 +198,7 @@ export function loadMapping({ xml = MAPPING_XML, env = process.env, controllerNa
   // <control> entries it reached (0: recorded in h.unhandled).
   h.dispatch = (msg) => {
     const [status, d1 = 0, d2 = 0] = Array.isArray(msg) ? msg : msg.bytes.match(/../g).map((b) => parseInt(b, 16));
-    const entries = table.get(`${status},${d1}`) ?? [];
+    const entries = table.get(tableKey(status, d1)) ?? [];
     if (!entries.length) h.unhandled.push({ status, ch: (status & 0x0f) + 1, number: d1, value: d2 });
     for (const c of entries) call(c.key, () => wrapper(c.key)(status & 0x0f, d1, d2, status, c.group));
     return entries.length;

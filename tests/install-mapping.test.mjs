@@ -156,9 +156,53 @@ test("fails (exit 1) when mapping/ is empty, installing nothing", () => {
   assert.equal(existsSync(join(profile, "controllers")), false);
 });
 
-test("usage: any argument exits 2", () => {
+test("usage: any argument but one --debug exits 2", () => {
   const t = setup();
   const profile = join(t.dir, "profile");
-  assert.equal(t.run(profile, "now").status, 2);
+  for (const args of [["now"], ["--debug", "now"], ["--debug", "--debug"], ["--debu"]]) {
+    assert.equal(t.run(profile, ...args).status, 2, args.join(" "));
+  }
   assert.equal(existsSync(profile), false);
+});
+
+// --debug (M6 plan, Script structure): the dev profile's copy of Rane-One-scripts.js gets RaneOne.DEBUG = true; the
+// worktree's file is left as it is.
+const DEBUG_SCRIPT = "var RaneOne = {};\n\n// When true, logs.\nRaneOne.DEBUG = false;\nRaneOne.x = 1;\n";
+
+test("--debug installs everything with the one RaneOne.DEBUG = false; line turned true in the copy only", () => {
+  const t = setup({ files: { ...FILES, "Rane-One-scripts.js": DEBUG_SCRIPT } });
+  const profile = join(t.dir, "profile");
+  const r = t.run(profile, "--debug");
+  assert.equal(r.status, 0, r.stderr);
+  const dest = join(profile, "controllers");
+  assert.deepEqual(readdirSync(dest).sort(), Object.keys(FILES).sort());
+  assert.equal(readFileSync(join(dest, "Rane-One-scripts.js"), "utf8"), DEBUG_SCRIPT.replace("RaneOne.DEBUG = false;", "RaneOne.DEBUG = true;"));
+  assert.equal(readFileSync(join(t.repo, "mapping", "Rane-One-scripts.js"), "utf8"), DEBUG_SCRIPT);
+  assert.equal(readFileSync(join(dest, "rane-one-platter.js"), "utf8"), FILES["rane-one-platter.js"]);
+  // A plain install afterwards puts the flag back to false.
+  assert.equal(t.run(profile).status, 0);
+  assert.equal(readFileSync(join(dest, "Rane-One-scripts.js"), "utf8"), DEBUG_SCRIPT);
+});
+
+for (const [what, body] of [
+  ["no RaneOne.DEBUG = false; line", "var RaneOne = {};\n"],
+  ["two of them", DEBUG_SCRIPT + "RaneOne.DEBUG = false;\n"],
+  ["one that isn't the whole line", "var RaneOne = {}; RaneOne.DEBUG = false;\n"],
+]) {
+  test(`--debug refuses (exit 4) a script with ${what}, installing nothing`, () => {
+    const t = setup({ files: { ...FILES, "Rane-One-scripts.js": body } });
+    const profile = join(t.dir, "profile");
+    const r = t.run(profile, "--debug");
+    assert.equal(r.status, 4, r.stderr);
+    assert.match(r.stderr, /RaneOne\.DEBUG = false;/);
+    assert.equal(existsSync(join(profile, "controllers")), false);
+  });
+}
+
+test("--debug refuses (exit 4) when mapping/ has no Rane-One-scripts.js", () => {
+  const { "Rane-One-scripts.js": _, ...rest } = FILES;
+  const t = setup({ files: rest });
+  const profile = join(t.dir, "profile");
+  assert.equal(t.run(profile, "--debug").status, 4);
+  assert.equal(existsSync(join(profile, "controllers")), false);
 });

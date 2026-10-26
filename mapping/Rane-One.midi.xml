@@ -3,7 +3,7 @@
     <info>
         <name>Rane One (MK1)</name>
         <author>mh550</author>
-        <description>Unfinished mapping for the Rane One (MK1) with motorized platters. Work in progress (M6): it loads Mixxx's Components library, maps the deck buttons (M6-03), the pitch fader, strip, mixer, library encoders and FX knobs (M6-04) and sends nothing to the controller.</description>
+        <description>Unfinished mapping for the Rane One (MK1) with motorized platters. Work in progress (M6): it loads Mixxx's Components library, maps every MK1 control of the census except the platters, which only count messages until M7, and sends nothing to the controller.</description>
     </info>
     <controller id="Rane ONE">
         <scriptfiles>
@@ -2298,6 +2298,228 @@
                 <key>RaneOne.mixer.crossfader.input</key>
                 <status>0xBF</status>
                 <midino>0x08</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- FX section (M6-06, D32): the paddles, the FX1-6 state report (counted no-ops) and Tap, note-on and note-off each. -->
+            <!-- FX 1 button state, sent with each paddle change: counted no-op (UNVERIFIED: mk2; D32) -->
+            <control>
+                <group>[Master]</group>
+                <key>RaneOne.fx.fxState.input</key>
+                <status>0x98</status>
+                <midino>0x00</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- FX 1 button state, sent with each paddle change: counted no-op (UNVERIFIED: mk2; D32), release -->
+            <control>
+                <group>[Master]</group>
+                <key>RaneOne.fx.fxState.input</key>
+                <status>0x88</status>
+                <midino>0x00</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- FX 2 button state, sent with each paddle change: counted no-op (UNVERIFIED: mk2; D32) -->
+            <control>
+                <group>[Master]</group>
+                <key>RaneOne.fx.fxState.input</key>
+                <status>0x98</status>
+                <midino>0x01</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- FX 2 button state, sent with each paddle change: counted no-op (UNVERIFIED: mk2; D32), release -->
+            <control>
+                <group>[Master]</group>
+                <key>RaneOne.fx.fxState.input</key>
+                <status>0x88</status>
+                <midino>0x01</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- FX 3 button state, sent with each paddle change: counted no-op (UNVERIFIED: mk2; D32) -->
+            <control>
+                <group>[Master]</group>
+                <key>RaneOne.fx.fxState.input</key>
+                <status>0x98</status>
+                <midino>0x02</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- FX 3 button state, sent with each paddle change: counted no-op (UNVERIFIED: mk2; D32), release -->
+            <control>
+                <group>[Master]</group>
+                <key>RaneOne.fx.fxState.input</key>
+                <status>0x88</status>
+                <midino>0x02</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- FX paddle deck 1 (UNVERIFIED: mk2; D32) -->
+            <control>
+                <group>[EffectRack1_EffectUnit1]</group>
+                <key>RaneOne.fx.paddle1.input</key>
+                <status>0x98</status>
+                <midino>0x10</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- FX paddle deck 1 (UNVERIFIED: mk2; D32), release -->
+            <control>
+                <group>[EffectRack1_EffectUnit1]</group>
+                <key>RaneOne.fx.paddle1.input</key>
+                <status>0x88</status>
+                <midino>0x10</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- FX 4 button state, sent with each paddle change: counted no-op (UNVERIFIED: mk2; D32) -->
+            <control>
+                <group>[Master]</group>
+                <key>RaneOne.fx.fxState.input</key>
+                <status>0x99</status>
+                <midino>0x03</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- FX 4 button state, sent with each paddle change: counted no-op (UNVERIFIED: mk2; D32), release -->
+            <control>
+                <group>[Master]</group>
+                <key>RaneOne.fx.fxState.input</key>
+                <status>0x89</status>
+                <midino>0x03</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- FX 5 button state, sent with each paddle change: counted no-op (UNVERIFIED: mk2; D32) -->
+            <control>
+                <group>[Master]</group>
+                <key>RaneOne.fx.fxState.input</key>
+                <status>0x99</status>
+                <midino>0x04</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- FX 5 button state, sent with each paddle change: counted no-op (UNVERIFIED: mk2; D32), release -->
+            <control>
+                <group>[Master]</group>
+                <key>RaneOne.fx.fxState.input</key>
+                <status>0x89</status>
+                <midino>0x04</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- FX 6 button state, sent with each paddle change: counted no-op (UNVERIFIED: mk2; D32) -->
+            <control>
+                <group>[Master]</group>
+                <key>RaneOne.fx.fxState.input</key>
+                <status>0x99</status>
+                <midino>0x05</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- FX 6 button state, sent with each paddle change: counted no-op (UNVERIFIED: mk2; D32), release -->
+            <control>
+                <group>[Master]</group>
+                <key>RaneOne.fx.fxState.input</key>
+                <status>0x89</status>
+                <midino>0x05</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- FX paddle deck 2 (UNVERIFIED: mk2; D32) -->
+            <control>
+                <group>[EffectRack1_EffectUnit2]</group>
+                <key>RaneOne.fx.paddle2.input</key>
+                <status>0x99</status>
+                <midino>0x10</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- FX paddle deck 2 (UNVERIFIED: mk2; D32), release -->
+            <control>
+                <group>[EffectRack1_EffectUnit2]</group>
+                <key>RaneOne.fx.paddle2.input</key>
+                <status>0x89</status>
+                <midino>0x10</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- FX Tap: bpm_tap on the paddled deck (UNVERIFIED: mk2; D32) -->
+            <control>
+                <group>[Master]</group>
+                <key>RaneOne.fx.tap.input</key>
+                <status>0x9F</status>
+                <midino>0x04</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- FX Tap: bpm_tap on the paddled deck (UNVERIFIED: mk2; D32), release -->
+            <control>
+                <group>[Master]</group>
+                <key>RaneOne.fx.tap.input</key>
+                <status>0x8F</status>
+                <midino>0x04</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Platters (CC 6 position and the pitch bend timer, channels 1 and 2): placeholders that only count messages. M7 replaces them with the platter core. -->
+            <!-- Deck 1 platter position (CC 6) -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.platter.input</key>
+                <status>0xB0</status>
+                <midino>0x06</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 platter timer (pitch bend: one entry, as Mixxx's own pitch bend faders have; how Mixxx keys a pitch bend is UNVERIFIED) -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.platter.input</key>
+                <status>0xE0</status>
+                <midino>0x00</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 platter position (CC 6) -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.platter.input</key>
+                <status>0xB1</status>
+                <midino>0x06</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 platter timer (pitch bend: one entry, as Mixxx's own pitch bend faders have; how Mixxx keys a pitch bend is UNVERIFIED) -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.platter.input</key>
+                <status>0xE1</status>
+                <midino>0x00</midino>
                 <options>
                     <script-binding/>
                 </options>

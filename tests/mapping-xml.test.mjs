@@ -217,7 +217,7 @@ test("the census MIDI map parses to rows with a status kind, channel and number"
   assert.ok(rows.every((r) => [0x90, 0xb0].includes(r.kind) && r.ch >= 1 && r.ch <= 16 && Number.isInteger(r.number)), JSON.stringify(rows.find((r) => !(r.ch >= 1))));
 });
 
-test("every census row except the platter pair has a <control> entry (0x9n rows also 0x8n)", { todo: "M6-03..M6-06 add the entries; M6-06 turns this on" }, () => {
+test("every census row except the platter pair has a <control> entry (0x9n rows also 0x8n)", () => {
   const have = new Set(readMapping(XML).controls.map((c) => `${c.status},${c.midino}`));
   const missing = [];
   for (const r of censusRows()) {

@@ -171,9 +171,8 @@ test("replaying take 23 sweeps [Channel1],rate to −1 and +1 and ends on the ta
   const ratio = vm.runInContext(`RaneOnePlatter.motorRatioFromFader(${msb * 128 + lsb})`, h.ctx);
   assert.ok(Math.abs(rs.at(-1) - (ratio - 1) / 0.5) < 1e-12);
   assert.equal(r.thrown.length, 0, fmt(r.thrown[0]));
-  // Only the platter (CC 6 and the pitch bend, M6-06 routes them for M7) is left unhandled.
-  const odd = r.unhandled.filter((u) => !(u.status >> 4 === 0xe || (u.status >> 4 === 0xb && u.number === 6)));
-  assert.equal(odd.length, 0, fmt(odd.slice(0, 3)));
+  // The platter (CC 6 and the pitch bend) goes to its M7 placeholder (M6-06): nothing is unhandled.
+  assert.equal(r.unhandled.length, 0, fmt(r.unhandled.slice(0, 3)));
 });
 
 // Library encoders (D33): CC 0 on ch 1/2 moves [Library],MoveVertical by value − 64; with Shift (CC 1) by 10×.
@@ -262,15 +261,14 @@ test("Stop Time and the torque switch are stored for M7 and counted, and change 
   assert.equal(fmt([c["B0 ch 1 72"], c["B0 ch 2 72"], c["B0 ch 15 96"]]), fmt([1, 1, 1]), "counted once each");
 });
 
-// Take 02 (the mixer census): every mixer row it moves records, each Pot sweeps its parameter from 0 to 1, and what
-// is left unhandled is M6-06's only: the FX paddles and FX1–6 state (ch 9/10) and Tap (note 4 ch 16).
+// Take 02 (the mixer census): every mixer row it moves records, each Pot sweeps its parameter from 0 to 1, and
+// nothing is unhandled (the FX paddles, FX1–6 state and Tap are M6-06's, tests/mapping-fx.test.mjs).
 test("replaying take 02 touches every mixer row and sweeps each Pot to 0 and to 1", { skip }, () => {
   const h = loadMapping();
   const r = h.replay(join(CENSUS, "02-census-mixer.jsonl"));
   assert.ok(r.sent > 4000, String(r.sent));
   assert.equal(r.thrown.length, 0, fmt(r.thrown[0]));
-  const odd = r.unhandled.filter((u) => !(u.ch === 9 || u.ch === 10 || (u.ch === 16 && u.status >> 4 !== 0xb && u.number === 4)));
-  assert.equal(odd.length, 0, fmt(odd.slice(0, 3)));
+  assert.equal(r.unhandled.length, 0, fmt(r.unhandled.slice(0, 3)));
   for (const targets of Object.values(POTS)) {
     for (const [g, k] of targets) {
       const v = h.params.filter(([pg, pk]) => pg === g && pk === k).map(([, , x]) => x);

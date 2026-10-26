@@ -41,7 +41,7 @@ const BAD_ARGS = {
     ["a.jsonl", "--track-seconds", "100", "--smooth-ms", "-1"], ["a.jsonl", "--track-seconds", "100", "--smooth-ms", "x"],
     ["a.jsonl", "--track-seconds", "100", "--csv", "--json"], ["a.jsonl", "--track-seconds", "100", "--csv", "--csv"],
     ["a.jsonl", "--track-seconds", "100", "--bogus"], ["-", "--track-seconds", "100"], ["--help", "a.jsonl"]],
-  "install-mapping": [["now"], ["--force"]],
+  "install-mapping": [["now"], ["--force"], ["--debug", "now"], ["--debug", "--debug"], ["--debug=1"]],
   "make-test-audio": [[], ["sine"], ["--seconds", "5"], ["tone", "extra"], ["tone", "--seconds"], ["tone", "--seconds", "0"],
     ["tone", "--seconds", "ten"], ["tone", "--seconds", "1e1"], ["tone", "--seconds", "601"], ["tone", "--seconds", "0.00001"],
     ["tone", "--seconds", "1", "--seconds", "2"], ["tone", "--bpm", "120"], ["clicks", "--freq", "440"],
