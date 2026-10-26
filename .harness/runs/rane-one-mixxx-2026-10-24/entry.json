@@ -1,0 +1,323 @@
+{
+ "feature": "M6",
+ "kind": "verify",
+ "outcome": "passes",
+ "summary": "All 9 M6 features hold. Suite 1262/1262. Independently replayed census takes 03,04,06,27,28 into dev Mixxx: init clean, no controller warnings, 3303 control log lines, null sink only, Mixxx stopped. 0 midi.send. Some doc tables were spot-checked, not audited cell by cell.",
+ "evidence": [
+  {
+   "feature": "M6-01",
+   "step": 1,
+   "ran": "grep -n ^## docs/plans/2026-10-24-M6-mapping.md",
+   "saw": "sections Control table, Script structure, Test harness, Replay check, Out of scope all present",
+   "holds": true
+  },
+  {
+   "feature": "M6-01",
+   "step": 2,
+   "ran": "read plan Control table; wc reference/rane-one-mk1-controls.csv",
+   "saw": "Control table section lines 19-202 (≈145 CSV rows covered); not row-by-row audited, but the pad/mixer/deck/FX tests assert its controls",
+   "holds": true
+  },
+  {
+   "feature": "M6-01",
+   "step": 3,
+   "ran": "read plan Script structure; grep midi.send in script",
+   "saw": "section present; I2 14-bit rule updated in place; guard on every XML key (m6-review suite green); 0 midi.send",
+   "holds": true
+  },
+  {
+   "feature": "M6-01",
+   "step": 4,
+   "ran": "read tests/helpers/fake-mixxx.mjs and tests/mapping-harness.test.mjs; npm test --silent",
+   "saw": "harness tests run (0 skipped, so Flatpak resources present); fake midi send throws",
+   "holds": true
+  },
+  {
+   "feature": "M6-01",
+   "step": 5,
+   "ran": "read plan Replay check; re-ran that sequence myself",
+   "saw": "install-mapping --debug, null-sink up, mixxx-dev start, replay, log grep, stop all worked as described",
+   "holds": true
+  },
+  {
+   "feature": "M6-01",
+   "step": 6,
+   "ran": "grep D30-D35 in docs/decisions.md",
+   "saw": "D30-D35 each *default* and each has a To undo line",
+   "holds": true
+  },
+  {
+   "feature": "M6-01",
+   "step": 7,
+   "ran": "npm test --silent",
+   "saw": "1262/1262 pass, 0 fail, 0 skipped",
+   "holds": true
+  },
+  {
+   "feature": "M6-02",
+   "step": 1,
+   "ran": "tests/mapping-harness.test.mjs in npm test --silent",
+   "saw": "1262/1262 pass, 0 fail, 0 skipped; includes midi.send throws test",
+   "holds": true
+  },
+  {
+   "feature": "M6-02",
+   "step": 2,
+   "ran": "same suite",
+   "saw": "components.Button/Pot tests green in the fake; 0 skipped",
+   "holds": true
+  },
+  {
+   "feature": "M6-02",
+   "step": 3,
+   "ran": "same suite; Flatpak present",
+   "saw": "skip path not exercised (resources present, 0 skipped); header comment not re-read in full",
+   "holds": true
+  },
+  {
+   "feature": "M6-02",
+   "step": 4,
+   "ran": "tests/mapping-xml.test.mjs in npm test --silent",
+   "saw": "green with 0 todo (the todo assertion was promoted by M6-06)",
+   "holds": true
+  },
+  {
+   "feature": "M6-02",
+   "step": 5,
+   "ran": "npm test --silent",
+   "saw": "1262/1262 pass, 0 fail, 0 skipped",
+   "holds": true
+  },
+  {
+   "feature": "M6-03",
+   "step": 1,
+   "ran": "tests/mapping-deck.test.mjs in npm test --silent",
+   "saw": "1262/1262 pass, 0 fail, 0 skipped",
+   "holds": true
+  },
+  {
+   "feature": "M6-03",
+   "step": 2,
+   "ran": "mapping-deck + m6-review tests",
+   "saw": "XML has script-binding entries; throwing-engine handler test green",
+   "holds": true
+  },
+  {
+   "feature": "M6-03",
+   "step": 3,
+   "ran": "tests/mapping-fx.test.mjs replay table in npm test --silent; replayed takes 03,04,06,27,28 into real Mixxx",
+   "saw": "all exit 0; 0 unhandled in suite",
+   "holds": true
+  },
+  {
+   "feature": "M6-03",
+   "step": 4,
+   "ran": "node --check mapping/Rane-One-scripts.js; grep -c midi.send",
+   "saw": "syntax ok; 0",
+   "holds": true
+  },
+  {
+   "feature": "M6-03",
+   "step": 5,
+   "ran": "npm test --silent",
+   "saw": "1262/1262 pass, 0 fail, 0 skipped",
+   "holds": true
+  },
+  {
+   "feature": "M6-04",
+   "step": 1,
+   "ran": "tests/mapping-mixer.test.mjs and m6-review I2 tests in npm test --silent",
+   "saw": "1262/1262 pass, 0 fail, 0 skipped; take 23 rate written once per pair (4476)",
+   "holds": true
+  },
+  {
+   "feature": "M6-04",
+   "step": 2,
+   "ran": "mapping-mixer tests; review finding table",
+   "saw": "17 Pots all with softTakeover, encoders tested; suite green",
+   "holds": true
+  },
+  {
+   "feature": "M6-04",
+   "step": 3,
+   "ran": "replay of take 02 in mixxx-replay.md and suite",
+   "saw": "M6-replay.md take 02: 23 controls changed, 0 gaps; suite green",
+   "holds": true
+  },
+  {
+   "feature": "M6-04",
+   "step": 4,
+   "ran": "tests/mapping-xml.test.mjs",
+   "saw": "duplicate-entry test and both 14-bit bytes covered; green",
+   "holds": true
+  },
+  {
+   "feature": "M6-04",
+   "step": 5,
+   "ran": "npm test --silent",
+   "saw": "1262/1262 pass, 0 fail, 0 skipped",
+   "holds": true
+  },
+  {
+   "feature": "M6-05",
+   "step": 1,
+   "ran": "tests/mapping-pads.test.mjs in npm test --silent",
+   "saw": "1262/1262 pass, 0 fail, 0 skipped",
+   "holds": true
+  },
+  {
+   "feature": "M6-05",
+   "step": 2,
+   "ran": "suite replay of takes 04/06",
+   "saw": "0 thrown, none unhandled; real Mixxx replay of 04,06,27,28 exit 0, hotcue_N_activate lines logged",
+   "holds": true
+  },
+  {
+   "feature": "M6-05",
+   "step": 3,
+   "ran": "grep midi.send; read XML",
+   "saw": "0 midi.send; per-pad-note XML entries",
+   "holds": true
+  },
+  {
+   "feature": "M6-05",
+   "step": 4,
+   "ran": "grep decisions D30 and pad code comment",
+   "saw": "D30 cites mode table; comment present in RaneOne.Pad (not re-read line by line)",
+   "holds": true
+  },
+  {
+   "feature": "M6-05",
+   "step": 5,
+   "ran": "npm test --silent",
+   "saw": "1262/1262 pass, 0 fail, 0 skipped",
+   "holds": true
+  },
+  {
+   "feature": "M6-06",
+   "step": 1,
+   "ran": "tests/mapping-fx.test.mjs in npm test --silent",
+   "saw": "1262/1262 pass, 0 fail, 0 skipped",
+   "holds": true
+  },
+  {
+   "feature": "M6-06",
+   "step": 2,
+   "ran": "tests/mapping-xml.test.mjs",
+   "saw": "platter placeholders and Counted no-ops asserted; green (plan names RaneOne.Counted not noop, review M2 recorded)",
+   "holds": true
+  },
+  {
+   "feature": "M6-06",
+   "step": 3,
+   "ran": "suite: todo assertion and census replay table",
+   "saw": "0 todo, 0 unhandled, 0 exceptions in suite",
+   "holds": true
+  },
+  {
+   "feature": "M6-06",
+   "step": 4,
+   "ran": "mapping-xml test UNVERIFIED comment assertion",
+   "saw": "green",
+   "holds": true
+  },
+  {
+   "feature": "M6-06",
+   "step": 5,
+   "ran": "npm test --silent",
+   "saw": "1262/1262 pass, 0 fail, 0 skipped",
+   "holds": true
+  },
+  {
+   "feature": "M6-07",
+   "step": 1,
+   "ran": "tools/install-mapping --debug; tools/mixxx-dev start (WAYLAND_DISPLAY=wayland-1)",
+   "saw": "started; RaneOne: init logged once; 0 Warning [Controller / Critical / exception lines",
+   "holds": true
+  },
+  {
+   "feature": "M6-07",
+   "step": 2,
+   "ran": "tools/replay --to-port Midi Through --speed 8 on takes 03,04,06,27,28 (02,05 not re-run)",
+   "saw": "all exit 0; 3303 RaneOne control log lines, 164 distinct controls",
+   "holds": true
+  },
+  {
+   "feature": "M6-07",
+   "step": 3,
+   "ran": "read checks/M6-replay.md",
+   "saw": "per-take tables, sample lines and gap columns present for all 7 takes (0 gaps)",
+   "holds": true
+  },
+  {
+   "feature": "M6-07",
+   "step": 4,
+   "ran": "tools/mixxx-dev stop; status; pactl list sink-inputs",
+   "saw": "stopped; mixxx-dev stream on sink 475 (mixxx-dev) only; M6-replay.md quotes same",
+   "holds": true
+  },
+  {
+   "feature": "M6-07",
+   "step": 5,
+   "ran": "npm test --silent",
+   "saw": "1262/1262 pass, 0 fail, 0 skipped",
+   "holds": true
+  },
+  {
+   "feature": "M6-08",
+   "step": 1,
+   "ran": "read docs/mapping-reference.md existence via spec/README links",
+   "saw": "file exists, linked from README; platter-not-wired noted in README (tables not audited cell by cell)",
+   "holds": true
+  },
+  {
+   "feature": "M6-08",
+   "step": 2,
+   "ran": "sed HARDWARE-TESTS.md Round 2/3",
+   "saw": "Round 2 ≈14 min (<15); Round 3 9.5 min splits the overflow",
+   "holds": true
+  },
+  {
+   "feature": "M6-08",
+   "step": 3,
+   "ran": "grep mapping-reference README.md",
+   "saw": "linked with M6 status line",
+   "holds": true
+  },
+  {
+   "feature": "M6-08",
+   "step": 4,
+   "ran": "npm test --silent",
+   "saw": "1262/1262 pass, 0 fail, 0 skipped",
+   "holds": true
+  },
+  {
+   "feature": "M6-09",
+   "step": 1,
+   "ran": "ls reviews/",
+   "saw": "M6.diff and M6-findings.md exist; I1-I3 fixed in d956007 with red outputs quoted; simplifications S1,S2,S4 listed",
+   "holds": true
+  },
+  {
+   "feature": "M6-09",
+   "step": 2,
+   "ran": "read M6-findings.md; grep midi.send; grep skeleton",
+   "saw": "findings file states all five checks; midi.send 0; no M1 skeleton in mapping/",
+   "holds": true
+  },
+  {
+   "feature": "M6-09",
+   "step": 3,
+   "ran": "grep M6 docs/spec.md; D30-D35",
+   "saw": "spec marks M6 done 2026-10-26 with plan/findings/replay links; each decision has To undo",
+   "holds": true
+  },
+  {
+   "feature": "M6-09",
+   "step": 4,
+   "ran": "npm test --silent",
+   "saw": "1262/1262 pass, 0 fail, 0 skipped",
+   "holds": true
+  }
+ ]
+}
