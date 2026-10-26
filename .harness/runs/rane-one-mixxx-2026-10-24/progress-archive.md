@@ -16,6 +16,13 @@ over the spec on scope: **M5 then M6, nothing else, no M7 platter wiring.**
 
 ---
 
+### 2026-10-26 03:28 · M6-02 · passes
+
+M6-02 passes; commit `3007be8` is pushed to `harness/rane-one-mixxx-2026-10-24`. The suite is green: 1058 → 1074 tests. - **Harness:** `tests/helpers/fake-mixxx.mjs` loads Mixxx 2.5.6's own scripts and Components library from the Flatpak, records engine calls, and makes `midi` sends throw. Without the Flatpak its tests skip with the reason. - **Real mapping:** it has no controls yet, so the three…
+
+- **Files:** mapping/Rane-One-scripts.js, mapping/Rane-One.midi.xml, tests/fixtures/README.md, tests/fixtures/mapping-harness/Probe.midi.xml, tests/fixtures/mapping-harness/probe-scripts.js, tests/fixtures/mapping-harness/three-messages.jsonl, tests/helpers/fake-mixxx.mjs, tests/helpers/xml.mjs, tests/mapping-harness.test.mjs, tests/mapping-xml.test.mjs
+- *03-M6-02 · claude-opus-5-5 · recorded by the harness: entry.json invalid: summary: 401 characters (at most 400)*
+
 ### 2026-10-26 03:13 · M6-01 · passes
 
 Wrote docs/plans/2026-10-24-M6-mapping.md: a 137-row control table generated from the controls CSV (every row except the platter pair), the script structure (decks, mixer, FX, Shift by note vs by state, 14-bit rule, guarded inputs), the fake-Mixxx harness, the dev-Mixxx replay check, out of scope. D30-D34 defaults added. Suite 1058 green.
