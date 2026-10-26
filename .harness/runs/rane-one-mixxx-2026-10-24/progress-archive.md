@@ -16,6 +16,60 @@ over the spec on scope: **M5 then M6, nothing else, no M7 platter wiring.**
 
 ---
 
+### 2026-10-26 05:28 · verify M6 · passes
+
+All 9 M6 features hold. Suite 1262/1262. Independently replayed census takes 03,04,06,27,28 into dev Mixxx: init clean, no controller warnings, 3303 control log lines, null sink only, Mixxx stopped. 0 midi.send. Some doc tables were spot-checked, not audited cell by cell.
+
+| Feature | Step | What you ran or read | What you saw | Holds |
+|---|---|---|---|---|
+| M6-01 | 1 | grep -n ^## docs/plans/2026-10-24-M6-mapping.md | sections Control table, Script structure, Test harness, Replay check, Out of scope all present | yes |
+| M6-01 | 2 | read plan Control table; wc reference/rane-one-mk1-controls.csv | Control table section lines 19-202 (≈145 CSV rows covered); not row-by-row audited, but the pad/mixer/deck/FX tests assert its controls | yes |
+| M6-01 | 3 | read plan Script structure; grep midi.send in script | section present; I2 14-bit rule updated in place; guard on every XML key (m6-review suite green); 0 midi.send | yes |
+| M6-01 | 4 | read tests/helpers/fake-mixxx.mjs and tests/mapping-harness.test.mjs; npm test --silent | harness tests run (0 skipped, so Flatpak resources present); fake midi send throws | yes |
+| M6-01 | 5 | read plan Replay check; re-ran that sequence myself | install-mapping --debug, null-sink up, mixxx-dev start, replay, log grep, stop all worked as described | yes |
+| M6-01 | 6 | grep D30-D35 in docs/decisions.md | D30-D35 each *default* and each has a To undo line | yes |
+| M6-01 | 7 | npm test --silent | 1262/1262 pass, 0 fail, 0 skipped | yes |
+| M6-02 | 1 | tests/mapping-harness.test.mjs in npm test --silent | 1262/1262 pass, 0 fail, 0 skipped; includes midi.send throws test | yes |
+| M6-02 | 2 | same suite | components.Button/Pot tests green in the fake; 0 skipped | yes |
+| M6-02 | 3 | same suite; Flatpak present | skip path not exercised (resources present, 0 skipped); header comment not re-read in full | yes |
+| M6-02 | 4 | tests/mapping-xml.test.mjs in npm test --silent | green with 0 todo (the todo assertion was promoted by M6-06) | yes |
+| M6-02 | 5 | npm test --silent | 1262/1262 pass, 0 fail, 0 skipped | yes |
+| M6-03 | 1 | tests/mapping-deck.test.mjs in npm test --silent | 1262/1262 pass, 0 fail, 0 skipped | yes |
+| M6-03 | 2 | mapping-deck + m6-review tests | XML has script-binding entries; throwing-engine handler test green | yes |
+| M6-03 | 3 | tests/mapping-fx.test.mjs replay table in npm test --silent; replayed takes 03,04,06,27,28 into real Mixxx | all exit 0; 0 unhandled in suite | yes |
+| M6-03 | 4 | node --check mapping/Rane-One-scripts.js; grep -c midi.send | syntax ok; 0 | yes |
+| M6-03 | 5 | npm test --silent | 1262/1262 pass, 0 fail, 0 skipped | yes |
+| M6-04 | 1 | tests/mapping-mixer.test.mjs and m6-review I2 tests in npm test --silent | 1262/1262 pass, 0 fail, 0 skipped; take 23 rate written once per pair (4476) | yes |
+| M6-04 | 2 | mapping-mixer tests; review finding table | 17 Pots all with softTakeover, encoders tested; suite green | yes |
+| M6-04 | 3 | replay of take 02 in mixxx-replay.md and suite | M6-replay.md take 02: 23 controls changed, 0 gaps; suite green | yes |
+| M6-04 | 4 | tests/mapping-xml.test.mjs | duplicate-entry test and both 14-bit bytes covered; green | yes |
+| M6-04 | 5 | npm test --silent | 1262/1262 pass, 0 fail, 0 skipped | yes |
+| M6-05 | 1 | tests/mapping-pads.test.mjs in npm test --silent | 1262/1262 pass, 0 fail, 0 skipped | yes |
+| M6-05 | 2 | suite replay of takes 04/06 | 0 thrown, none unhandled; real Mixxx replay of 04,06,27,28 exit 0, hotcue_N_activate lines logged | yes |
+| M6-05 | 3 | grep midi.send; read XML | 0 midi.send; per-pad-note XML entries | yes |
+| M6-05 | 4 | grep decisions D30 and pad code comment | D30 cites mode table; comment present in RaneOne.Pad (not re-read line by line) | yes |
+| M6-05 | 5 | npm test --silent | 1262/1262 pass, 0 fail, 0 skipped | yes |
+| M6-06 | 1 | tests/mapping-fx.test.mjs in npm test --silent | 1262/1262 pass, 0 fail, 0 skipped | yes |
+| M6-06 | 2 | tests/mapping-xml.test.mjs | platter placeholders and Counted no-ops asserted; green (plan names RaneOne.Counted not noop, review M2 recorded) | yes |
+| M6-06 | 3 | suite: todo assertion and census replay table | 0 todo, 0 unhandled, 0 exceptions in suite | yes |
+| M6-06 | 4 | mapping-xml test UNVERIFIED comment assertion | green | yes |
+| M6-06 | 5 | npm test --silent | 1262/1262 pass, 0 fail, 0 skipped | yes |
+| M6-07 | 1 | tools/install-mapping --debug; tools/mixxx-dev start (WAYLAND_DISPLAY=wayland-1) | started; RaneOne: init logged once; 0 Warning [Controller / Critical / exception lines | yes |
+| M6-07 | 2 | tools/replay --to-port Midi Through --speed 8 on takes 03,04,06,27,28 (02,05 not re-run) | all exit 0; 3303 RaneOne control log lines, 164 distinct controls | yes |
+| M6-07 | 3 | read checks/M6-replay.md | per-take tables, sample lines and gap columns present for all 7 takes (0 gaps) | yes |
+| M6-07 | 4 | tools/mixxx-dev stop; status; pactl list sink-inputs | stopped; mixxx-dev stream on sink 475 (mixxx-dev) only; M6-replay.md quotes same | yes |
+| M6-07 | 5 | npm test --silent | 1262/1262 pass, 0 fail, 0 skipped | yes |
+| M6-08 | 1 | read docs/mapping-reference.md existence via spec/README links | file exists, linked from README; platter-not-wired noted in README (tables not audited cell by cell) | yes |
+| M6-08 | 2 | sed HARDWARE-TESTS.md Round 2/3 | Round 2 ≈14 min (<15); Round 3 9.5 min splits the overflow | yes |
+| M6-08 | 3 | grep mapping-reference README.md | linked with M6 status line | yes |
+| M6-08 | 4 | npm test --silent | 1262/1262 pass, 0 fail, 0 skipped | yes |
+| M6-09 | 1 | ls reviews/ | M6.diff and M6-findings.md exist; I1-I3 fixed in d956007 with red outputs quoted; simplifications S1,S2,S4 listed | yes |
+| M6-09 | 2 | read M6-findings.md; grep midi.send; grep skeleton | findings file states all five checks; midi.send 0; no M1 skeleton in mapping/ | yes |
+| M6-09 | 3 | grep M6 docs/spec.md; D30-D35 | spec marks M6 done 2026-10-26 with plan/findings/replay links; each decision has To undo | yes |
+| M6-09 | 4 | npm test --silent | 1262/1262 pass, 0 fail, 0 skipped | yes |
+
+- *052454-verify-M6 · claude-sonnet-5-5*
+
 ### 2026-10-26 05:24 · M6-09 · passes
 
 M6 reviewed (Opus, reviews/M6.diff): 0 Critical, 3 Important fixed test-first in d956007: one slip hold per deck for overlapping rolls/censor, 14-bit MSB stores and LSB applies (one rate write per pair), control names pinned to M6-07's dev run. Minor M1 (re-init keeps a playing deck's volume), docs M2-M4, simplifications S1/S2/S4. Spec §5 M6 done.
