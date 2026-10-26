@@ -3,10 +3,12 @@
     <info>
         <name>Rane One (MK1)</name>
         <author>mh550</author>
-        <description>Unfinished mapping for the Rane One (MK1) with motorized platters. M1 skeleton: it loads, maps no controls and sends nothing to the controller.</description>
+        <description>Unfinished mapping for the Rane One (MK1) with motorized platters. Work in progress (M6): it loads Mixxx's Components library, maps no controls yet and sends nothing to the controller.</description>
     </info>
     <controller id="Rane ONE">
         <scriptfiles>
+            <!-- Mixxx's own Components library: not in this directory, Mixxx finds it in its controllers directory. -->
+            <file filename="midi-components-0.0.js" functionprefix=""/>
             <file filename="rane-one-platter.js" functionprefix=""/>
             <file filename="Rane-One-scripts.js" functionprefix="RaneOne"/>
         </scriptfiles>

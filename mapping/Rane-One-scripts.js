@@ -1,6 +1,6 @@
 // Rane One (MK1) glue between Mixxx and the platter core (rane-one-platter.js, loaded first).
 // M1 skeleton: no controls are mapped yet, and nothing here sends to the controller (D9: no outputs, no
-// midi.send* calls).
+// MIDI send calls).
 
 var RaneOne = {};
 

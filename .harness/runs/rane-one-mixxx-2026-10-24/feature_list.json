@@ -198,7 +198,7 @@
         "tests/mapping-xml.test.mjs is extended: every `<control>` in the XML names a function that exists after loading, and every status/channel/number row in reference/rane-one-mk1-midi-map.csv except the platter CC 6 and pitch bend rows has a `<control>` entry; the second assertion is marked `todo` until M6-06 and the test says so.",
         "npm test is green."
       ],
-      "passes": false
+      "passes": true
     },
     {
       "id": "M6-03",

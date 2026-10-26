@@ -1,0 +1,78 @@
+{
+ "feature": "M6-02",
+ "kind": "coding",
+ "outcome": "passes",
+ "summary": "Added tests/helpers/fake-mixxx.mjs (loads Mixxx 2.5.6's common scripts + Components from the Flatpak, recording engine, throwing midi, Mixxx-style dispatch, replay, timers) and tests/helpers/xml.mjs; mapping-harness.test.mjs on a probe fixture; XML now lists midi-components-0.0.js first; mapping-xml.test.mjs extended (keys exist, throwing-engine pass, census coverage todo). Suite 1058 \u2192 1074 green.",
+ "files": [
+  "tests/helpers/fake-mixxx.mjs",
+  "tests/helpers/xml.mjs",
+  "tests/mapping-harness.test.mjs",
+  "tests/mapping-xml.test.mjs",
+  "tests/fixtures/mapping-harness/",
+  "tests/fixtures/README.md",
+  "mapping/Rane-One.midi.xml",
+  "mapping/Rane-One-scripts.js"
+ ],
+ "verified_how": "node --test both files: 27 pass, 1 todo (census coverage: every row missing, as expected). With RANE_MIXXX_CONTROLLERS=/nonexistent and with PATH lacking flatpak: harness tests SKIP with the reason, safety tests still run (13 pass). Replaying take 03 through the real mapping: 6592 sent, 6592 unhandled, 0 thrown, 0 midi reads. check.sh green, 1074 tests.",
+ "tests_before": 1058,
+ "tests_after": 1074,
+ "dead_ends": [
+  {
+   "tried": "deepEqual on arrays built inside the vm",
+   "why": "cross-realm arrays fail deepEqual; spread them ([...x]) or JSON-copy first"
+  }
+ ],
+ "discoveries": [
+  {
+   "text": "The real XML has no <control> entries yet, so the 3-message dispatch is proven on a synthetic probe mapping (tests/fixtures/mapping-harness/); M6-03 is the first to dispatch through Rane-One.midi.xml.",
+   "affects": [
+    "M6-03"
+   ]
+  },
+  {
+   "text": "Fake engine: values and parameters are separate stores (no ranges/tapers), connection callbacks are queued and run after each handler (h.flush() by hand), timers under 20 ms run at 20 ms with a warning, h.failAll()/failNext(name) make engine calls throw. Assert on h.sets for setValue and h.params for setParameter (Pots).",
+   "affects": [
+    "M6-03",
+    "M6-04",
+    "M6-05",
+    "M6-06"
+   ]
+  },
+  {
+   "text": "mapping-xml.test.mjs 'every <control> entry survives an engine that throws on every call' dispatches each XML entry with h.failAll(): Components prototype inputs (Button.prototype.input) are not reached by handlersOf(), so this is the test that proves they are guarded (plan: RaneOne.guardInputs).",
+   "affects": [
+    "M6-03",
+    "M6-09"
+   ]
+  },
+  {
+   "text": "The census-coverage todo also requires a 0x8n entry for every 0x9n row; M6-06 removes the todo option.",
+   "affects": [
+    "M6-06"
+   ]
+  },
+  {
+   "text": "UNVERIFIED: whether Mixxx 2.5 keys pitch-bend (0xEn) messages by their first data byte or a fixed midino; the harness looks up the raw d1. Check the 2.5 branch's midicontroller.cpp before routing the platter pitch bend.",
+   "affects": [
+    "M6-06",
+    "M7"
+   ]
+  },
+  {
+   "text": "Not yet checked in a real Mixxx: that a user-profile mapping finds midi-components-0.0.js in the system controllers dir (built-in mappings do this). M6-07's dev-Mixxx start proves it.",
+   "affects": [
+    "M6-07"
+   ]
+  },
+  {
+   "text": "The fake accepts any group/key; a typo'd control name passes. A list of 2.5 control names would close it.",
+   "affects": [
+    "M6-09"
+   ]
+  }
+ ],
+ "questions": [],
+ "proposed_changes": [
+  "M6-02 step 1 says the harness dispatches the fixture through mapping/Rane-One.midi.xml's <control> entries; it has none until M6-03, so the step should say 'a fixture mapping' (done that way here)."
+ ]
+}
