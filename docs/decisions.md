@@ -431,7 +431,8 @@ rule that holds now, with one "(Updated in place <date>: …)" line naming what 
   the same mode. The mode lives only in the mapping (nothing is sent, D9), so it is Hot Cue again after every init
   or hot reload, with no light to say so: a Shift+pad meant for Roll or Beat Jump then clears a hot cue (M6-05
   review; whether the One lights its mode buttons by itself is UNVERIFIED). A Roll pad writes back the deck's Slip
-  when it ends (Mixxx turns Slip off after a roll). The pad parameter buttons (40/41) beat-jump back/forward by `beatjump_size`; with Shift (42/43)
+  when it ends (Mixxx turns Slip off after a roll); overlapping rolls and the censor share one hold per deck, so
+  the deck's Slip comes back after the last of them (M6-09 review I1). The pad parameter buttons (40/41) beat-jump back/forward by `beatjump_size`; with Shift (42/43)
   they halve/double it. Hint: the MK2 djay map (`reference/rane-one-mk2-djay-midi-map.csv`, `customProcessor.
   raneOneMk2Turntable1PadMode*`) names the modes Hot Cue, Saved Loop, Roll, Sampler and **Stems**; Mixxx 2.5 has no
   stems, so 12 becomes Beat Jump (djay's padMode 10 is its skip mode), and djay's parameter buttons are pitch-play
@@ -487,7 +488,9 @@ rule that holds now, with one "(Updated in place <date>: …)" line naming what 
   fader and knob positions only in the power-on dump (`captures/2026-10-23-census/01-power-on.jsonl`: CC 28 = 0 on
   ch 1 and 2), not when a port opens (D27), and Mixxx starts with `volume` 1. So with the One powered first, a deck
   whose fader is down would play to the Main at full level until its fader moves. `RaneOne.init` sets
-  `[Channel1]`/`[Channel2]` `volume` to 0: silence until the first CC 28, which the Pot applies at once (soft takeover
-  starts after it). The crossfader, EQ, trim and filter keep Mixxx's centred defaults. To undo: drop the `volume`
-  line in `RaneOne.setStart`. Michael: OK that a fader left up is silent until you nudge it? Round 2: does anything
+  `[Channel1]`/`[Channel2]` `volume` to 0 at every init, but not on a deck that is playing (a hot reload or the
+  controller re-enabled mid-set keeps the deck's level): silence until the first CC 28, which the Pot applies at
+  once (soft takeover starts after it). The crossfader, EQ, trim and filter keep Mixxx's centred defaults. To undo:
+  drop the `volume` line in `RaneOne.setStart`. Michael: OK that a fader left up is silent until you nudge it? Round 2: does anything
   make the One report its positions (a replug, Shift)? (2026-10-26)
+  (Updated in place 2026-10-26: M6-09 review M1, a playing deck is no longer muted by a re-init.)

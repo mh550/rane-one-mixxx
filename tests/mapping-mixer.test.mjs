@@ -120,13 +120,20 @@ for (const [v, want] of [[0, -1], [8192, 0], [16383, 1]]) {
 // The rate the fader's motor ratio gives at value v, rateRange 0.5 and rate_dir 1.
 const rateAt = (h, v) => (vm.runInContext(`RaneOnePlatter.motorRatioFromFader(${v})`, h.ctx) - 1) / 0.5;
 
-test("a lone CC 9 applies exactly (MSB << 7) + 64, within 64 steps (1/256 of the travel) of any LSB; its CC 41 then makes it exact", { skip }, () => {
+// The MSB stores and its LSB applies, one write per pair (review M6-09 I2, tests/m6-review.test.mjs); an MSB whose
+// LSB was lost applies at (MSB << 7) + 64, within 64 steps (1/256 of the travel), when the next MSB comes.
+test("a CC 9 alone writes nothing until its CC 41, which applies exactly; a lost CC 41 costs 64 steps at the next CC 9", { skip }, () => {
   const h = loadMapping();
   for (const v of [0, 5000, 8192, 12345, 16383]) {
+    const from = rates(h).length;
     h.dispatch(cc(1, 9, v >> 7));
-    assert.ok(Math.abs(rates(h).at(-1) - rateAt(h, ((v >> 7) << 7) + 64)) < 1e-12, `${v}: lone ${rates(h).at(-1)}`);
+    assert.equal(rates(h).length, from, `${v}: the MSB alone writes nothing`);
     h.dispatch(cc(1, 41, v & 127));
     assert.ok(Math.abs(rates(h).at(-1) - rateAt(h, v)) < 1e-12, `${v}: full ${rates(h).at(-1)}`);
+    h.dispatch(cc(1, 9, v >> 7));
+    h.dispatch(cc(1, 9, v >> 7));
+    assert.ok(Math.abs(rates(h).at(-1) - rateAt(h, ((v >> 7) << 7) + 64)) < 1e-12, `${v}: lost LSB ${rates(h).at(-1)}`);
+    h.dispatch(cc(1, 41, v & 127));
   }
 });
 
@@ -138,7 +145,7 @@ test("a CC 41 before any CC 9 is ignored; the next pair applies exactly", { skip
   assert.deepEqual(rates(h), []);
   h.dispatch(cc(1, 9, 127));
   h.dispatch(cc(1, 41, 127));
-  assert.equal(fmt(rates(h)), fmt([rateAt(h, 16320), 1]));
+  assert.equal(fmt(rates(h)), fmt([1]));
 });
 
 test("the pitch fader follows the live rateRange, clamps to ±1, and logs once when rateRange is under 0.5", { skip }, () => {

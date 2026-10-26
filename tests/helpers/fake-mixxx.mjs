@@ -73,13 +73,37 @@ export function loadMapping({ xml = MAPPING_XML, env = process.env, controllerNa
   const fire = (group, key, value) => {
     for (const c of h.connections) if (c.isConnected && c.group === group && c.key === key) queued.push([c, value]);
   };
+  // Mixxx's own side effects of controls the mapping writes, from 2.5.6's source, applied inside the setValue as
+  // Mixxx's direct connections do, and not recorded in h.sets (Mixxx sets them, not the script):
+  // - LoopingControl::slotBeatLoopActivateRoll/DeactivateRoll: beatlooproll_X_activate 1 sets slip_enabled 1 and
+  //   pushes X; 0 removes every X, and sets slip_enabled 0 when that leaves no roll.
+  // - RateControl::slotReverseRollActivate: reverseroll > 0 sets slip_enabled 1 and reverse 1, else reverse 0 and
+  //   slip_enabled 0, whatever they were.
+  const rolls = new Map();
+  const internal = (g, k, v) => { values.set(`${g},${k}`, v); fire(g, k, v); };
+  const sideEffects = (g, k, v) => {
+    const roll = /^beatlooproll_(.+)_activate$/.exec(k);
+    if (roll) {
+      const held = rolls.get(g) ?? [];
+      const left = v > 0 ? [...held, roll[1]] : held.filter((size) => size !== roll[1]);
+      rolls.set(g, left);
+      if (v > 0) internal(g, "slip_enabled", 1);
+      else if (held.length && !left.length) internal(g, "slip_enabled", 0);
+    } else if (k === "reverseroll") {
+      internal(g, "slip_enabled", v > 0 ? 1 : 0);
+      internal(g, "reverse", v > 0 ? 1 : 0);
+    }
+  };
   // Mixxx's engine takes a double: true/false arrive as 1/0, and a NaN is refused with a warning.
   const set = (record, name, g, k, raw) => {
     const v = Number(raw);
     if (Number.isNaN(v)) { h.logs.push(["warn", `fake engine: ${name}(${g}, ${k}) refused NaN`]); return; }
     record.push([g, k, v]);
     (record === h.sets ? values : parameters).set(`${g},${k}`, v);
-    if (record === h.sets) fire(g, k, v);
+    if (record === h.sets) {
+      fire(g, k, v);
+      sideEffects(g, k, v);
+    }
   };
   const methods = {
     getValue: (g, k) => values.get(`${g},${k}`) ?? 0,

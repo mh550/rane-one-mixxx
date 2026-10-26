@@ -42,7 +42,7 @@ What each physical control does in Mixxx 2.5.6 with `mapping/Rane-One.midi.xml` 
 | Shift+Range | `0x90` ch 1 #13 | `keylock` (toggle) | |
 | Reverse (deck pad) | `0x90` ch 1 #16 | `reverse` (toggle) | UNVERIFIED (note 16 is the MK2's name; HARDWARE-TESTS round 2 step 4) |
 | Shift+Reverse | `0x90` ch 1 #17 | `reverseroll` (censor) while held; the deck's Reverse and Slip are restored after | UNVERIFIED |
-| Pitch fader | `0xB0` ch 1 #9 (MSB) + #41 (LSB), 14 bit | `rate`, set so Mixxx plays at 0.5× (bottom) / 1× (centre) / 1.5× (top) like the motor, whatever `rateRange` is; the mapping sets `rateRange` 0.5 at init (D27) | |
+| Pitch fader | `0xB0` ch 1 #9 (MSB) + #41 (LSB), 14 bit | `rate`, set so Mixxx plays at 0.5× (bottom) / 1× (centre) / 1.5× (top) like the motor at any `rateRange` of 0.5 or more (under 0.5 the ends clamp and a warning is logged once); the mapping sets `rateRange` 0.5 at init (D27) | |
 | Strip search | `0xB0` ch 1 #43 (MSB) + #75 (LSB), 14 bit | `playposition`; only while the deck is stopped or Shift is held (D34) | |
 | Stop Time knob | `0xB0` ch 1 #72 | none: stored for M7 (counted) | |
 | Platter turn / touch | `0xB0` ch 1 #6 + `0xE0` ch 1 | none until M7 (counted) | |
@@ -73,7 +73,7 @@ note sends the same note with Shift and selects the same mode.
 | Sampler (#11) UNVERIFIED | `[Sampler i],cue_gotoandplay` (either deck's pad) | `[Sampler i],cue_gotoandstop` |
 | Beat Jump, the One's "Stems" (#12) UNVERIFIED | pads 1–4 `beatjump_1/2/4/8_backward`, pads 5–8 `beatjump_1/2/4/8_forward` | the same at 4× (4/8/16/32) |
 
-A Sampler pad past `[App],num_samplers` is counted, not mapped. A Roll pad restores the deck's Slip after it ends.
+A Sampler pad past `[App],num_samplers` is counted, not mapped. A Roll pad restores the deck's Slip after it ends; with several Roll pads (or a roll and the censor) held at once, Slip stays on until the last is let go and the deck's own Slip comes back then.
 
 ## Mixer
 

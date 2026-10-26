@@ -44,12 +44,7 @@ RaneOne.count = function(status, control) {
     RaneOne.counts[name] = (RaneOne.counts[name] || 0) + 1;
 };
 
-RaneOne.noop = RaneOne.guard("noop", function(channel, control, value, status) {
-    RaneOne.heard(status, control);
-    RaneOne.count(status, control);
-});
-
-// Called first by every input Mixxx calls (guarded inputs, noop, shift), before the message is handled: the FX depth
+// Called first by every input Mixxx calls (guarded inputs, shift), before the message is handled: the FX depth
 // knob's held zero (D32, RaneOne.FxDepth) is settled by the message that comes next. Nested inputs call it again,
 // which changes nothing. Its own guard: a failure here must not drop the message or use up its handler's warning.
 RaneOne.heard = RaneOne.guard("heard", function(status, control) {
@@ -104,7 +99,7 @@ RaneOne.guardInputs = function(root, path) {
 RaneOne.releaseAll = function(root, path) {
     RaneOne.forEachObject(root, path, function(obj) {
         if ((obj.held || obj.heldKey) && typeof obj.input === "function") {
-            obj.input(0, obj.note, 0, 0x80, undefined);
+            obj.input(0, undefined, 0, 0x80, undefined);
         }
     });
 };
@@ -252,18 +247,19 @@ RaneOne.defineComponents = RaneOne.guard("defineComponents", function() {
 
     // Shift+Reverse, the censor: reverseroll while held. Mixxx 2.5.6 (RateControl::slotReverseRollActivate) sets
     // reverse and slip_enabled to 1 on the press and to 0 on the release, inside the setValue; this writes back
-    // the values the deck had before, so a latched Reverse (D29) or Slip survives the censor.
+    // the Reverse the deck had before, and the deck's slip hold (RaneOne.Deck.holdSlip) its Slip, so a latched
+    // Reverse (D29) or Slip survives the censor.
     RaneOne.ReverseRoll = subclass(RaneOne.PushButton, {
         input: function(channel, control, value, status) {
             const wasHeld = !!this.heldKey;
             if (RaneOne.isPress(status, value) && !wasHeld) {
-                this.before = [engine.getValue(this.group, "reverse"), engine.getValue(this.group, "slip_enabled")];
+                this.reverseBefore = engine.getValue(this.group, "reverse");
+                this.deck.holdSlip();
             }
             RaneOne.PushButton.prototype.input.call(this, channel, control, value, status);
-            if (wasHeld && !this.heldKey && this.before) {
-                engine.setValue(this.group, "reverse", this.before[0]);
-                engine.setValue(this.group, "slip_enabled", this.before[1]);
-                this.before = null;
+            if (wasHeld && !this.heldKey) {
+                engine.setValue(this.group, "reverse", this.reverseBefore);
+                this.deck.releaseSlip();
             }
         },
         debugKeys: function() {
@@ -310,24 +306,25 @@ RaneOne.defineComponents = RaneOne.guard("defineComponents", function() {
             },
         },
         // Mixxx 2.5.6 (LoopingControl) sets slip_enabled 1 when a roll starts and 0 when the last roll ends, whatever
-        // it was: after a roll's 0 this writes back the Slip the deck had before, as RaneOne.ReverseRoll does.
-        slipBefore: null,
+        // it was: a roll holds the deck's Slip (RaneOne.Deck.holdSlip), as RaneOne.ReverseRoll does.
+        roll: false,
         input: function(channel, control, value, status) {
             if (this.held) {
                 const held = this.held;
-                const slip = this.slipBefore;
+                const roll = this.roll;
                 this.held = null;
-                this.slipBefore = null;
+                this.roll = false;
                 engine.setValue(held[0], held[1], 0);
-                if (slip !== null) {
-                    engine.setValue(this.group, "slip_enabled", slip);
+                if (roll) {
+                    this.deck.releaseSlip();
                 }
             }
             if (RaneOne.isPress(status, value)) {
                 const target = this.modes[this.deck.padMode.mode](this.group, this.number, control === this.number + 27);
                 if (target) {
-                    if (target[1].indexOf("beatlooproll_") === 0) {
-                        this.slipBefore = engine.getValue(this.group, "slip_enabled");
+                    this.roll = target[1].indexOf("beatlooproll_") === 0;
+                    if (this.roll) {
+                        this.deck.holdSlip();
                     }
                     this.held = target;
                     engine.setValue(target[0], target[1], 1);
@@ -379,7 +376,7 @@ RaneOne.defineComponents = RaneOne.guard("defineComponents", function() {
 
     // Shift+Slip: the One's motor-off mode (take 25, Michael's answer 1). No Mixxx control: flips the deck's
     // motorOff for M7, and counts.
-    RaneOne.MotorOffButton = subclass(RaneOne.Counted, {
+    RaneOne.MotorOffButton = subclass(Component, {
         input: function(channel, control, value, status) {
             RaneOne.count(status, control);
             if (RaneOne.isPress(status, value)) {
@@ -397,7 +394,7 @@ RaneOne.defineComponents = RaneOne.guard("defineComponents", function() {
     });
 
     // A message stored for M7 under owner[name] (Stop Time, the torque switch), and counted; no Mixxx control.
-    RaneOne.Store = subclass(RaneOne.Counted, {
+    RaneOne.Store = subclass(Component, {
         input: function(channel, control, value, status) {
             RaneOne.count(status, control);
             this.owner[this.name] = value;
@@ -434,18 +431,25 @@ RaneOne.defineComponents = RaneOne.guard("defineComponents", function() {
         },
     });
 
-    // A 14-bit control sent MSB first (pitch fader CC 9/41, take 23: CC 9 leads in every pair; strip CC 43/75,
-    // take 26). An MSB alone applies (MSB << 7) + 64, within 64 steps of any LSB, so a lost LSB costs 1/256 of the
-    // travel; its LSB then applies the exact value. An LSB before any MSB is the tail of a pair whose MSB came
-    // before the port opened, so it is dropped. Subclasses define apply(v).
+    // A 14-bit control sent MSB first (pitch fader CC 9/41, take 23: CC 9 leads in every pair, at the same t_us in
+    // 4,467 of 4,476; strip CC 43/75, take 26). The MSB is stored and its LSB applies the value, so each pair
+    // writes once (review M6-09 I2). Every census pair has its LSB (0 lone MSBs in 01, 03, 05, 23, 24, 26); an
+    // MSB whose LSB was lost is applied at (MSB << 7) + 64, within 64 steps, when the next MSB comes. An LSB with
+    // no new MSB applies with the last one; an LSB before any MSB is the tail of a pair whose MSB came before the
+    // port opened, so it is dropped. Subclasses define apply(v).
     RaneOne.FourteenBit = subclass(Component, {
         msb: null,
+        pending: false,
         inputMSB: function(channel, control, value) {
+            if (this.pending) {
+                this.apply((this.msb << 7) + 64);
+            }
             this.msb = value;
-            this.apply((value << 7) + 64);
+            this.pending = true;
         },
         inputLSB: function(channel, control, value) {
             if (this.msb !== null) {
+                this.pending = false;
                 this.apply((this.msb << 7) | value);
             }
         },
@@ -503,6 +507,9 @@ RaneOne.defineComponents = RaneOne.guard("defineComponents", function() {
             return new RaneOne.Layered({note: note, shiftNote: shiftNote, unshifted: unshifted, shifted: shifted});
         };
         this.motorOff = false;
+        this.channelGroup = group;
+        this.slipHolds = 0;
+        this.slipBefore = 0;
 
         // Channel n. Play is a plain toggle: Shift+Play = Play (D31; Components' PlayButton would make it reverse).
         this.sameNote = new components.ComponentContainer({
@@ -522,7 +529,7 @@ RaneOne.defineComponents = RaneOne.guard("defineComponents", function() {
         // Range changes nothing on the motor and must not touch rateRange (D27); Shift+Range is key lock.
         this.range = layered(43, 13, new RaneOne.Counted({}), toggle("keylock"));
         // Note 16 as the reverse pad is UNVERIFIED (round 2 step 4).
-        this.reverse = layered(16, 17, toggle("reverse"), new RaneOne.ReverseRoll({group: group, inKey: "reverseroll"}));
+        this.reverse = layered(16, 17, toggle("reverse"), new RaneOne.ReverseRoll({group: group, inKey: "reverseroll", deck: this}));
         // Library encoder (D33): CC 0, CC 1 with Shift (seen on deck 2 only; deck 1's is UNVERIFIED). Which way
         // 65 scrolls is UNVERIFIED.
         this.browse = new RaneOne.Encoder({targets: [["[Library]", "MoveVertical"]], step: 1, shiftNumber: 1, shiftStep: 10});
@@ -549,6 +556,24 @@ RaneOne.defineComponents = RaneOne.guard("defineComponents", function() {
     };
     RaneOne.Deck.prototype = Object.create(components.Deck.prototype);
     RaneOne.Deck.prototype.constructor = RaneOne.Deck;
+    // Mixxx 2.5.6 forces slip_enabled 1 while a roll or the censor runs and 0 when it ends (LoopingControl when the
+    // last roll ends, RateControl at every censor release), whatever the deck's own Slip was. So the deck counts the
+    // rolls and censor held: the first press keeps the deck's Slip, a release with another still held puts back
+    // the 1 a censor release takes from a running roll, and the last release writes the deck's Slip back (review
+    // M6-09 I1: sliding across Roll pads, a roll during the censor).
+    RaneOne.Deck.prototype.holdSlip = function() {
+        if (this.slipHolds++ === 0) {
+            this.slipBefore = engine.getValue(this.channelGroup, "slip_enabled");
+        }
+    };
+    RaneOne.Deck.prototype.releaseSlip = function() {
+        this.slipHolds = Math.max(0, this.slipHolds - 1);
+        if (this.slipHolds === 0) {
+            engine.setValue(this.channelGroup, "slip_enabled", this.slipBefore);
+        } else if (!engine.getValue(this.channelGroup, "slip_enabled")) {
+            engine.setValue(this.channelGroup, "slip_enabled", 1);
+        }
+    };
 
     // The mixer (the M6 plan's control table): per channel trim, EQ, filter, headphone cue and fader, on the deck
     // channels but not a deck; the crossfader; the front-panel knobs (which of CC 35/36 is the cue mix and which
@@ -589,7 +614,7 @@ RaneOne.defineComponents = RaneOne.guard("defineComponents", function() {
         on: false,
         input: function(channel, control, value, status) {
             this.on = RaneOne.isPress(status, value);
-            engine.setValue(this.group, this.inKey, this.on ? 1 : 0);
+            RaneOne.StateButton.prototype.input.call(this, channel, control, value, status);
         },
     });
 
@@ -748,10 +773,13 @@ RaneOne.debugConnect = RaneOne.guard("debugConnect", function() {
 // - D27: the rate range matches the motor's 1 ± 0.5×, so the pitch fader's ends reach the motor's speeds.
 // - D35: the One reports its faders only at power-on (01: both channel faders at 0), not when a port opens, so the
 //   channel faders start at 0 (silence) until the first CC 28 sets them; the Pot applies its first value at once.
+//   A deck already playing (a hot reload, the controller re-enabled mid-set) keeps its volume.
 RaneOne.setStart = RaneOne.guard("setStart", function() {
     ["[Channel1]", "[Channel2]"].forEach(function(group) {
         engine.setValue(group, "rateRange", 0.5);
-        engine.setValue(group, "volume", 0);
+        if (!engine.getValue(group, "play")) {
+            engine.setValue(group, "volume", 0);
+        }
     });
 });
 
