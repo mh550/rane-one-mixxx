@@ -16,6 +16,22 @@ over the spec on scope: **M5 then M6, nothing else, no M7 platter wiring.**
 
 ---
 
+### 2026-10-26 04:51 · M6-06 · passes
+
+FX section mapped per D32 (paddles set their unit's enable, FX1–6 counted no-ops, Tap on the paddled deck, depth's held paddle-on zero), platter CC 6/pitch bend to counting M7 placeholders, RaneOne.DEBUG log and install-mapping --debug. M6-02's todo check is on; 9 takes replay with 0 unhandled, 0 thrown.
+
+- **Files:** mapping/Rane-One-scripts.js, mapping/Rane-One.midi.xml, tests/mapping-fx.test.mjs, tests/helpers/fake-mixxx.mjs, tools/install-mapping, tests/install-mapping.test.mjs, tests/tools-usage.test.mjs, tests/mapping-xml.test.mjs, tests/mapping-mixer.test.mjs, docs/decisions.md, docs/plans/2026-10-24-M6-mapping.md, HARDWARE-TESTS.md
+- **Verified:** check.sh green, 1249 tests. mapping-fx 27/27, including the replay table: takes 02-06, 27, 28, 25, 26 have 0 unhandled, 0 thrown and 0 warnings (25: 34,394 platter messages counted). The todo test now passes. install-mapping --debug run into a scratch profile: the copy says DEBUG = true and mapping/ still says false. An Opus review gave 8 findings and 7 are fixed.
+- **Tests:** 1213 → 1249
+- **Dead end:** a pitch bend <control> keyed by its LSB in the fake — the LSB changes with every message, and Mixxx's shipped pitch bend faders (Icon-iControls, MVave-SMC-Mixer) use one entry with no <midino>, so the fake now keys a pitch bend by its status alone
+- **Discovery** (affects M7): How Mixxx 2.5 keys pitch bend inputs is UNVERIFIED. Its shipped 14-bit pitch-bend faders bind one entry with no <midino>, so the fake ignores data1 for 0xEn. M7's platter wiring must confirm this in real Mixxx.
+- **Discovery** (affects M6-07): With RaneOne.DEBUG on, init connects about 214 (group, key) pairs and logs 'RaneOne: <g>,<k> = <v>'. playposition is left out because it moves all the time during play, so M6-07 sees no log line for the strip. If Mixxx refuses one connection, the others still connect.
+- **Discovery** (affects M7, M6-07): RaneOne.heard runs before every input (it settles D32's held depth zero). Platter messages are skipped there so the 1 ms motor traffic can't apply the paddle-on zero; only the 50 ms timer can. Whether a platter message can come between the zero and the burst is UNVERIFIED (round 2, optional step 13).
+- **Question for Michael:** D32 update: a depth 0 that comes before any depth value is now held as well, because all of take 02's paddle-ons happen before its depth sweep. Is that OK?
+- **Proposed change:** M6-06 step 1 names the paddle notes as 'channel 9 notes 0–2 and channel 10 notes 3–5'. The controls CSV and D32 have the paddles on note 16 of ch 9/10, and 0–2/3–5 are the FX1–6 state rows. The step should say note 16.
+- **Proposed change:** M6-06 step 2: no controls-CSV row is left unmapped as 'unknown'. The plan maps the unknown rows by a guess marked UNVERIFIED, and only no-op rows go to RaneOne.noop or RaneOne.Counted. The step should say that.
+- *07-M6-06 · claude-opus-5-5*
+
 ### 2026-10-26 04:22 · M6-05 · passes
 
 Pads and pad modes are mapped per D30: RaneOne.PadMode (mode notes 0/13/7/11/12 on ch 5/6, Hot Cue at init) and eight RaneOne.Pad per deck (notes 20–27, Shift 28–35), momentary targets read at the press. There are 84 new XML entries. Takes 03–06/27/28 replay with nothing unhandled. Review fix: a Roll pad writes back the deck's Slip.
