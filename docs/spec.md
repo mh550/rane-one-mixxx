@@ -1,7 +1,8 @@
 # Rane One (MK1) mapping for Mixxx: spec
 
-- **Owner:** Michael · **Last updated:** 2026-10-24 · **Status:** M1–M4 done; run `rane-one-mixxx-2026-10-24`
-  (M5 Truth, then M6 Non-platter mapping; plan `docs/plans/2026-10-24-M5-truth.md`) on the 2026-10-23 census
+- **Owner:** Michael · **Last updated:** 2026-10-26 · **Status:** M1–M6 done; run `rane-one-mixxx-2026-10-24`
+  (M5 Truth, then M6 Non-platter mapping; plans `docs/plans/2026-10-24-M5-truth.md`, `docs/plans/2026-10-24-M6-mapping.md`)
+  on the 2026-10-23 census
 - Rules for every session: `CLAUDE.md`. Decisions: `docs/decisions.md`. Research: `docs/research/`.
 
 ## 1. Goal
@@ -193,7 +194,10 @@ captures (if `captures/` already holds real platter data, use it and say so).
   - **Still open, all in round 2:** FX with Shift (1), Play per deck in a census take (2), the deck contour section (3),
     the reverse pad's own message (4), deck/layer buttons (photos), and the `unknown`/`mk2` rows of
     `reference/rane-one-mk1-controls.csv` (9).
-- **M6 · Non-platter mapping.** Every control from the MK1 census: transport, mixer, EQ/filter, pads and their
+- **M6 · Non-platter mapping.** **Done 2026-10-26** (plan `docs/plans/2026-10-24-M6-mapping.md`, reference
+  `docs/mapping-reference.md`, replay check `.harness/runs/rane-one-mixxx-2026-10-24/checks/M6-replay.md`, review
+  `.harness/runs/rane-one-mixxx-2026-10-24/reviews/M6-findings.md`; decisions D30–D35).
+  Every control from the MK1 census: transport, mixer, EQ/filter, pads and their
   modes, loops, FX, shift layers, soft takeover for faders/knobs. A replayed census drives the right Mixxx
   controls (checked in the log).
 - **M7 · Platters in Mixxx.** The core wired in: hybrid playback, telemetry behind a debug setting, failure

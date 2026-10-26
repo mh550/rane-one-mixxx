@@ -302,7 +302,7 @@
         "docs/spec.md §5 M6 is marked done with the date and links the plan, M6-findings.md and the replay check file; docs/decisions.md's M6 entries each have a `To undo` line.",
         "npm test is green."
       ],
-      "passes": false
+      "passes": true
     }
   ]
 }
