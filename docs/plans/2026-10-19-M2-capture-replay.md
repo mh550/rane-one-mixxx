@@ -327,8 +327,10 @@ Refinements of the rules above:
 - `--shift` judges each message by the Shift state before it (so the Shift note's own row is `both`). Shift counts
   as up at the start of each file.
 - `source_file` is repo-relative; a file outside the repo keeps its absolute path.
-- `--out` refuses an existing file unless `--force`. `--diff` prints to stdout and takes only capture files. A
-  `--comment` with a line break, and the same capture given twice, are usage errors.
+- `--out` refuses an existing file unless `--force`. `--diff` prints to stdout with no comment line, or (M5-03)
+  writes `--out` with a first comment line `# rane-one-mk1-vs-mk2 · tools/census <args> · <date>` and `--comment`'s
+  line after it; it takes no `--shift`, and `--comment` only with `--out`. A `--comment` with a line break, and the
+  same capture given twice, are usage errors.
 - `--diff` with no capture file takes the MK1 side from `reference/rane-one-mk1-midi-map.csv` (M2-05 step 3 runs it
   that way); it gives the same output as diffing the capture the file came from.
 - `--diff`: a pair row also matches an MK2 row at its LSB number. Each (MK1 row, MK2 group) match is one `both`

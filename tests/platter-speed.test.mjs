@@ -11,6 +11,7 @@ import { synthDir, readMotion } from "./helpers/synth.mjs";
 import { parseScript, createMotion } from "../tools/lib/synth-platter.mjs";
 import { runEstimator } from "./helpers/run-core.mjs";
 import { benchInputs, measure, pick } from "./helpers/filter-bench.mjs";
+import { platterWindows } from "../tools/lib/platter-windows.mjs";
 
 const P = loadPlatter();
 const CAPTURE = QUICK_CAPTURE;
@@ -417,4 +418,38 @@ test("rane-one-platter.js names the chosen filter as D22", () => {
   assert.ok(/D22/.test(src), "the source cites D22");
   const decisions = readFileSync(new URL("../docs/decisions.md", import.meta.url), "utf8");
   assert.ok(/\*\*D22 \*default\*/.test(decisions), "docs/decisions.md records D22 *default*");
+});
+
+// M5-05 (docs/research/2026-10-24-census-analysis.md § Motor): the motor at pitch centre on both decks, from the
+// census's 65 s motor takes, over 4-63 s (after the Play press and spin-up). Take 21 is deck 2 forward; take 15 is
+// deck 1 with its reverse pad on (Michael's note on take 18), so it is the same motor run mirrored.
+const CENSUS = new URL("../captures/2026-10-23-census/", import.meta.url).pathname;
+const MOTOR = [
+  // take, deck, sign, the span's device-timed ratio (tools/platter-windows <take> --deck N --from 4 --to 63)
+  ["21-motor-d2-33.jsonl", 2, 1, 0.99820],
+  ["15-motor-d1-33.jsonl", 1, -1, -0.99954],
+];
+for (const [take, deck, sign, measured] of MOTOR) {
+  test(`census ${take} (deck ${deck}${sign < 0 ? ", reverse on" : ""}): the motor phase holds ${sign < 0 ? "-" : ""}1.00 ± 0.01; measured ${measured} (${(Math.abs(measured) * 100 / 3).toFixed(2)} rpm)`, () => {
+    const w = platterWindows(P, readJsonl(CENSUS + take), { deck, windowMs: 1000, fromUs: 4e6, toUs: 63e6 });
+    assert.equal(w.windows.length, 59);
+    assert.ok(Math.abs(w.span.deviceRatio - measured) <= 0.0002, `span device ratio ${w.span.deviceRatio}`);
+    assert.ok(Math.abs(w.span.hostRatio - measured) <= 0.0005, `span host ratio ${w.span.hostRatio}`);
+    for (const x of w.windows) {
+      assert.ok(Math.abs(x.deviceRatio - sign) <= 0.01, `1 s window at ${S(x.fromUs)} s: device ${x.deviceRatio}`);
+      assert.ok(Math.abs(x.est.mean - sign) <= 0.01, `1 s window at ${S(x.fromUs)} s: estimator mean ${x.est.mean}`);
+    }
+  });
+}
+
+test("census 15 and 21: every estimator update in 4-63 s is within ±0.01 of ±1 on deck 1 and within TAKEOVER_TOL on deck 2's sags", () => {
+  const off = (take, deck, sign, tol) => runEstimator(P, readJsonl(CENSUS + take), undefined, deck).out
+    .filter((r) => r.t >= 4e6 && r.t < 63e6 && Math.abs(r.ratio - sign) > tol);
+  // Deck 1: none. The two spurious -1 markers on a backward pass through CC 0 (§ Platter format: 5.207 and 37.989 s)
+  // read -0.172 for one update each until M5-07's MARKER_GLITCH_FRACTION; now the estimator holds the timed ratio.
+  const d1 = off("15-motor-d1-33.jsonl", 1, -1, 0.01);
+  assert.deepEqual(d1.map((r) => S(r.t).toFixed(3)), []);
+  // Deck 2 sags down to 0.9755 (4.8-5.2 s) but never by TAKEOVER_TOL (0.03).
+  assert.deepEqual(off("21-motor-d2-33.jsonl", 2, 1, P.DEFAULTS.TAKEOVER_TOL), []);
+  assert.ok(off("21-motor-d2-33.jsonl", 2, 1, 0.02).length > 0, "deck 2 does sag by more than 2 %");
 });

@@ -5,17 +5,26 @@
 // Spec: docs/plans/2026-10-19-M4-platter-core.md, Real-capture check; the run is tools/lib/platter-run.mjs.
 import { readJsonl } from "./lib/jsonl.mjs";
 import { loadPlatter } from "./lib/load-platter.mjs";
-import { runCore, timeline, glitches, parseExpected, HEARTBEAT_US } from "./lib/platter-run.mjs";
+import { HEARTBEAT_US } from "./lib/platter-run.mjs";
+import { parseRunArgs, platterRun } from "./lib/platter-run-cli.mjs";
+import { deckHelp, PLAY_NOTE } from "./lib/deck.mjs";
 
-const USAGE = "usage: tools/platter-run <capture.jsonl> [--expected <s>:<ratio>,…] [--json]";
+const USAGE = "usage: tools/platter-run <capture.jsonl> [--deck 1|2] [--expected <s>:<ratio>,…|fader[:<ms>]] [--json]";
 const HELP = `${USAGE}
-Feeds every message of a capture to the platter core in mapping/rane-one-platter.js (deck 1: CC 6 and pitch bend on
-channel 1), pushes a heartbeat every ${HEARTBEAT_US / 1000} ms of t_us, and prints each state change with its time
-in seconds, the ratio the change was made on, and whether that ratio was timed by the device or by host time.
-  --expected <list>  expectedRatio changes, e.g. 0:0,19.236:1,44.67:0 (seconds of t_us, rising). Default: 0 at
-                     the start, toggled 0 <-> 1 by each note 0 ch 1 press (assumed Play: UNVERIFIED)
+Feeds every message of a capture to the platter core in mapping/rane-one-platter.js (one deck's CC 6 and pitch
+bend), pushes a heartbeat every ${HEARTBEAT_US / 1000} ms of t_us, and prints each state change with its time in seconds, the
+ratio the change was made on, and whether that ratio was timed by the device or by host time.
+${deckHelp(21)}
+  --expected <list>  expectedRatio changes, e.g. 0:0,19.236:1,44.67:0 (seconds of t_us, rising; a negative
+                     ratio is the motor reversed, D29). Default: 0 at
+                     the start, toggled 0 <-> 1 by each press of the deck's note ${PLAY_NOTE}
+  --expected fader[:<ms>]  the same presses, and while on, the core's motorRatioFromFader of the deck's pitch
+                     fader (CC 9/41) <ms> ago (default 0, at most 1000): what the motor turns at (M5-06); the
+                     text then counts the expectedRatio changes instead of listing them
   --json             print one JSON object per change instead (kind "state", "press" or "expected")
-Note 0 ch 1 presses are marked either way. The text ends with every control flip that flips back within 20 ms.
+The deck's note ${PLAY_NOTE} presses are marked either way. The text ends with the decoder's counts (samples, timer
+unwrap errors, untrusted samples, -1/-2 markers, mis-timed -1s (M5-07), orphan pitch bends) and every control flip
+that flips back within 20 ms.
 Exit: 0 run · 1 unreadable file or a line that breaks the M2 format · 2 usage
 `;
 
@@ -30,27 +39,9 @@ if (args.length === 1 && args[0] === "--help") {
   process.stdout.write(HELP);
   process.exit(0);
 }
-let file = null, expected = null, json = false;
-const seen = new Set();
-for (let i = 0; i < args.length; i++) {
-  const a = args[i];
-  if (!a.startsWith("-") || a === "-") {
-    if (a === "-") usage("reading stdin is not supported");
-    if (file !== null) usage(`unexpected argument ${a}`);
-    file = a;
-    continue;
-  }
-  if (seen.has(a)) usage(`${a} given twice`);
-  seen.add(a);
-  if (a === "--json") {
-    json = true;
-  } else if (a === "--expected") {
-    const v = args[++i];
-    if (v === undefined) usage(`${a} needs a value`);
-    expected = parseExpected(v);
-    if (expected === null) usage(`bad --expected ${v}`);
-  } else usage(`unknown option ${a}`);
-}
+const opts = parseRunArgs(args);
+if (opts.error !== undefined) usage(opts.error);
+const { file, deck, faderDelayMs, json } = opts;
 if (file === null) usage();
 
 let recs;
@@ -60,17 +51,21 @@ try {
   process.stderr.write(`platter-run: ${err.code ? `${file}: ${err.message}` : err.message}\n`);
   process.exit(1);
 }
-const run = runCore(loadPlatter(), recs, { expected });
-const changes = timeline(run);
+const P = loadPlatter();
+const { run, changes, glitches: g } = platterRun(P, recs, opts);
 
-if (json) {
-  process.stdout.write(changes.map((c) => JSON.stringify(c) + "\n").join(""));
-  process.exit(0);
-}
+// No process.exit after a write: a pipe would get only the first 64 KiB.
+if (json) process.stdout.write(changes.map((c) => JSON.stringify(c) + "\n").join(""));
+else process.stdout.write(text());
+
+function text() {
 const sec = (us) => `${(us / 1e6).toFixed(3).padStart(7)} s`;
 const ratio = (r) => `${r >= 0 ? "+" : "-"}${Math.abs(r).toFixed(3)}`;
 const fmt = (e) => String(Number(e.toFixed(6)));
-const from = expected === null ? "note 0 ch 1 presses toggle it 0 <-> 1 (assumed Play: UNVERIFIED)" : "--expected";
+const from = faderDelayMs !== null
+  ? `note ${PLAY_NOTE} ch ${deck} presses toggle it, the pitch fader ${faderDelayMs} ms ago sets it (--expected fader); ` +
+    `${run.expectedChanges.length} changes`
+  : opts.expected === null ? `note ${PLAY_NOTE} ch ${deck} presses toggle it 0 <-> 1 (Play)` : "--expected";
 const out = [`${file}: ${recs.length} messages, ${run.decoderStats.samples} samples, ${run.updates.length} updates ` +
   `(heartbeat every ${HEARTBEAT_US / 1000} ms); expectedRatio: ${from}`];
 for (const c of changes) {
@@ -78,12 +73,15 @@ for (const c of changes) {
     out.push(`${sec(c.t_us)}  ${c.state.padEnd(14)} ${c.control.padEnd(7)} ratio ${ratio(c.ratio)} ` +
       `(${c.timed ? "timed" : "host"})`);
   } else if (c.kind === "press") {
-    out.push(`${sec(c.t_us)}  press note 0 ch 1 (${c.ms === null ? "no release" : `${fmt(c.ms)} ms`})`);
-  } else {
+    out.push(`${sec(c.t_us)}  press note ${c.note} ch ${c.ch} (${c.ms === null ? "no release" : `${fmt(c.ms)} ms`})`);
+  } else if (faderDelayMs === null) {
     out.push(`${sec(c.t_us)}  expectedRatio ${fmt(c.expectedRatio)}${c.source === "press" ? " (the press)" : ""}`);
   }
 }
-const g = glitches(changes);
+const d = run.decoderStats;
+out.push(`decoder: ${d.samples} samples, ${d.timerErrors} timer unwrap errors, ${d.untrustedTimers} untrusted, ` +
+  `${d.markers} markers, ${d.glitchMarkers} mis-timed markers, ${d.orphanPitchBends} orphan pitch bends`);
 out.push(`control flips under 20 ms: ${g.length}`);
 for (const x of g) out.push(`${sec(x.t_us)}  ${x.from} -> ${x.to} for ${fmt(x.ms)} ms`);
-process.stdout.write(out.join("\n") + "\n");
+return out.join("\n") + "\n";
+}

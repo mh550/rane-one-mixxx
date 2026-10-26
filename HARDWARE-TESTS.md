@@ -131,3 +131,73 @@ In `.harness/runs/rane-one-mixxx-2026-10-19/INBOX.md`, on the run branch, under 
   - is there a strip search or needle drop (§6.7)?
   - did the ten turns by hand end on the mark (§6.3)?
 - anything odd: a step that felt wrong, a bell that didn't ring, a control that sent nothing
+
+## Round 2
+
+The gaps M5 found in the 2026-10-23 census (`docs/plans/2026-10-24-M5-truth.md` § Hardware round 2 candidates,
+`docs/research/2026-10-24-census-analysis.md` § What M5 could not answer). **About 14 minutes** with the optional
+steps left out (the table at the end adds them up). Nothing is sent to the One: only `tools/capture` runs, read-only.
+
+**Why by hand.** `tools/capture-session` walks a fixed list of 34 recordings (`tools/capture-session --list`: §6.1
+power-on to §6.7 strip search, plus the 8 extras) and has no option for another list, so none of these steps can be
+added to it. Each step is one `tools/capture --port 'Rane ONE MIDI 1' --seconds N --out <file>`. Mixxx, Serato and
+everything else that uses the One closed (exit 5 means something holds the port).
+
+Setup (1 min), once. The same as the census, except for what a step says: Stop Time at 12 o'clock on both decks,
+torque switch LOW, pitch faders at the centre detent, motors stopped, Shift not held.
+
+```
+D=captures/$(date +%F)-round2
+mkdir -p $D
+rec() { tools/capture --port 'Rane ONE MIDI 1' --seconds "$2" --out "$D/$1.jsonl"; }
+```
+
+`rec <name> <seconds>` starts at once and stops by itself; start it, then do the step. Say the step's timings out
+loud or watch a clock: every action below has a second count from the start of the recording, so the take itself
+carries the time. If a step goes wrong, `rm "$D/<name>.jsonl"` and run it again. Also take **one photo of each
+deck's section and of the front panel** now (no recording; the deck/layer buttons question, and the contour
+section's printed names).
+
+| # | Command | Do (seconds from the start) | Answers | Min |
+|--:|---------|-----------------------------|---------|----:|
+| 1 | `rec 01-fx-shift 60` | Hold **Shift** the whole time. 0–10 s: both FX paddles up and down (lever; it locks up). 10–30 s: FX1–FX6, one press each, 3 s apart. 30–40 s: the depth knob end to end. 40–50 s: the endless beat knob, a full turn each way. 50–58 s: Tap three times. | FX section with Shift (take 02 had none) | 1.2 |
+| 2 | `rec 02-play-d1 36` then `rec 03-play-d2 36` | Per deck, the motor starts at the first press: at 3 s press **Play**, hold 1 s, release; at 10 s **Shift+Play**, hold 1 s, release; at 20 s Play once more (stops it). At 24 s hold the **record** still with one hand; at 25 s press Play with the other; keep holding to 28 s, then let go (the motor spins up); at 32 s Play (stops). | Play and Shift+Play in a census-style take (03/05 omitted Play); a record held through a Play press (no census take did it: T5a/T6) | 1.5 |
+| 3 | `rec 04-contour 60` | Motors stopped. 0–15 s deck 1 slow–fast knob from one end to the other, slowly; 15–30 s deck 2 the same; 30–36 s deck 1 reverse switch on, wait 3 s, off; 40–46 s deck 2 the same. Say (write down) the printed names of both knob ends and both switch positions. | The deck contour section (never touched) | 1.2 |
+| 4 | `rec 05-revpad-d1 30` then `rec 06-revpad-d2 30` | Per deck: 2 s Play (motor runs); 8 s the **reverse pad** (the deck pad that reversed deck 1 before take 18), 5 s, again at 14 s to turn it off; 22 s Play (stops). Deck 2: the same pad on deck 2. | Does the reverse pad send MIDI, and which message (take 15 started with `off ch5 10`) | 1.3 |
+| 5 | `rec 07-taps-d1 50` then `rec 08-taps-d2 50` | Motor off. Per deck: **five taps on the vinyl top** at 5, 10, 15, 20 and 25 s; then **five taps on the platter edge** (the metal, not the record) at 29, 34, 39, 44 and 49 s. One finger, a clean tap, lift at once. | Is there any touch message (10/14: none, vinyl top only) | 2.0 |
+| 6 | `rec 09-torque-high-d1 45` | Flip the rear **torque switch to HIGH** (expect `cc ch15 96 127`), wait. Deck 1: 3 s Play; 23 s hold the **record** still (not the platter) for 5 s, release at 28 s; 40 s Play (stops). | Torque HIGH: spin-up, hold and spin-down (never captured); the hold pattern at HIGH | 1.1 |
+| 7 | `rec 10-torque-high-d2 70` | Still HIGH. Deck 2: 3 s Play; 15 s pitch fader to the **bottom**, leave it 10 s, back to the centre by 30 s; 35 s hold the **platter edge** (not the record) for 5 s, release at 40 s; 60 s Play (stops). Then flip the torque switch back to **LOW**. | HIGH on deck 2, deck 2's sag at the fader's bottom, the platter edge held with the motor on | 1.5 |
+| 8 | `rec 11-fader-slam-d1 30` | Torque LOW. Deck 1: 2 s Play; at 5 s fader slowly to the **top** end and say "top" (note which end, the labelled `+` or `-`, is up); at 10 s slam centre → top → bottom → centre, each move in under 1 s (by 14 s); 25 s Play (stops). | Which physical end is the fast one; the motor's lag on a fast fader move (23/24 were slow sweeps) | 0.7 |
+| 9 | no recording | Print the rows the controls table is unsure of, and compare them with the panel's printed names: `awk -F, '$NF=="unknown" \|\| $NF=="mk2"' reference/rane-one-mk1-controls.csv \| cut -d, -f1-4` (84 rows: 12 `unknown`, 72 `mk2`). Mark every row whose name does not match the printed one, and for the 12 `unknown` rows write the printed name (the trim/EQ order of CC 22–25; which of the two front-panel knobs is CC 35 and which is CC 36; whether the two headphone cue buttons latch). | Every `unknown` or `mk2` row of `reference/rane-one-mk1-controls.csv`, by name | 3.0 |
+
+Each **Min** includes about 10 s to start the step. The nine steps add up to 13.5 min; with the 1 min setup the round
+is **14.5 min**.
+
+**Optional, not counted** (skip them if tired; each answers one thing the table leaves open):
+
+- 10. Replug: with the pitch fader of deck 1 well off-centre, unplug the One's USB, plug it in, and
+  `tools/capture --port 'Rane ONE MIDI 1' --wait 30 --seconds 20 --out $D/12-replug.jsonl` instead of `rec`. Does the
+  One report the fader before it moves (23/24 got nothing until it moved)? About 1 min.
+- 11. `rec 13-motor-off-mode 45`: Shift+Slip on deck 1 with the motor stopped (3 s), Play (8 s: does the platter stay
+  still, is note 0 still sent), turn the platter by hand a quarter turn (15 s), Play again (25 s), Shift+Slip again
+  (35 s). Take 25 never pressed Play in the mode. About 1 min.
+- 12. Deck 2's untouched motor: Play, 60 s, torque LOW, pitch centre (`rec 14-sag-d2 70`): does it sag again, down to
+  0.9755 as in take 21? If it does, swap the records/slipmats between the decks and repeat. About 1.5 min.
+
+Not in round 2: 45 rpm (the MK1 has no hardware switch; Serato sets it, D26) and anything that sends to the One.
+
+### After round 2: commit and report
+
+```
+ls $D | wc -l
+git add $D
+git commit -m "captures: $(date +%F)-round2 (<n> takes)"
+git push -u origin harness/rane-one-mixxx-2026-10-24
+```
+
+In `.harness/runs/rane-one-mixxx-2026-10-24/INBOX.md`, under `## Answers`, write: the session directory; which steps
+were skipped or redone, and why; and what only you can tell: (1) the printed names of the deck contour section and
+which end of each knob/switch you moved (step 3); (2) the reverse pad's name and where it is (step 4); (3) which pitch
+fader end is "top" and whether it is the `+` end (step 8); (4) the mismatching and `unknown` rows from step 9; (5)
+whether the One has any deck/layer buttons (photos); (6) what the platter did at torque HIGH compared with LOW (feel and
+sound: faster spin-up? harder to hold?); (7) anything odd.

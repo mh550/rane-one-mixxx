@@ -24,18 +24,19 @@ after(() => rmSync(dir, { recursive: true, force: true }));
 //   5 s       note 0 on, off 95 ms later
 //   6-7 s     17 pairs 10 ms apart: CC +1, -1, +1, … (net +1), PB +3000
 //   8 s       note 0 on, off 110 ms later
-function fixture() {
+// fixture(2) is the same capture with every message on channel 2 (deck 2's channel, M5-02).
+function fixture(ch = 1) {
   const lines = [];
   let cc = 120, pb = 16000;
   const pair = (t_us, dcc, dpb, pbLate = 0) => {
     cc = (cc + dcc + 128) % 128;
     pb = (pb + dpb + 16384) % 16384;
-    lines.push(formatLine(toRecord({ status: 0xb0, data: [6, cc] }, t_us)));
-    lines.push(formatLine(toRecord({ status: 0xe0, data: [pb & 0x7f, pb >> 7] }, t_us + pbLate)));
+    lines.push(formatLine(toRecord({ status: 0xb0 | (ch - 1), data: [6, cc] }, t_us)));
+    lines.push(formatLine(toRecord({ status: 0xe0 | (ch - 1), data: [pb & 0x7f, pb >> 7] }, t_us + pbLate)));
   };
   const note = (t_us, ms) => {
-    lines.push(formatLine(toRecord({ status: 0x90, data: [0, 127] }, t_us)));
-    lines.push(formatLine(toRecord({ status: 0x80, data: [0, 0] }, t_us + ms * 1000)));
+    lines.push(formatLine(toRecord({ status: 0x90 | (ch - 1), data: [0, 127] }, t_us)));
+    lines.push(formatLine(toRecord({ status: 0x80 | (ch - 1), data: [0, 0] }, t_us + ms * 1000)));
   };
   pair(500_000, 0, 0);
   for (let k = 0; k < 60; k++) pair(1_000_000 + k * 1000, 2, k % 2 ? 2823 : 2821);
@@ -47,6 +48,8 @@ function fixture() {
 }
 const FIXTURE = join(dir, "synthetic.jsonl");
 writeFileSync(FIXTURE, fixture());
+const FIXTURE_CH2 = join(dir, "synthetic-ch2.jsonl");
+writeFileSync(FIXTURE_CH2, fixture(2));
 const run = (...args) => spawnSync(TOOL, args, { encoding: "utf8" });
 
 test("the fixture is 200 lines", () => {
@@ -196,7 +199,8 @@ test("notes pair on, velocity-0 on and off; other messages are listed once", () 
   assert.match(r.stdout, /^note 2 ch 1 at 2\.000 s \(note-off without a note-on\)$/m);
   assert.match(r.stdout, /^note 3 ch 1 at 3\.000 s \(no note-off\)$/m);
   assert.match(r.stdout, /^cc 7 ch 1 at 4\.000 s$/m);
-  assert.match(r.stdout, /^pb ch 2 at 4\.500 s$/m);
+  assert.doesNotMatch(r.stdout, /^pb ch 2/m); // the other deck's platter messages are counted, not listed
+  assert.match(r.stdout, /^other deck \(ch 2\): 0 CC 6, 1 pitch bend, not analysed \(--deck 2\)$/m);
   assert.match(r.stdout, /net ticks 0, timer 0 unsigned \(no net ticks\)/);
   assert.match(r.stdout, /^0 CC 6, 0 followed directly by a pitch bend \(0 in the same millisecond\); 0 pitch bends$/m);
 });
@@ -222,4 +226,116 @@ test("a -2 delta (16382 unsigned) is a marker too, as in the core: counted apart
   const [p] = analyzePlatter(recs, parsePhases("0-2"), { rpm: 100 / 3 }).phases;
   assert.equal(p.markers, 3);
   assert.equal(p.netTimer, 0);
+});
+
+// M5-02: --deck 1|2 reads that deck's channel. The channel 2 twin of the fixture gives the same numbers under
+// --deck 2 as the fixture under --deck 1 (the deck default); only the notes' channel differs.
+const sameButChannel = (o) => ({ ...o, file: null, deck: null,
+  others: o.others.map((x) => ({ ...x, ch: null })), otherDeck: { ...o.otherDeck, ch: null } });
+
+test("--deck 2 on the channel 2 twin gives the numbers --deck 1 gives on the fixture, and deck 1 is the default", () => {
+  const one = run(FIXTURE, "--phases", "1-2,3-4,6-7", "--json", "--deck", "1");
+  const dflt = run(FIXTURE, "--phases", "1-2,3-4,6-7", "--json");
+  const two = run(FIXTURE_CH2, "--phases", "1-2,3-4,6-7", "--json", "--deck", "2");
+  for (const r of [one, dflt, two]) assert.equal(r.status, 0, r.stderr);
+  const [a, d, b] = [one, dflt, two].map((r) => JSON.parse(r.stdout));
+  assert.deepEqual(d, a);
+  assert.equal(a.deck, 1);
+  assert.equal(b.deck, 2);
+  assert.equal(b.phases[0].netTicks, 120);
+  assert.deepEqual(b.pairs, { cc: 98, pb: 98, adjacent: 98, sameMs: 97 });
+  assert.deepEqual(b.others.map((o) => [o.type, o.ch, o.d1, o.ms]), [["on", 2, 0, 95], ["on", 2, 0, 110]]);
+  assert.deepEqual(b.otherDeck, { ch: 1, cc: 0, pb: 0 });
+  assert.deepEqual(sameButChannel(b), sameButChannel(a));
+  const text = (f, deck) => run(f, "--phases", "1-2,3-4,6-7", "--deck", deck).stdout
+    .replace(/^.*: 200 messages/m, "").replace(/ ch [12] /g, " ch N ");
+  assert.equal(text(FIXTURE_CH2, "2"), text(FIXTURE, "1"));
+});
+
+test("the wrong deck reads no CC 6 and counts the other deck's platter messages on one line", () => {
+  const recs = readFileSync(FIXTURE_CH2, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  const r = analyzePlatter(recs, parsePhases("0-9"), { rpm: 100 / 3 });
+  assert.equal(r.phases[0].messages, 0);
+  assert.deepEqual(r.pairs, { cc: 0, pb: 0, adjacent: 0, sameMs: 0 });
+  assert.deepEqual(r.otherDeck, { ch: 2, cc: 98, pb: 98 });
+  assert.deepEqual(r.others.map((o) => [o.type, o.ch, o.d1]), [["on", 2, 0], ["on", 2, 0]]);
+  const t = run(FIXTURE_CH2);
+  assert.equal(t.status, 0, t.stderr);
+  assert.match(t.stdout, /^0 CC 6, 0 followed directly by a pitch bend \(0 in the same millisecond\); 0 pitch bends$/m);
+  assert.match(t.stdout, /^other deck \(ch 2\): 98 CC 6, 98 pitch bends, not analysed \(--deck 2\)$/m);
+  assert.equal(t.stdout.trimEnd().split("\n").length, 10, t.stdout); // header, 5 phase lines, pairs, other deck, 2 notes
+});
+
+test("--deck 3 (or 0, or none) exits 2 with the usage text, which names --deck", () => {
+  for (const args of [["--deck", "3"], ["--deck", "0"], ["--deck"], ["--deck", "1", "--deck", "2"]]) {
+    const r = run(FIXTURE, ...args);
+    assert.equal(r.status, 2, `${args}: ${r.stderr}`);
+    assert.match(r.stderr, /^usage: tools\/analyze-platter .*\[--deck 1\|2\]/m);
+    assert.equal(r.stdout, "");
+  }
+});
+
+test("--help documents --deck: channel and Play note per deck, deck 1 by default, takes 12 and 21 for deck 2", () => {
+  const r = run("--help");
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /--deck <1\|2>/);
+  assert.match(r.stdout, /default 1/);
+  assert.match(r.stdout, /deck 1: CC 6, pitch bend and Play \(note 0\) on MIDI channel 1/);
+  assert.match(r.stdout, /deck 2: the same on channel 2/);
+  assert.match(r.stdout, /12-hand-d2-slow\.jsonl/);
+  assert.match(r.stdout, /21-motor-d2-33\.jsonl/);
+});
+
+// M5-04: --markers, --period and the start backlog on the census takes (docs/research/2026-10-24-census-analysis.md
+// § Platter format quotes these lines). The numbers come from tools/lib/platter-format.mjs, which
+// tests/platter-format.test.mjs checks on synthetic input.
+const TAKE = (name) => join(ROOT, "captures", "2026-10-23-census", name);
+
+test("--markers on take 08 counts -1/-2, the 16,304-16,381 band and lists the -1 its neighbours put under 5.8 ms", () => {
+  const r = run(TAKE("08-hand-d1-fast.jsonl"), "--markers");
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^ {2}markers: -1 ×79, -2 ×1; 16304-16381 ×0; 1 -1 with timed neighbours \(0\.18 of 16383\), 1 under 5\.8 ms by them; 1 -1 after a host gap under 5\.8 ms; 0 -1 in the start backlog$/m);
+  assert.match(r.stdout, /^ {2}passes through CC 0 with timed neighbours: backward 28 \(1 at -1\), forward 29 \(0 at -1\)$/m);
+  assert.match(r.stdout, /^ {4}under 5\.8 ms: -1 at 4\.284 s carrying -1 tick, neighbours 2931 and 3011 \(0\.18 of 16383\), on a backward pass through CC 0$/m);
+  assert.match(r.stdout, /^ {4}host gap 0\.98 ms: -1 at 4\.284 s$/m);
+});
+
+test("--markers on take 07 lists the band deltas with their neighbours and counts the backlog's markers apart", () => {
+  const r = run(TAKE("07-hand-d1-slow.jsonl"), "--markers");
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^start backlog: 138 messages in the first 1 ms \(held before the port opened\), net ticks -4$/m);
+  assert.match(r.stdout, /markers: -1 ×554, -2 ×12; 16304-16381 ×3; 3 -1 with timed neighbours \(0\.97, 0\.99, 0\.99 of 16383\), 0 under 5\.8 ms by them; 2 -1 after a host gap under 5\.8 ms; 54 -1 in the start backlog$/m);
+  assert.match(r.stdout, /^ {4}16304-16381: 16359 at 4\.443 s \(before 16278, after -1\)$/m);
+  assert.match(r.stdout, /^ {4}host gap 5\.01 ms: -1 at 3\.569 s$/m);
+  const j = JSON.parse(run(TAKE("07-hand-d1-slow.jsonl"), "--markers", "--json").stdout);
+  assert.deepEqual(j.backlog, { messages: 138, netTicks: -4 });
+  assert.equal(j.phases[0].markerCheck.band.length, 3);
+});
+
+test("the start backlog is left out with --phases 0.001-…: take 09's ten turns net +35,994 after it, +36,008 with it", () => {
+  const all = run(TAKE("09-hand-d1-ten.jsonl"));
+  assert.match(all.stdout, /net ticks \+36008,/);
+  assert.match(all.stdout, /^start backlog: 182 messages in the first 1 ms \(held before the port opened\), net ticks \+14$/m);
+  assert.match(run(TAKE("09-hand-d1-ten.jsonl"), "--phases", "0.001-31").stdout, /net ticks \+35994,/);
+  assert.doesNotMatch(run(TAKE("13-hand-d2-ten.jsonl"), "--deck", "2").stdout, /start backlog/);
+});
+
+test("--period 3600 on the steady motor takes reads 3600.0 ticks per revolution on both decks", () => {
+  const d2 = run(TAKE("21-motor-d2-33.jsonl"), "--deck", "2", "--phases", "4-63", "--period", "3600");
+  assert.equal(d2.status, 0, d2.stderr);
+  assert.match(d2.stdout, /^ {2}revolution period \(trial 3600\): 3600\.0 ticks\/rev \(pattern shift -?0\.\d ticks over 16\.4 revolutions, correlation 0\.88\)$/m);
+  const d1 = run(TAKE("15-motor-d1-33.jsonl"), "--phases", "4-63", "--period", "3598");
+  assert.match(d1.stdout, /revolution period \(trial 3598\): 3600\.0 ticks\/rev/);
+  const short = run(TAKE("08-hand-d1-fast.jsonl"), "--period", "3600");
+  assert.match(short.stdout, /^ {2}revolution period \(trial 3600\): not found \(under 4 revolutions of timed ticks\)$/m);
+  const far = run(TAKE("21-motor-d2-33.jsonl"), "--deck", "2", "--phases", "4-63", "--period", "3560");
+  assert.match(far.stdout, /revolution period \(trial 3560\): not found \(the pattern moved 60 ticks or more between the halves: trial too far off\)$/m);
+});
+
+test("--period needs a trial of 100 to 100000 ticks", () => {
+  for (const v of ["0", "x", "3600.5", "99", "100001"]) {
+    const r = run(FIXTURE, "--period", v);
+    assert.equal(r.status, 2, `${v}: ${r.stderr}`);
+    assert.match(r.stderr, /\[--markers\] \[--period <ticks>\]/);
+  }
 });

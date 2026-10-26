@@ -4,12 +4,14 @@ Newest last. `*default*` = taken as the simplest reversible default, waiting for
 This file is the current rule set: when a decision is overturned, the old entry is rewritten in place to the
 rule that holds now, with one "(Updated in place <date>: …)" line naming what replaced it. History is in git.
 
-- **D1 *default* · Playback model: hybrid.** Mixxx's clock plays the track while the platter is within tolerance
+- **D1 · Playback model: hybrid (Michael, 2026-10-24).** Mixxx's clock plays the track while the platter is within tolerance
   of the expected speed; the platter takes over through absolute position on deviation (hand, nudge, backspin,
   stop) and hands back when it settles. Why: clean pitch when nobody touches the platter (encoder jitter and
   Mixxx's 5 ms MIDI polling would otherwise be audible), while scratching stays drift-free. The alternative,
   "the platter is the record" (Numark V7 style), is more vinyl-authentic but showed audible wobble in the Rane
-  Twelve tests. (2026-10-19)
+  Twelve tests. The thresholds between the two are Michael's to tune (D25). (2026-10-19)
+  (Updated in place 2026-10-24: Michael settled hybrid) To undo: Michael's call only; "the platter is the record"
+  replaces the state machine's control rule (the core's T-rules and the M7 glue), not a setting.
 - **D2 · Target Mixxx 2.5.6 (Flatpak)**, Michael's gig install, written to upstream conventions so it can be
   PR'd to `mixxxdj/mixxx` later. (2026-10-19)
 - **D3 · Separate Mixxx dev profile** at `~/.var/app/org.mixxx.Mixxx/dev-profile/` via `--settings-path`. The
@@ -237,8 +239,15 @@ rule that holds now, with one "(Updated in place <date>: …)" line naming what 
   - A saturation marker, whatever the host gap, reads the host-time ratio clamped between 0 and the smaller of
     `dTicks · TIMER_PER_TICK / TIMER_MARKER_MIN` (0.086 per tick) and `dTicks` over the host time since the
     previous timed-or-marker sample, in the ticks' direction. The device saw at least 5.8 ms since its last tick,
-    so the speed over the span can't be more. That reading of 16382/16383 is the decoder's, UNVERIFIED (M5
-    check 2).
+    so the speed over the span can't be more. That reading of 16382/16383 is the decoder's. **VERIFIED
+    (M5-04, 2026-10-24):** the deltas just under the limit (16,338–16,373, five in takes 07, 12 and 29) sit beside
+    −1s, where the interval crosses 5.8 ms. Of the 11 −1s in the session that device time can test (both
+    neighbours timed), 7 read 0.97–0.99 of the limit and 1 reads 0.80 (`docs/research/2026-10-24-census-analysis.md`
+    § Platter format). **Amended:** the other three are not saturation. Each is on a backward pass through CC 0 at
+    speed, between neighbours about 1 ms apart: take 08 at 4.284 s, take 15 at 5.207 and 37.989 s (3 of 1,306
+    backward passes with timed neighbours; 0 of 5,077 forward; `tools/analyze-platter --markers`). This rule bounds each of them at 0.17 for one sample, and
+    take 15 flips `backspin` → `scratching` → `backspin` for 1 ms each time. **M5-07 (D28 *default*):** such a −1
+    is now a mis-timed message, not a marker: its sample is `untrusted` and the timed ratio stands.
   - The decoder now flags a sample whose −1 comes from a host gap or an unwrap error (`untrusted: true`), so it is
     no longer mistaken for a marker. Such a sample keeps the timed ratio within `STALL_MS` of the last timed
     sample (the first of a host-side burst), as heartbeats do, and otherwise reads the host-time window. A lost
@@ -286,7 +295,127 @@ rule that holds now, with one "(Updated in place <date>: …)" line naming what 
   Two UNVERIFIED dependencies:
   - **The saturation reading of 16382/16383 (M5 check 2).** Under the Twelve wrap hypothesis (synth
     `saturate: false`), a dead stop's release reads `untrusted`, and D24 would bring back the 126 ms dead zone.
-    The capture favours saturation (16383 ×274, no delta above 16,304).
+    The capture favours saturation (16383 ×274, no delta above 16,304). **VERIFIED (M5-04, 2026-10-24),
+    within what the census can test:** saturation holds on both decks: the near-limit deltas sit beside −1s in
+    slow and fast hand turns, and the device-time-testable −1s read 0.80–0.99 of the limit (D23's amendment covers
+    the three backward-wrap −1s at speed). So the dead-stop path (a release ending in a saturation marker,
+    absorbing nothing) is the real one. A dead stop itself was not captured on its own (round 2 could add one).
   - **How Mixxx delivers a stalled backlog (M7).** If it keeps the original timestamps, no host gap exceeds
     20 ms, nothing is untrusted and D24 never confirms. That is safe, and the plan's rule and its skip apply. To undo: drop `armed`/`absorb` from `createStateMachine` and the `untrusted` input. Michael: keep it, or take
   the plan's rule and the up-to-81 ms skip per stall? (2026-10-21)
+- **D25 · Configurable switch-over (Michael, 2026-10-24).** The thresholds between motor control (Mixxx's clock)
+  and digital control (the platter) are Michael's to tune, so they are config, not code. At least
+  `TAKEOVER_TOL` (±3 %), `HANDBACK_TOL` (±1 %), `TAKEOVER_MS`, `SETTLE_MS`, `HELD_RATIO`, `HELD_EXIT_RATIO`,
+  `STALL_MS`, `STOP_MS`, `SPINUP_MS`, `HELD_START_MS` and `BACKSPIN_RATIO` are user-tunable overrides of
+  `RaneOnePlatter.DEFAULTS`: the glue passes one config object to the factories, and a key that is missing or
+  invalid falls back to its default without throwing (the core's `option()` already does this; M5-07 proves it
+  with a test named for D25). `STALL_MS` is read by the estimator and the state machine, so the one config object
+  keeps them in agreement (M4-08 review #4). A pair that breaks its hysteresis (`HANDBACK_TOL` above
+  `TAKEOVER_TOL`, `HELD_EXIT_RATIO` at or below `HELD_RATIO`, `BACKSPIN_RATIO` at or above `BACKSPIN_EXIT_RATIO`)
+  falls back to both defaults. *As built (M5-07):* the core enforces it in `createStateMachine` (strictly:
+  `HANDBACK_TOL` must be under `TAKEOVER_TOL`, `HELD_EXIT_RATIO` over `HELD_RATIO`, `BACKSPIN_RATIO` under
+  `BACKSPIN_EXIT_RATIO`; `BACKSPIN_RATIO` must be negative and `BACKSPIN_EXIT_RATIO` at most 0). Equal values are
+  rejected too (no hysteresis at all), which the text above didn't say: Michael, OK? `HELD_RATIO` and
+  `HELD_EXIT_RATIO` are both in the set, so M7's settings must check them against each other; `BACKSPIN_EXIT_RATIO`
+  is not, so `BACKSPIN_RATIO` needs a maximum under −0.4. Otherwise a value past its partner silently falls back to
+  the default pair (M5-10 review M2). And
+  `RaneOnePlatter.TUNABLE` lists the eleven keys above for M7; tests named "D25 …" in `tests/platter-state.test.mjs`.
+  M5-07 checked every value against the census and changed none (plan, Constants to re-check). **M7 exposes the set as Mixxx
+  controller settings** (`<settings>` in `mapping/Rane-One.midi.xml`, `type="real"`/`"integer"` with `min`/`max`,
+  read with `engine.getSetting`; Flatpak Mixxx 2.5.6 ships 13 mappings that use `<settings>`, spec §5 M7). The
+  values themselves are M5's to check against the census takes (plan `docs/plans/2026-10-24-M5-truth.md`,
+  Constants to re-check). To undo: drop the `<settings>` block and pass no overrides; the DEFAULTS apply. (2026-10-24)
+- **D26 *default* · The mapping targets 33⅓ only; nothing is sent to the One to find a 45 rpm command.** The MK1
+  has no hardware 33/45 switch: 45 rpm is a setting in Serato's software (Michael, README notes on
+  `captures/2026-10-23-census/16-motor-d1-45.jsonl` and `22-motor-d2-45.jsonl`, which are not data). So Serato must
+  command the motor over USB, and no capture shows that command (a capture records only what the One sends).
+  `RPM_45` stays in DEFAULTS, UNVERIFIED and unused; expected speeds use `RPM_33`. Whether the host can command
+  the motor at all stays UNVERIFIED. Finding out needs Serato's traffic (the D8 phase) or a probe, and D13's rules
+  forbid probing with SysEx or anything firmware-shaped; nothing is sent. To undo: schedule the D8 Serato USB
+  capture and, if it shows a documented-shape motor command, a decision to send it. Michael: is 33⅓ only fine, or
+  do you want the Serato capture phase scheduled? (2026-10-24)
+- **D27 *default* · Mixxx's rate range is set to ±50 % (`rateRange` 0.5) on both decks, and M7 derives
+  `expectedRatio` from the raw pitch fader through `RaneOnePlatter.motorRatioFromFader`, read `FADER_LAG_MS` (35 ms)
+  late, not from `rate_ratio`.** The MK1's motor follows its own fader at 1 ± 0.5× (0 = 0.5×, 8192 = 1×, 16383 = 1.5×)
+  whatever Range is set to, and Range sends only note 43 (`captures/2026-10-23-census/23-pitch-d1.jsonl`,
+  `24-pitch-d2.jsonl`; `docs/research/2026-10-24-census-analysis.md` § Pitch fader and Range). Mixxx plays at
+  `rate_ratio = 1 + rate × rateRange × rate_dir` (inferred from its inverse in 2.5.6's `common-controller-scripts.js`
+  568–572; M6's Mixxx run checks it), and a mapping may set `rateRange` (2.5.6's Denon MC4000 and Traktor Kontrol S4
+  MK3 scripts do). So:
+  - **M6** sets `rateRange` 0.5 on `[Channel1]` and `[Channel2]` in `init` and maps the fader in script against the
+    **live** range: `rate = rate_dir × (motorRatioFromFader(v) − 1) / rateRange`, clamped to ±1, so `rate_ratio`
+    equals the motor's ratio whatever the user's slider-direction preference, and still does if Preferences, a skin
+    or a script changes `rateRange` to 0.5 or more. Below 0.5 the ends can't be reached and audio and platter part
+    company there: M6 logs it once (whether applying Preferences resets `rateRange` is UNVERIFIED; M6's Mixxx run
+    checks). **The pitch fader gets no soft takeover** (the motor follows the fader at once; a Mixxx rate waiting for
+    pick-up would disagree with the platter). The Range button is not mapped to `rateRange` (it changes nothing on
+    the motor); what else it does is M6's call.
+  - **The fader's position is unknown until it moves.** The One sends it in the power-on dump (01: 8192 on both decks)
+    but not when a port opens (23 and 24 have none until 11.5 and 8.4 s). Until the first CC 9/41 of a deck, M6 leaves
+    Mixxx's `rate` alone and M7 takes the centre (8192) as the motor's speed, as `faderExpected` does. If the fader is
+    elsewhere, an untouched platter reads as a hand and goes to platter control, which plays at the record's real
+    speed, the fader's: the music is right, only the switch-over is off until the fader moves. Round 2: does anything make the One
+    report its fader (a replug, Shift)?
+  - **M7** passes `motorRatioFromFader(fader value FADER_LAG_MS ago)` (0 with the motor off) as the state machine's
+    `expectedRatio`, and Mixxx's `rate_ratio` as its `playRatio`. `FADER_LAG_MS` 35 is a DEFAULTS key the glue reads; M7 may
+    expose it as a setting too, but it is not in `RaneOnePlatter.TUNABLE` (D25's eleven state-machine keys): on take 23, read now there is one takeover from the lag alone and a 10 ms deviation of 3.79 %
+    against `TAKEOVER_TOL` 3 %; 25 ms late 0 and 2.28 %; 35 ms 0 and 1.65 % (the estimator follows the fader 35 ms
+    behind on deck 1, 55 ms on deck 2). `RETARGET_MS` stays 0 (it removes a takeover at one delay only). The motors'
+    own trim (deck 1 0.05 %, deck 2 0.2–0.3 % slow at the centre) is not applied.
+  - **Alternative:** `expectedRatio = rate_ratio`, as Traktor Kontrol S4 MK3's 2.5.6 script does for its motor
+    platters. One value and no fader tracking in the glue, but only right while nothing else moves Mixxx's rate: Sync,
+    the on-screen or keyboard rate, `rate_temp` nudges and a different `rateRange` all change `rate_ratio` without
+    moving the motor, and the core would then read an untouched platter as a hand. With the raw fader those still
+    show (the clock plays at `playRatio`, the platter at the motor's speed), but the switch-over isn't fooled by them.
+    How Sync and hybrid playback coexist is M7's (open).
+  - **Not covered:** deck 2 at the slow end runs 2–9 % under its target (torque LOW), so below the centre it hands
+    over to the platter 5 times in take 24 at 35 ms (`platter-run-all`; 6 entries to `scratching`, 5–7 at 0–50 ms); D25's `TAKEOVER_TOL` is the knob, round 2's
+    torque HIGH take the test. Fast fader moves are not in the takes (≤ 0.074 of ratio per 100 ms), so 35 ms's
+    margin on a slam is UNVERIFIED (round 2).
+  - **To undo:** don't set `rateRange` (the user's preference applies; the live-range formula still holds within it)
+    and give the core `rate_ratio` as `expectedRatio` in the M7 glue; or keep the fader path and change
+    `FADER_LAG_MS`. Michael: is a fixed ±50 % Mixxx range OK (the on-screen rate always reads ±50 %, 0.006 % per fader
+    step)? The other way, Mixxx's range following the Range button, would make Mixxx's tempo and the platter's speed
+    disagree everywhere but the centre. (2026-10-24)
+- **D28 *default* · A −1 that comes too soon after a fast timed delta is a mis-timed message, not saturation.** The
+  decoder flags a timestamp marker (unsigned delta ≥ `TIMER_MARKER_MIN`) as `untrusted` instead (stat
+  `glitchMarkers`, `tools/platter-run`'s "mis-timed markers") when the delta before it was timed, it arrives under
+  half the timestamp's span (2.9 ms) of host time after the last pitch bend, and its ticks at that delta's per-tick
+  interval come to under `MARKER_GLITCH_FRACTION` (new DEFAULTS key, 0.25) of `TIMER_MARKER_MIN`. The estimator
+  then holds the timed ratio, as for the first sample of a host burst (D23), and the next delta is timed from it.
+  Why: three −1s in the census (`captures/2026-10-23-census/08-hand-d1-fast.jsonl` at 4.284 s,
+  `15-motor-d1-33.jsonl` at 5.207 and 37.989 s, all on a backward pass through CC 0 about 1 ms after the message
+  before) read 0.17–0.18 of the limit by that test, and every other −1 after a timed delta in the 23 platter takes
+  reads 0.69 or more (one-off scan over every take on its own deck; `tests/platter-decoder.test.mjs` "M5-07: census
+  08 has 1 …" pins the count); no real interval changes more than 3.53× from one timed delta to the next (§ Platter
+  format). The timestamp after such a −1 carries on from it, so the device lost the message's own interval: read as
+  a marker, it bounded the ratio at 0.17 for one sample and flipped take 15 `backspin` → `scratching` → `backspin`
+  for 1 ms twice. With D28 every estimator update of 15 in 4–63 s is within ±0.01 of −1. The rule looks only at the
+  delta before (a look-ahead would delay every sample by a message) and doesn't require the pass through CC 0 (no
+  forward one was seen in 5,077 passes, but none can be ruled out). Risk: a real saturation can only meet the
+  2.9 ms test in a host-side burst; there the last timed ratio is held until the next sample (up to `STALL_MS` of
+  heartbeats, about 45 ms for a held record) instead of being bounded.
+  To undo: `MARKER_GLITCH_FRACTION` 0 in the config (or drop the `glitch` branch in `createDecoder`). Michael: OK
+  to treat these as glitches? They come only in reverse play here (deck 1's reverse pad on). (2026-10-24)
+
+- **D29 *default* · A negative `expectedRatio` is the motor reversed, and the state machine mirrors every rule for
+  it.** `createStateMachine().update()` used to count `expectedRatio < 0` as malformed input. It now takes any
+  finite value: "motor on" means `expectedRatio ≠ 0`, the backspin (T1, T3) is a push *against* the motor's
+  direction (`sign(e) · ratio` against `BACKSPIN_RATIO`/`BACKSPIN_EXIT_RATIO`), and D24's stall absorption works
+  along the clock's direction at the takeover. Every other rule already used `|ratio|` or `ratio / e`. Mirrored
+  input (ratio, expectedRatio, playRatio and ticks negated) gives the same states and control and the negated
+  position, on census 18 (backspin), 31 (hold), 23 (the fader, with `RETARGET_MS` 200) and a D24 stall
+  (`tests/platter-state.test.mjs` "D29: …", red before). `tools/platter-run --expected` takes a negative ratio.
+  Why: deck 1's reverse pad was on through takes 15 and 17 (Michael's note on 18), so the motor ran backwards at
+  speed for 60 s (`captures/2026-10-23-census/15-motor-d1-33.jsonl` −0.9995, M5-05). With `expectedRatio` +1 the
+  core read that as a backspin and kept the platter in control the whole take. With −1 from the Play press, 15
+  holds `motor_at_speed` from 2.415 s to the end with no control flip, and 17 runs at speed → held → back
+  (§ Platter runs). A DJ hitting the reverse pad live must not leave the deck with the platter in control. How
+  the glue learns the direction (the pad's note 16 is UNVERIFIED, round 2; or Mixxx's `reverse` control) and
+  whether Mixxx should follow the One's reverse at all are M7's. Risk: expectedRatio flipping from +1 straight to −1 at speed (reverse pressed while
+  playing) hands the deck to the platter on that update as `backspin` (T1, no `TAKEOVER_MS` wait), then
+  scratching/held while the motor turns round, and back to `motor_at_speed` about 0.75 s later in a scripted flip;
+  no flip under 20 ms, but `SPINUP_MS` isn't re-armed by a sign change (unpinned either way). D24's direction is
+  the clock's (`playRatio`'s sign), which only differs from expectedRatio's if the glue makes it so (unpinned). To undo:
+  restore `isNonNegative(e)` in `updateUnguarded` and `e > 0` for `e !== 0`. Michael: should the reverse pad
+  make Mixxx play backwards (Mixxx `reverse`), with the motor? (2026-10-24)

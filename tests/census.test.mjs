@@ -1,6 +1,6 @@
 // tools/census turns M2 JSONL captures into the MK1 MIDI map CSV, and diffs it against the MK2 djay map.
 // The first tests run the tool on the synthetic tests/fixtures/census-small.jsonl (see tests/fixtures/README.md);
-// the rest check tools/lib/census.mjs rules on inline records, the --diff output and the committed MK1 CSV.
+// the rest check tools/lib/census.mjs rules on inline records, and the --diff output; tests/census-map.test.mjs checks the committed MK1 CSV.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -16,7 +16,9 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const TOOL = join(ROOT, "tools", "census");
 const SMALL = "tests/fixtures/census-small.jsonl";
 const PLATTER = "captures/2026-10-19-quick/platter.jsonl";
-const MK1 = join(ROOT, "reference/rane-one-mk1-midi-map.csv");
+// The seven takes the committed reference/rane-one-mk1-midi-map.csv is the census of (tests/census-map.test.mjs).
+const CENSUS_TAKES = ["02-census-mixer", "03-census-d1-controls", "04-census-d1-pads", "05-census-d2-controls",
+  "06-census-d2-pads", "27-census-d1-pads-shift", "28-census-d2-pads-shift"].map((t) => `captures/2026-10-23-census/${t}.jsonl`);
 
 const run = (args, cwd = ROOT) => spawnSync(TOOL, args, { encoding: "utf8", cwd });
 
@@ -297,8 +299,8 @@ test("--diff against the real MK2 map: the platter's note 0 and CC 6 sit at MK2 
 test("--diff with no capture file diffs the committed MK1 map, the same as diffing its capture", () => {
   const fromMap = run(["--diff", "reference/rane-one-mk2-djay-midi-map.csv"]);
   assert.equal(fromMap.status, 0, fromMap.stderr);
-  assert.match(fromMap.stderr, /reference\/rane-one-mk1-midi-map\.csv: 3 rows/);
-  const fromCapture = run(["--diff", "reference/rane-one-mk2-djay-midi-map.csv", PLATTER]);
+  assert.match(fromMap.stderr, /reference\/rane-one-mk1-midi-map\.csv: 134 rows/);
+  const fromCapture = run(["--diff", "reference/rane-one-mk2-djay-midi-map.csv", ...CENSUS_TAKES]);
   assert.equal(fromCapture.status, 0, fromCapture.stderr);
   assert.equal(fromMap.stdout, fromCapture.stdout);
   // readCensusCsv round-trips a census with a pair row (numbers and empty cells come back as numbers and null).
@@ -306,18 +308,21 @@ test("--diff with no capture file diffs the committed MK1 map, the same as diffi
   assert.deepEqual(readCensusCsvRows(formatCsv(HEADER, rows, ["c"])), rows);
 });
 
-test("the committed reference/rane-one-mk1-midi-map.csv is the census of the quick platter capture: exactly three rows, marked partial", () => {
-  const csv = readCensusCsv(readFileSync(MK1, "utf8"));
-  assert.match(csv.comments[0], /^# rane-one-mk1-midi-map · tools\/census captures\/2026-10-19-quick\/platter\.jsonl /);
-  assert.ok(csv.comments.some((c) => /partial/.test(c)), csv.comments.join("\n"));
-  assert.deepEqual(csv.header, HEADER);
-  assert.deepEqual(csv.rows.map((x) => [x.control, x.status, x.channel, x.number, x.source_file]), [
-    ["pb ch1", "E0", "1", "", PLATTER],
-    ["note ch1 0", "90", "1", "0", PLATTER],
-    ["cc ch1 6", "B0", "1", "6", PLATTER],
-  ]);
-  // Re-running the census gives the same table (comments aside, they carry the date).
-  const r = run([PLATTER]);
+test("--diff --out writes the diff with its command and date in the first comment line, and keeps an existing file without --force", () => {
+  const dir = tempDir("census-");
+  const out = join(dir, "diff.csv");
+  const mk2 = "reference/rane-one-mk2-djay-midi-map.csv";
+  let r = run(["--diff", mk2, SMALL, "--out", out, "--comment", "a note"]);
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(readCensusCsv(r.stdout).rows, csv.rows);
+  const lines = readFileSync(out, "utf8").split("\n");
+  assert.match(lines[0], new RegExp(`^# rane-one-mk1-vs-mk2 · tools/census --diff ${mk2} ${SMALL} --out ${out} --comment 'a note' · \\d{4}-\\d{2}-\\d{2}$`));
+  assert.equal(lines[1], "# a note");
+  assert.equal(lines.slice(2).join("\n"), run(["--diff", mk2, SMALL]).stdout);
+  assert.match(r.stderr, /^census: wrote .*diff\.csv: .*; diff: both \d+, only-mk1 \d+, only-mk2 \d+$/m);
+  writeFileSync(out, "keep\n");
+  r = run(["--diff", mk2, SMALL, "--out", out]);
+  assert.equal(r.status, 1);
+  assert.equal(readFileSync(out, "utf8"), "keep\n");
+  r = run(["--diff", mk2, SMALL, "--out", out, "--force"]);
+  assert.equal(r.status, 0, r.stderr);
 });

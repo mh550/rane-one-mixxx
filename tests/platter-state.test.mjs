@@ -9,6 +9,8 @@ import { readJsonl } from "../tools/lib/jsonl.mjs";
 import { loadPlatter, plain } from "./helpers/load-platter.mjs";
 import { synthDir } from "./helpers/synth.mjs";
 import { runEstimator } from "./helpers/run-core.mjs";
+import { runCore } from "../tools/lib/platter-run.mjs";
+import { faderExpected } from "../tools/lib/fader-sweeps.mjs";
 
 const P = loadPlatter();
 const D = P.DEFAULTS;
@@ -797,7 +799,7 @@ test("update never throws and returns the previous result on malformed input", (
     undefined, null, 42, "x", [],
     { ...ok, ratio: NaN }, { ...ok, ratio: Infinity }, { ...ok, ratio: "0.5" }, { ...ok, ratio: undefined },
     { ...ok, ticks: NaN }, { ...ok, ticks: -Infinity }, { ...ok, ticks: "3" },
-    { ...ok, expectedRatio: -0.1 }, { ...ok, expectedRatio: NaN }, { ...ok, expectedRatio: null },
+    { ...ok, expectedRatio: NaN }, { ...ok, expectedRatio: -Infinity }, { ...ok, expectedRatio: null },
     { ...ok, hostTimeUs: t - 1 }, { ...ok, hostTimeUs: NaN }, { ...ok, hostTimeUs: "1" },
     { ...ok, playRatio: NaN }, { ...ok, playRatio: "1" },
     { get ratio() { throw new Error("boom"); }, hostTimeUs: t + 1000, expectedRatio: 1, ticks: 0 },
@@ -852,4 +854,211 @@ test("config: valid overrides apply, invalid ones fall back to DEFAULTS, and con
   const p = g45.last().position;
   g45.run(100, { r: 1, e: 1 });
   assert.ok(Math.abs(g45.last().position - p - 270) < 1e-6, "rpm 45: 2700 ticks/s");
+});
+
+// ---------------------------------------------------------------------------- D25: configurable switch-over
+
+// D25 (Michael, 2026-10-24): the thresholds between Mixxx's clock and the platter are his to tune, so they are config
+// overrides of DEFAULTS. One step script, run with the defaults and with D25_CONFIG; each step is placed so the two
+// predict different timing. Returns the first-update index of every state change as [index, state].
+const D25_CONFIG = Object.freeze({ TAKEOVER_TOL: 0.06, HANDBACK_TOL: 0.02, TAKEOVER_MS: 40, SETTLE_MS: 400 });
+function d25Script(config) {
+  const g = rig(config);
+  g.run(500, { r: 1, e: 1 }); //       0-499: motor on at speed
+  g.run(200, { r: 1.045, e: 1 }); // 500-699: 4.5 % fast (between the two TAKEOVER_TOLs)
+  g.run(100, { r: 1, e: 1 }); //     700-799: back on speed
+  g.run(200, { r: 1.08, e: 1 }); //  800-999: 8 % fast (past both)
+  g.run(1000, { r: 1.015, e: 1 }); // 1000-1999: 1.5 % fast (between the two HANDBACK_TOLs)
+  const changes = [];
+  g.out.forEach((o, i) => {
+    if (i === 0 || o.state !== g.out[i - 1].state) changes.push([i, o.state]);
+  });
+  return changes;
+}
+
+test("D25 configurable switch-over: TAKEOVER_TOL 0.06, HANDBACK_TOL 0.02, TAKEOVER_MS 40, SETTLE_MS 400 move takeover and handback as predicted", () => {
+  // Defaults: at speed after SETTLE_MS 150 (update 150); 4.5 % is past TAKEOVER_TOL 0.03, so the platter takes over
+  // TAKEOVER_MS 10 after it starts (510) and, back on speed, settles at once (700); the 8 % step comes before the
+  // 150 ms handback (850), and from settling T14 leaves at once (800). 1.5 % is outside HANDBACK_TOL 0.01: the
+  // platter keeps control to the end.
+  assert.deepEqual(d25Script(), [
+    [0, "stopped"], [150, "motor_at_speed"], [510, "scratching"], [700, "settling"], [800, "scratching"],
+  ]);
+  // D25_CONFIG: at speed after 400 ms (400); 4.5 % is inside 0.06, nothing happens; 8 % takes over 40 ms after it
+  // starts (840); 1.5 % is inside HANDBACK_TOL 0.02, so it settles at once (1000) and hands back 400 ms later (1400).
+  assert.deepEqual(d25Script(D25_CONFIG), [
+    [0, "stopped"], [400, "motor_at_speed"], [840, "scratching"], [1000, "settling"], [1400, "motor_at_speed"],
+  ]);
+});
+
+test("D25: an invalid override (negative, NaN, a string, null) falls back to its default without throwing", () => {
+  const defaults = d25Script();
+  for (const [i, bad] of [
+    { TAKEOVER_TOL: -0.06, HANDBACK_TOL: -0.02, TAKEOVER_MS: -40, SETTLE_MS: -400 },
+    { TAKEOVER_TOL: "0.06", HANDBACK_TOL: "0.02", TAKEOVER_MS: "40", SETTLE_MS: "400" },
+    { TAKEOVER_TOL: NaN, HANDBACK_TOL: Infinity, TAKEOVER_MS: null, SETTLE_MS: undefined },
+    { TAKEOVER_TOL: 0, HANDBACK_TOL: 0, TAKEOVER_MS: [], SETTLE_MS: {} },
+    { get TAKEOVER_TOL() { throw new Error("getter"); } },
+  ].entries()) {
+    assert.deepEqual(d25Script(bad), defaults, `case ${i}`);
+  }
+  // One invalid key among valid ones: only that key falls back (SETTLE_MS 400 stays, TAKEOVER_MS -40 is 10).
+  const mixed = d25Script({ ...D25_CONFIG, TAKEOVER_MS: -40 });
+  assert.deepEqual(mixed, [
+    [0, "stopped"], [400, "motor_at_speed"], [810, "scratching"], [1000, "settling"], [1400, "motor_at_speed"],
+  ]);
+});
+
+test("D25: a pair that breaks its hysteresis falls back to both defaults", () => {
+  const defaults = d25Script();
+  // HANDBACK_TOL at or above TAKEOVER_TOL: both fall back (if only HANDBACK_TOL did, 0.06 would ignore the 4.5 % step).
+  assert.deepEqual(d25Script({ TAKEOVER_TOL: 0.06, HANDBACK_TOL: 0.07 }), defaults);
+  assert.deepEqual(d25Script({ TAKEOVER_TOL: 0.06, HANDBACK_TOL: 0.06 }), defaults);
+  assert.deepEqual(d25Script({ HANDBACK_TOL: 0.05 }), defaults, "0.05 against the default 0.03");
+  // HELD_EXIT_RATIO at or below HELD_RATIO: both fall back, so 0.15 stays held (HELD_EXIT_RATIO 0.2) and 0.25 leaves.
+  for (const config of [{ HELD_RATIO: 0.3, HELD_EXIT_RATIO: 0.25 }, { HELD_EXIT_RATIO: 0.1 }]) {
+    const g = held(config);
+    g.run(50, { r: 0.15, e: 1 });
+    assert.equal(g.last().state, "held", JSON.stringify(config));
+    g.run(1, { r: 0.25, e: 1 });
+    assert.equal(g.last().state, "scratching", JSON.stringify(config));
+  }
+  // BACKSPIN_RATIO at or above BACKSPIN_EXIT_RATIO: both fall back, so -0.45 is not a backspin.
+  for (const config of [{ BACKSPIN_RATIO: -0.3 }, { BACKSPIN_RATIO: -0.6, BACKSPIN_EXIT_RATIO: -0.7 },
+    { BACKSPIN_RATIO: 0.5, BACKSPIN_EXIT_RATIO: 0.6 }]) {
+    const g = scratching(config);
+    g.run(50, { r: -0.45, e: 1 });
+    assert.equal(g.last().state, "scratching", JSON.stringify(config));
+    g.run(1, { r: -0.55, e: 1 });
+    assert.equal(g.last().state, "backspin", JSON.stringify(config));
+  }
+});
+
+test("D25: TUNABLE names the user-tunable set, every key of it in DEFAULTS", () => {
+  assert.deepEqual([...P.TUNABLE], ["TAKEOVER_TOL", "HANDBACK_TOL", "TAKEOVER_MS", "SETTLE_MS", "HELD_RATIO",
+    "HELD_EXIT_RATIO", "STALL_MS", "STOP_MS", "SPINUP_MS", "HELD_START_MS", "BACKSPIN_RATIO"]);
+  assert.ok(Object.isFrozen(P.TUNABLE));
+  assert.deepEqual(plain(P.TUNABLE.filter((k) => !(k in P.DEFAULTS))), []);
+});
+
+// ------------------------------------------------------------------------------------------ reverse (D29)
+
+const CENSUS = (name) => new URL(`../captures/2026-10-23-census/${name}`, import.meta.url).pathname;
+
+// Feeds the same inputs to two machines, the second mirrored (ratio, expectedRatio, playRatio and ticks negated):
+// the motor turning backwards, as with deck 1's reverse pad on in census 15 and 17. Returns both result lists.
+function mirrorPair(config, inputs) {
+  const fwd = P.createStateMachine(config);
+  const rev = P.createStateMachine(config);
+  const neg = (x) => (x === undefined ? undefined : x === 0 ? 0 : -x);
+  const a = [], b = [];
+  for (const u of inputs) {
+    a.push(plain(fwd.update(u)));
+    b.push(plain(rev.update({ ...u, ratio: neg(u.ratio), expectedRatio: neg(u.expectedRatio),
+      playRatio: neg(u.playRatio), ticks: neg(u.ticks) })));
+  }
+  assert.equal(rev.stats().malformed, fwd.stats().malformed, "malformed counts");
+  return { a, b, fwd, rev };
+}
+
+function assertMirrored(name, config, inputs) {
+  const { a, b, fwd } = mirrorPair(config, inputs);
+  assert.equal(fwd.stats().malformed, 0, `${name}: the forward run is all well-formed`);
+  for (let i = 0; i < a.length; i++) {
+    const at = `${name} input #${i} (${inputs[i].hostTimeUs} µs)`;
+    assert.equal(b[i].state, a[i].state, `${at}: state`);
+    assert.equal(b[i].control, a[i].control, `${at}: control`);
+    assert.ok(Math.abs(b[i].position + a[i].position) < 1e-6, `${at}: position ${b[i].position} against ${a[i].position}`);
+  }
+  return a;
+}
+
+// runCore's updates → the state machine's inputs (playRatio defaults to expectedRatio).
+const inputsOf = (run) => run.updates.map((u) => ({ ratio: u.ratio, hostTimeUs: u.t, expectedRatio: u.expectedRatio,
+  ticks: u.ticks, untrusted: u.untrusted }));
+
+test("D29: a negative expectedRatio is an update, not malformed input", () => {
+  const sm = P.createStateMachine();
+  const res = plain(sm.update({ ratio: -1, hostTimeUs: 0, expectedRatio: -1, ticks: 0 }));
+  assert.equal(sm.stats().malformed, 0);
+  assert.equal(sm.stats().updates, 1);
+  assert.equal(res.state, "stopped");
+});
+
+test("D29: reverse is the mirror of forward on the census takes: backspin 18, held 31 (same states, control, -position)", () => {
+  for (const [take, deck] of [["18-motor-d1-backspin.jsonl", 1], ["31-motor-d2-hold.jsonl", 2]]) {
+    const run = runCore(P, readJsonl(CENSUS(take)), { deck, expected: [{ t_us: 0, e: 1 }] });
+    const a = assertMirrored(take, undefined, inputsOf(run));
+    assert.ok(a.some((x) => x.state === (deck === 1 ? "backspin" : "held")), `${take} reaches its state`);
+  }
+});
+
+test("D29: the mirror holds with RETARGET_MS on and expectedRatio following census 23's pitch fader", () => {
+  const recs = readJsonl(CENSUS("23-pitch-d1.jsonl"));
+  const config = { RETARGET_MS: 200 };
+  const run = runCore(P, recs, { expected: faderExpected(P, recs, { delayMs: 35 }), stateMachine: config });
+  assert.ok(new Set(run.updates.map((u) => u.expectedRatio)).size > 100, "the fader moves expectedRatio");
+  assertMirrored("23", config, inputsOf(run));
+});
+
+test("D29: the mirror holds through a D24 stall: the burst's ticks absorbed backwards as they are forwards", () => {
+  assertMirrored("stall80", undefined, inputsOf(runCore(P, files.stall80, { expected: [{ t_us: 0, e: 1 }] })));
+  // The scripted D24 case (absorbs forward ticks up to the clock's advance; backward motion counts), mirrored.
+  const inputs = [];
+  let t = 0, ticks = 0;
+  for (let i = 0; i < 400; i++) inputs.push({ ratio: 1, hostTimeUs: (t += 1000), expectedRatio: 1, ticks: (ticks += 2) });
+  for (let k = 1; k <= 3; k++) inputs.push({ ratio: k < 3 ? 1 : 0.008, hostTimeUs: (t += 20000), expectedRatio: 1, ticks });
+  for (let k = 0; k < 10; k++) inputs.push({ ratio: 0.008, hostTimeUs: (t += 1000), expectedRatio: 1, ticks });
+  for (const n of [100, 50, 150, 200, 190]) {
+    inputs.push({ ratio: 0.15, hostTimeUs: (t += 100), expectedRatio: 1, ticks: ticks + n, untrusted: n === 100 });
+  }
+  const a = assertMirrored("scripted D24", undefined, inputs);
+  const take = a[412].position;
+  assert.equal(a[412].state, "held");
+  assert.deepEqual(a.slice(413).map((x) => Math.round((x.position - take) * 1e6) / 1e6 + 0), [0, -50, 10, 60, 50]);
+});
+
+test("D29: the mirror holds for every stall length, 40-150 ms, where T7 fires on the burst's untrusted sample too", () => {
+  for (const stallMs of [40, 55, 60, 65, 70, 75, 80, 100, 150]) {
+    const recs = readJsonl(synth.generate({ rpm: 33.333, seed: 9, segments: [
+      { kind: "constant", ratio: 1, seconds: 1, jitterTicks: 1 },
+      { kind: "stall-burst", stallMs, ratio: 1, seconds: 1, jitterTicks: 1 },
+      { kind: "constant", ratio: 1, seconds: 1, jitterTicks: 1 },
+    ] }));
+    assertMirrored(`${stallMs} ms stall`, undefined, inputsOf(runCore(P, recs, { expected: [{ t_us: 0, e: 1 }] })));
+  }
+});
+
+test("D29: forward → stopped → reverse keeps the track position continuous, and reverse settles at speed", () => {
+  const sm = P.createStateMachine();
+  let t = 0, ticks = 0, last = null, maxStep = 0;
+  const step = (r, e) => {
+    ticks += r * 2; // 1 ms at 2000 ticks/s per unit ratio
+    const res = plain(sm.update({ ratio: r, hostTimeUs: (t += 1000), expectedRatio: e, ticks: Math.round(ticks) }));
+    if (last !== null) maxStep = Math.max(maxStep, Math.abs(res.position - last.position));
+    last = res;
+    return res;
+  };
+  for (let i = 0; i < 1500; i++) step(1, 1);
+  assert.equal(last.state, "motor_at_speed");
+  for (let i = 0; i < 1500; i++) step(Math.max(0, 1 - i / 300), 0);
+  assert.equal(last.state, "stopped");
+  for (let i = 0; i < 1500; i++) step(-Math.min(1, i / 300), -1);
+  assert.equal(last.state, "motor_at_speed");
+  assert.ok(maxStep <= 3, `largest position step ${maxStep} ticks in 1 ms`);
+  assert.equal(sm.stats().malformed, 0);
+});
+
+test("D29: with the motor reversed, a forward push past -BACKSPIN_RATIO is the backspin, a backward one is not", () => {
+  const g = rig();
+  g.run(1500, { r: -1, e: -1 });
+  assert.equal(g.last().state, "motor_at_speed");
+  g.run(30, { r: -1.8, e: -1 });
+  assert.notEqual(g.last().state, "backspin", "pushed along the motor's direction");
+  g.run(1500, { r: -1, e: -1 });
+  assert.equal(g.last().state, "motor_at_speed");
+  g.run(30, { r: 0.6, e: -1 });
+  assert.equal(g.last().state, "backspin");
+  g.run(30, { r: 0.3, e: -1 });
+  assert.equal(g.last().state, "scratching", "T3 at -BACKSPIN_EXIT_RATIO");
 });

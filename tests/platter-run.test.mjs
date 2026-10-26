@@ -1,12 +1,12 @@
 // tools/platter-run runs a platter capture through the whole pure core (decoder → speed estimator → state machine,
 // a heartbeat every 20 ms of t_us) and prints the state timeline (M4-07). The real quick capture must give what
 // Michael did at the controller: hand turns forward (2-8 s) and back (9-15 s) with the motor off, note 0 ch 1 pressed
-// at 19.236 s (assumed Play, UNVERIFIED), untouched 20-36 s, the record held 38-41 s, released, pressed again at 44.670 s.
+// at 19.236 s (Play, verified on the census in M5-05), untouched 20-36 s, the record held 38-41 s, released, pressed again at 44.670 s.
 // Spec: docs/plans/2026-10-19-M4-platter-core.md, Real-capture check; docs/research/2026-10-19-quick-capture-analysis.md.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,6 +14,8 @@ import { readJsonl, formatLine, toRecord } from "../tools/lib/jsonl.mjs";
 import { loadPlatter, QUICK_CAPTURE } from "./helpers/load-platter.mjs";
 import { synthDir } from "./helpers/synth.mjs";
 import { runCore, timeline, glitches, parseExpected, HEARTBEAT_US } from "../tools/lib/platter-run.mjs";
+import { parseRunArgs, platterRun } from "../tools/lib/platter-run-cli.mjs";
+import { TAKES, CENSUS_DIR } from "../tools/lib/platter-run-all.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const TOOL = join(ROOT, "tools", "platter-run");
@@ -155,12 +157,17 @@ test("glitches: a control flip that flips back within 20 ms is listed; a state c
   ]);
 });
 
-test("parseExpected reads <seconds>:<ratio>,… in rising time, and refuses anything else", () => {
+test("parseExpected reads <seconds>:<ratio>,… in rising time (the ratio may be negative), and refuses anything else", () => {
   assert.deepEqual(parseExpected("0:0,19.236:1,44.67:0"),
     [{ t_us: 0, e: 0 }, { t_us: 19236000, e: 1 }, { t_us: 44670000, e: 0 }]);
   assert.deepEqual(parseExpected("1.5:1.08"), [{ t_us: 1500000, e: 1.08 }]);
-  for (const bad of ["", "1", "1:", ":1", "1:x", "x:1", "1:-1", "-1:1", "2:1,1:0", "1:1,1:0", "1:1,", "1e3:1",
-    "1:Infinity", "1:1:1"]) {
+  // D29: a signed ratio is the motor reversed (deck 1's reverse pad in census 15 and 17).
+  assert.deepEqual(parseExpected("0:0,1.773677:-1,9:-.5"),
+    [{ t_us: 0, e: 0 }, { t_us: 1773677, e: -1 }, { t_us: 9000000, e: -0.5 }]);
+  assert.deepEqual(parseExpected("0:-0"), [{ t_us: 0, e: 0 }]);
+  assert.ok(Object.is(parseExpected("0:-0")[0].e, 0), "-0 reads as 0");
+  for (const bad of ["", "1", "1:", ":1", "1:x", "x:1", "1:--1", "1:+1", "1:-", "-1:1", "2:1,1:0", "1:1,1:0", "1:1,",
+    "1e3:1", "1:Infinity", "1:-Infinity", "1:1:1"]) {
     assert.equal(parseExpected(bad), null, bad);
   }
 });
@@ -275,4 +282,180 @@ test("runCore: a wall clock stepping back 1 s doesn't hold the ratio after a dea
   assert.ok(late.every((u) => Math.abs(u.ratio) <= 0.01), `ratio ${late[0].ratio} at ${late[0].t} µs`);
   assert.equal(stepped.stats.clampedTimes ?? 0, 0, "no heartbeat clamped to the last sample's time");
   assert.equal(stepped.stateStats.malformed, 0);
+});
+
+// M5-02: --deck 1|2 reads that deck's CC 6, pitch bend and note 0 (Play) on MIDI channel 1 or 2. Twins from
+// tools/synth-platter (the step script, ch 1 and ch 2, the same seed) with a note 0 press at 0.3 s on their channel.
+const STEP = JSON.parse(readFileSync(join(ROOT, "tests", "fixtures", "motion", "step.json"), "utf8"));
+const twin = (ch) => {
+  const lines = readFileSync(synth.generate({ ...STEP, ch }), "utf8").trimEnd().split("\n");
+  const press = [formatLine(toRecord({ status: 0x90 | (ch - 1), data: [0, 127] }, 300000)),
+    formatLine(toRecord({ status: 0x80 | (ch - 1), data: [0, 0] }, 395000))];
+  const all = [...lines.map((l) => l + "\n"), ...press];
+  const f = join(dir, `step-ch${ch}.jsonl`);
+  writeFileSync(f, all.sort((a, b) => JSON.parse(a).t_us - JSON.parse(b).t_us).join(""));
+  return f;
+};
+const CH1 = twin(1), CH2 = twin(2);
+const noCh = (cs) => cs.map((c) => (c.kind === "press" ? { ...c, ch: null } : c));
+// Compared as JSON text: a deepEqual failure on thousands of updates makes node's diff run out of memory.
+const same = (a, b, what) => assert.ok(JSON.stringify(a) === JSON.stringify(b), `${what} differ`);
+
+test("runCore with deck 2 on the channel 2 twin makes the updates deck 1 makes on the channel 1 twin", () => {
+  const one = runCore(P, readJsonl(CH1), { deck: 1 });
+  const dflt = runCore(P, readJsonl(CH1));
+  const two = runCore(P, readJsonl(CH2), { deck: 2 });
+  assert.ok(one.updates.length > 500, `${one.updates.length} updates`);
+  same(two.updates, one.updates, "deck 2's and deck 1's updates");
+  same(dflt.updates, one.updates, "the default's and deck 1's updates");
+  assert.deepEqual(two.presses.map((p) => [p.t_us, p.ms, p.ch]), [[300000, 95, 2]]);
+  assert.deepEqual(one.presses.map((p) => [p.t_us, p.ms, p.ch]), [[300000, 95, 1]]);
+  assert.ok(two.updates.some((u) => u.state === "motor_at_speed"), "the press started the motor");
+  assert.deepEqual(two.decoderStats.samples, one.decoderStats.samples);
+  assert.equal(two.decoderStats.timerErrors, 0);
+  same(noCh(timeline(two)), noCh(timeline(one)), "the timelines");
+});
+
+test("runCore with the wrong deck reads nothing: no sample, no press", () => {
+  const r = runCore(P, readJsonl(CH2), { deck: 1 });
+  assert.equal(r.decoderStats.samples, 0);
+  assert.deepEqual(r.updates, []);
+  assert.deepEqual(r.presses, []);
+});
+
+test("tools/platter-run --deck 2 on the twin prints what --deck 1 (the default) prints on channel 1", () => {
+  const out = (f, ...args) => {
+    const r = spawnSync(TOOL, [f, ...args], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout;
+  };
+  const strip = (s) => s.replace(/^[^:]*step-ch[12]\.jsonl:/m, "").replace(/ ch [12]\b/g, " ch N");
+  const one = out(CH1, "--deck", "1"), two = out(CH2, "--deck", "2");
+  same(out(CH1), one, "the default's and --deck 1's text");
+  same(strip(two), strip(one), "--deck 2's and --deck 1's text");
+  assert.match(two, /^ *0\.300 s +press note 0 ch 2 \(95 ms\)$/m);
+  assert.match(two, /expectedRatio: note 0 ch 2 presses toggle it/);
+  assert.match(two, /^decoder: \d+ samples, 0 timer unwrap errors, \d+ untrusted, \d+ markers, 0 mis-timed markers, 0 orphan pitch bends$/m);
+  assert.match(two, /^control flips under 20 ms: \d+$/m);
+  const j1 = out(CH1, "--json").trimEnd().split("\n").map((l) => JSON.parse(l));
+  const j2 = out(CH2, "--deck", "2", "--json").trimEnd().split("\n").map((l) => JSON.parse(l));
+  same(noCh(j2), noCh(j1), "the --json lines");
+  assert.deepEqual(j2.filter((c) => c.kind === "press").map((c) => c.ch), [2]);
+});
+
+test("tools/platter-run prints the decoder's timer unwrap errors: 0 on the quick capture", () => {
+  const r = spawnSync(TOOL, [CAPTURE], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  const d = run.decoderStats;
+  assert.match(r.stdout, new RegExp(`^decoder: 29323 samples, 0 timer unwrap errors, ${d.untrustedTimers} untrusted, ` +
+    `${d.markers} markers, 0 mis-timed markers, 0 orphan pitch bends$`, "m"));
+});
+
+test("tools/platter-run counts the decoder's mis-timed markers (M5-07): census 15 has 2 and flips no state at them", () => {
+  const take = new URL("../captures/2026-10-23-census/15-motor-d1-33.jsonl", import.meta.url).pathname;
+  const r = spawnSync(TOOL, [take], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^decoder: 63110 samples, 0 timer unwrap errors, 1 untrusted, 2 markers, 2 mis-timed markers, /m);
+  // Before M5-07 each read -0.172 for one update: backspin -> scratching -> backspin at 5.207 and 37.989 s.
+  assert.doesNotMatch(r.stdout, /^ +(5\.20[67]|37\.98[89]) s /m);
+});
+
+test("tools/platter-run --deck 3 (or 0, or none) exits 2 with the usage text, which names --deck", () => {
+  for (const args of [["--deck", "3"], ["--deck", "0"], ["--deck"], ["--deck", "2", "--deck", "2"]]) {
+    const r = spawnSync(TOOL, [CH1, ...args], { encoding: "utf8" });
+    assert.equal(r.status, 2, `${args}: ${r.stderr}`);
+    assert.match(r.stderr, /^usage: tools\/platter-run .*\[--deck 1\|2\]/m);
+    assert.equal(r.stdout, "");
+  }
+});
+
+test("tools/platter-run --help documents --deck: channel and Play note per deck, deck 1 by default, takes 12 and 21", () => {
+  const r = spawnSync(TOOL, ["--help"], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /--deck <1\|2>/);
+  assert.match(r.stdout, /default 1/);
+  assert.match(r.stdout, /deck 1: CC 6, pitch bend and Play \(note 0\) on MIDI channel 1/);
+  assert.match(r.stdout, /deck 2: the same on channel 2/);
+  assert.match(r.stdout, /12-hand-d2-slow\.jsonl/);
+  assert.match(r.stdout, /21-motor-d2-33\.jsonl/);
+});
+
+test("tools/platter-run --json through a pipe is whole: census 24 with the fader, not the first 64 KiB (M5-08)", () => {
+  const take = new URL("../captures/2026-10-23-census/24-pitch-d2.jsonl", import.meta.url).pathname;
+  const r = spawnSync(TOOL, [take, "--deck", "2", "--expected", "fader:35", "--json"], { encoding: "utf8",
+    maxBuffer: 1 << 26 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(r.stdout.length > 1 << 16, `${r.stdout.length} bytes`);
+  const changes = r.stdout.trim().split("\n").map((l) => JSON.parse(l));
+  assert.equal(changes.filter((c) => c.kind === "press").length, 1);
+  assert.ok(changes.filter((c) => c.kind === "expected").length > 1000);
+});
+
+// ------------------------------------------------------------------------- M5-08: the census platter takes
+// Each take run with the arguments tools/platter-run-all lists for it (docs/research/2026-10-24-census-analysis.md
+// § Platter runs): what Michael played must read back as states.
+const censusRun = (n) => {
+  const { file, args } = TAKES.find((t) => t.file.startsWith(n));
+  const res = platterRun(P, readJsonl(join(ROOT, CENSUS_DIR, file)), parseRunArgs(args));
+  return { file, args, ...res, states: res.changes.filter((c) => c.kind === "state") };
+};
+
+test("census 18 and 32 (backspin with the motor on) reach backspin, and come back to motor_at_speed", () => {
+  for (const n of ["18", "32"]) {
+    const r = censusRun(n);
+    const at = r.states.findIndex((c) => c.state === "backspin");
+    assert.ok(at > 0, `${r.file}: ${r.states.map((c) => c.state)}`);
+    assert.equal(r.states[at - 1].state, "scratching", "the hand pulled the record back first");
+    assert.equal(r.states.at(-1).state, "motor_at_speed", `${r.file} ends at speed`);
+    assert.deepEqual(r.glitches, []);
+  }
+});
+
+test("census 17 and 31 (record held, motor on) reach held with expectedRatio non-zero, and hand back after release", () => {
+  for (const [n, e] of [["17", -1], ["31", 1]]) {
+    const r = censusRun(n);
+    const held = r.run.updates.filter((u) => u.state === "held");
+    assert.ok(held.length > 100, `${r.file}: ${held.length} held updates`);
+    for (const u of held) assert.equal(u.expectedRatio, e, `${r.file} at ${u.t} µs`);
+    assert.deepEqual(r.states.map((c) => c.state),
+      ["stopped", "motor_at_speed", "scratching", "held", "scratching", "settling", "motor_at_speed"], r.file);
+    assert.deepEqual(r.glitches, []);
+  }
+});
+
+test("census 19, 20, 33 and 34 (motor stopped by Play) end in stopped, with expectedRatio 0", () => {
+  for (const n of ["19", "20", "33", "34"]) {
+    const r = censusRun(n);
+    const last = r.run.updates.at(-1);
+    assert.equal(last.state, "stopped", r.file);
+    assert.equal(last.expectedRatio, 0, r.file);
+    assert.equal(r.states.at(-1).state, "stopped", r.file);
+    assert.ok(r.states.some((c) => c.state === "motor_at_speed"), `${r.file} ran first`);
+    assert.deepEqual(r.glitches, []);
+  }
+});
+
+test("census 15 (deck 1 reversed, expectedRatio -1 from Play, D29) and 21 (deck 2) hold motor_at_speed to the end, 60 s", () => {
+  for (const [n, e] of [["15", -1], ["21", 1]]) {
+    const r = censusRun(n);
+    const entry = r.run.updates.findIndex((u) => u.state === "motor_at_speed");
+    const us = r.run.updates.slice(entry);
+    assert.ok(us[0].t <= 3 * S, `${r.file}: at speed from ${us[0].t} µs`);
+    assert.ok(us.at(-1).t - us[0].t >= 60 * S, `${r.file}: ${(us.at(-1).t - us[0].t) / S} s at speed`);
+    for (const u of us) {
+      assert.equal(u.state, "motor_at_speed", `${r.file} at ${u.t} µs`);
+      assert.equal(u.control, "clock");
+      assert.equal(u.expectedRatio, e);
+    }
+    assert.equal(r.states.at(-1).state, "motor_at_speed");
+    assert.deepEqual(r.glitches, []);
+  }
+});
+
+test("census 25 (Shift+Slip and torque with the motors stopped, deck 1 played once) ends in stopped", () => {
+  const r = censusRun("25");
+  assert.deepEqual(r.states.map((c) => c.state), ["stopped", "motor_at_speed", "scratching", "stopped"]);
+  assert.deepEqual(r.run.presses.map((p) => Math.round(p.t_us / 1000)), [24855, 39780]);
+  assert.equal(r.run.updates.at(-1).state, "stopped");
+  assert.deepEqual(r.glitches, []);
 });

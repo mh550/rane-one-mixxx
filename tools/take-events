@@ -1,0 +1,71 @@
+#!/usr/bin/env node
+// Lists every message of a capture (M2 JSONL) with its time in seconds, `type ch d1 d2` (a pitch bend: its 14-bit
+// value), so the message lists in docs/research/2026-10-24-census-analysis.md can be re-run (M5-04).
+// Exit: 0 listed · 1 unreadable file or a line that breaks the M2 format · 2 usage
+import { readJsonl } from "./lib/jsonl.mjs";
+import { DECIMAL } from "./lib/numbers.mjs";
+import { takeEvents, formatEvent } from "./lib/take-events.mjs";
+
+const USAGE = "usage: tools/take-events <capture.jsonl> [--no-platter] [--from <s>] [--to <s>] [--json]";
+const HELP = `${USAGE}
+Every message of an M2 capture, one per line: time in seconds of t_us, type, channel, data bytes (a pitch bend
+shows its 14-bit value).
+  --no-platter  leave out CC 6 and pitch bends on channels 1 and 2 (the decks' platters); the header counts them
+  --from <s>    first second shown (default: the start)
+  --to <s>      shown up to, not including, this second (default: the end)
+  --json        print one JSON object: {file, messages, hidden, events: [M2 records]}
+Exit: 0 listed · 1 unreadable file or a line that breaks the M2 format · 2 usage
+`;
+
+function usage(why) {
+  if (why) process.stderr.write(`take-events: ${why}\n`);
+  process.stderr.write(USAGE + "\n");
+  process.exit(2);
+}
+
+const args = process.argv.slice(2);
+if (args.length === 1 && args[0] === "--help") {
+  process.stdout.write(HELP);
+  process.exit(0);
+}
+let file = null, noPlatter = false, json = false, from = null, to = null;
+const seen = new Set();
+for (let i = 0; i < args.length; i++) {
+  const a = args[i];
+  if (!a.startsWith("-") || a === "-") {
+    if (a === "-") usage("reading stdin is not supported");
+    if (file !== null) usage(`unexpected argument ${a}`);
+    file = a;
+    continue;
+  }
+  if (seen.has(a)) usage(`${a} given twice`);
+  seen.add(a);
+  if (a === "--no-platter") noPlatter = true;
+  else if (a === "--json") json = true;
+  else if (a === "--from" || a === "--to") {
+    const v = args[++i];
+    if (v === undefined || !DECIMAL.test(v)) usage(`bad ${a} ${v ?? "(none)"}`);
+    if (a === "--from") from = Number(v);
+    else to = Number(v);
+  } else usage(`unknown option ${a}`);
+}
+if (file === null) usage();
+if (to !== null && !(to > (from ?? 0))) usage("--to must be after --from (and after 0)");
+
+let recs;
+try {
+  recs = readJsonl(file);
+} catch (err) {
+  process.stderr.write(`take-events: ${err.code ? `${file}: ${err.message}` : err.message}\n`);
+  process.exit(1);
+}
+const { events, hidden } = takeEvents(recs, { noPlatter, fromUs: (from ?? -Infinity) * 1e6, toUs: (to ?? Infinity) * 1e6 });
+// No process.exit after a write: a pipe would get only the first 64 KiB.
+if (json) {
+  process.stdout.write(JSON.stringify({ file, messages: recs.length, hidden, events }) + "\n");
+} else {
+  const span = from !== null || to !== null ? ` (${from ?? 0}-${to ?? "end"} s)` : "";
+  const left = noPlatter ? `, ${hidden} CC 6/pitch bend on ch 1-2 left out` : "";
+  const out = [`${file}: ${recs.length} messages, ${events.length} shown${span}${left}`, ...events.map(formatEvent)];
+  process.stdout.write(out.join("\n") + "\n");
+}

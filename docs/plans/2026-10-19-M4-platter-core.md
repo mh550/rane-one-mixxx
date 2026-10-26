@@ -356,7 +356,8 @@ motor ignores the pitch fader.
   ratio tracks the new `e` within `TAKEOVER_MS`), nothing transitions (M4-06 step 3). If the motor turns out to
   follow the fader with lag, `RETARGET_MS > 0` widens the at-speed band to cover both the old and the new `e`
   for that long. It stays off until M5 measures the lag.
-- **Malformed input** (a non-finite `ratio`, `ticks` or `expectedRatio`, a negative `expectedRatio`, a
+- **Malformed input** (a non-finite `ratio`, `ticks` or `expectedRatio`, a negative `expectedRatio` (until M5-08:
+  D29 reads it as the motor reversed), a
   `hostTimeUs` that goes backwards, a non-object): `update` returns the previous result unchanged and counts
   `stats().malformed` (M4-06 step 4).
 - **Stats:** `{ updates, transitions: { "<from>><to>": n }, malformed }`.
