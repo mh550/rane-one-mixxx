@@ -16,6 +16,20 @@ over the spec on scope: **M5 then M6, nothing else, no M7 platter wiring.**
 
 ---
 
+### 2026-10-26 04:22 · M6-05 · passes
+
+Pads and pad modes are mapped per D30: RaneOne.PadMode (mode notes 0/13/7/11/12 on ch 5/6, Hot Cue at init) and eight RaneOne.Pad per deck (notes 20–27, Shift 28–35), momentary targets read at the press. There are 84 new XML entries. Takes 03–06/27/28 replay with nothing unhandled. Review fix: a Roll pad writes back the deck's Slip.
+
+- **Files:** mapping/Rane-One-scripts.js, mapping/Rane-One.midi.xml, tests/mapping-pads.test.mjs, tests/mapping-deck.test.mjs, docs/decisions.md, docs/plans/2026-10-24-M6-mapping.md
+- **Verified:** check.sh green, 1213 tests. mapping-pads: 25 tests, covering all five modes × 8 pads × both layers on both decks, per-deck mode, release across a mode change or the other note, the sampler past num_samplers counted, shutdown releasing a held roll, the guarded throw, the XML keys, and replays of 04/06/27/28 (0 thrown, ch 5/6 unhandled empty, one set per pad press). node --check ok. grep -c midi.send is 0. An Opus review found no Critical or Important issues.
+- **Tests:** 1188 → 1213
+- **Discovery** (affects M6-06): After M6-05, takes 03, 04, 05, 06, 27 and 28 replay with zero unhandled messages. Still unhandled: 02's FX rows (ch 9 notes 0–2/16, ch 10 notes 3–5/16, ch 16 note 4) plus the platter CC 6 and pitch bend in 25/26: all M6-06's. mapping-deck's 03/05 replay test now asserts that nothing is unhandled.
+- **Discovery** (affects M6-07, M6-08, M6-09): Pad mode state is RaneOne.deckN.padMode.mode (the PadMode component, not in sameNote); the pads are RaneOne.deckN.pads.pad1..8. Mixxx 2.5's roll forces slip_enabled 1 and then 0, so Pad saves the deck's Slip and writes it back after the roll.
+- **Question for Michael:** D30: pad mode lives only in the mapping and resets to Hot Cue on every init or hot reload, with no LED to show it. A Shift+pad meant for Roll or Beat Jump then clears a hot cue. Is that acceptable, or should Shift+pad in Hot Cue mode do something non-destructive? Also: do the One's mode buttons light by themselves (round 2)?
+- **Proposed change:** M6-05 step 3 says RaneOne.Pad 'swaps its input on mode change'. It reads the deck's mode at each press instead, so a held pad releases what it pressed even after a mode change. Reword the step to allow that.
+- **Proposed change:** M6-08 round 2: add 'press a pad-mode button after a hot reload: does its LED light without Mixxx?'
+- *06-M6-05 · claude-opus-5-5*
+
 ### 2026-10-26 04:09 · M6-04 · passes
 
 Pitch fader (14-bit, D27 live-range rate, no takeover), mixer Pots with soft takeover, cue-state buttons, crossfader, front-panel knobs, library encoders, FX depth/beat knobs, strip (D34) and Stop Time/torque stores are mapped and guarded; 40 XML entries. Review fixes: orphan LSB dropped, per-container guarded build, D35 faders start at 0.
