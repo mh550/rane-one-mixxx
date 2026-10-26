@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A synthetic mapping for tests/mapping-harness.test.mjs: it tests the fake Mixxx, not the Rane One. -->
+<MixxxControllerPreset mixxxVersion="2.5.0" schemaVersion="1">
+    <info>
+        <name>Probe (test fixture)</name>
+    </info>
+    <controller id="Probe">
+        <scriptfiles>
+            <file filename="midi-components-0.0.js" functionprefix=""/>
+            <file filename="probe-scripts.js" functionprefix="Probe"/>
+        </scriptfiles>
+        <controls>
+            <control>
+                <group>[Channel1]</group>
+                <key>Probe.cue.input</key>
+                <status>0x90</status>
+                <midino>0x01</midino>
+                <options><script-binding/></options>
+            </control>
+            <control>
+                <group>[Channel1]</group>
+                <key>Probe.cue.input</key>
+                <status>0x80</status>
+                <midino>0x01</midino>
+                <options><script-binding/></options>
+            </control>
+            <control>
+                <group>[Channel1]</group>
+                <key>Probe.volume.input</key>
+                <status>0xB0</status>
+                <midino>22</midino>
+                <options><script-binding/></options>
+            </control>
+            <control>
+                <group>[Channel2]</group>
+                <key>Probe.plain.input</key>
+                <status>0xB1</status>
+                <midino>0x17</midino>
+                <options><script-binding/></options>
+            </control>
+            <control>
+                <group>[Channel2]</group>
+                <key>Probe.sender.input</key>
+                <status>0x91</status>
+                <midino>0x07</midino>
+                <options><script-binding/></options>
+            </control>
+        </controls>
+    </controller>
+</MixxxControllerPreset>

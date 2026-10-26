@@ -168,7 +168,7 @@ section's printed names).
 | 6 | `rec 09-torque-high-d1 45` | Flip the rear **torque switch to HIGH** (expect `cc ch15 96 127`), wait. Deck 1: 3 s Play; 23 s hold the **record** still (not the platter) for 5 s, release at 28 s; 40 s Play (stops). | Torque HIGH: spin-up, hold and spin-down (never captured); the hold pattern at HIGH | 1.1 |
 | 7 | `rec 10-torque-high-d2 70` | Still HIGH. Deck 2: 3 s Play; 15 s pitch fader to the **bottom**, leave it 10 s, back to the centre by 30 s; 35 s hold the **platter edge** (not the record) for 5 s, release at 40 s; 60 s Play (stops). Then flip the torque switch back to **LOW**. | HIGH on deck 2, deck 2's sag at the fader's bottom, the platter edge held with the motor on | 1.5 |
 | 8 | `rec 11-fader-slam-d1 30` | Torque LOW. Deck 1: 2 s Play; at 5 s fader slowly to the **top** end and say "top" (note which end, the labelled `+` or `-`, is up); at 10 s slam centre → top → bottom → centre, each move in under 1 s (by 14 s); 25 s Play (stops). | Which physical end is the fast one; the motor's lag on a fast fader move (23/24 were slow sweeps) | 0.7 |
-| 9 | no recording | Print the rows the controls table is unsure of, and compare them with the panel's printed names: `awk -F, '$NF=="unknown" \|\| $NF=="mk2"' reference/rane-one-mk1-controls.csv \| cut -d, -f1-4` (84 rows: 12 `unknown`, 72 `mk2`). Mark every row whose name does not match the printed one, and for the 12 `unknown` rows write the printed name (the trim/EQ order of CC 22–25; which of the two front-panel knobs is CC 35 and which is CC 36; whether the two headphone cue buttons latch). | Every `unknown` or `mk2` row of `reference/rane-one-mk1-controls.csv`, by name | 3.0 |
+| 9 | no recording | Print the rows the controls table is unsure of, and compare them with the panel's printed names: `awk -F, '$NF=="unknown" \|\| $NF=="mk2"' reference/rane-one-mk1-controls.csv \| cut -d, -f1-4` (84 rows: 12 `unknown`, 72 `mk2`). Mark every row whose name does not match the printed one, and for the 12 `unknown` rows write the printed name (the trim/EQ order of CC 22–25; which of the two front-panel knobs is CC 35 and which is CC 36; whether the two headphone cue buttons latch). Round 3 below then presses each of these controls once, so the name you wrote can be matched to a message. | Every `unknown` or `mk2` row of `reference/rane-one-mk1-controls.csv`, by name | 3.0 |
 
 Each **Min** includes about 10 s to start the step. The nine steps add up to 13.5 min; with the 1 min setup the round
 is **14.5 min**.
@@ -183,6 +183,10 @@ is **14.5 min**.
   (35 s). Take 25 never pressed Play in the mode. About 1 min.
 - 12. Deck 2's untouched motor: Play, 60 s, torque LOW, pitch centre (`rec 14-sag-d2 70`): does it sag again, down to
   0.9755 as in take 21? If it does, swap the records/slipmats between the decks and repeat. About 1.5 min.
+- 13. `rec 15-fx-motors 40`: depth knob at about 3 o'clock, Play on both decks (3 s; both motors run), then deck 1's
+  FX paddle up and down at 10, 15, 20 and 25 s, deck 2's at 12, 17, 22 and 27 s; Play on both at 35 s. Does a
+  platter message (CC 6, pitch bend) ever come between the depth 0 and the FX burst at a paddle-on (D32's held
+  zero, M6-06; 02 had the motors off)? About 1 min.
 
 Not in round 2: 45 rpm (the MK1 has no hardware switch; Serato sets it, D26) and anything that sends to the One.
 
@@ -201,3 +205,46 @@ which end of each knob/switch you moved (step 3); (2) the reverse pad's name and
 fader end is "top" and whether it is the `+` end (step 8); (4) the mismatching and `unknown` rows from step 9; (5)
 whether the One has any deck/layer buttons (photos); (6) what the platter did at torque HIGH compared with LOW (feel and
 sound: faster spin-up? harder to hold?); (7) anything odd.
+
+## Round 3
+
+Every control that `docs/mapping-reference.md` marks `UNVERIFIED` (the 84 `mk2`/`unknown` rows of
+`reference/rane-one-mk1-controls.csv`, which M6 mapped by the MK2's names or by guess), pressed once so each gets a
+capture of its own. It is a separate list because Round 2 already fills its 15 minutes: do it after Round 2, or
+instead of Round 2 step 9. **About 10 minutes** (the table at the end). Read-only, nothing is sent to the One.
+
+Setup is Round 2's (`D`, `rec`; Mixxx closed; motors stopped; torque LOW; faders at the centre detent; Shift not held).
+`rec <name> <seconds>` starts at once. In each take, do **item *k* at *k* × 3 s** from the start: one clean press and
+release (or one slow turn / short move for knobs, faders and the encoder), then hands off. Write down the printed name
+of each control as you go if it differs from the one given: the take's time says which message it was.
+
+**R3-1: `rec 20-r3-deck1 110`** (deck 1). Items in order:
+
+1. Cue · 2. Shift+Cue · 3. Sync · 4. Shift+Sync · 5. Load · 6. Shift+Load · 7. Back · 8. Shift+Back ·
+9. library encoder, one notch clockwise · 10. the same, counter-clockwise · 11. Shift+encoder, one notch clockwise ·
+12. pitch bend + · 13. Shift+pitch bend + · 14. pitch bend − · 15. Shift+pitch bend − · 16. Reverse pad ·
+17. Shift+Reverse · 18. pad parameter ◂ · 19. pad parameter ▸ · 20. Shift+◂ · 21. Shift+▸ · 22. loop halve ·
+23. loop double · 24. Shift+loop halve · 25. Shift+loop double · 26. auto loop · 27. Shift+auto loop ·
+28. pad mode Hot Cue · 29. Roll · 30. Sampler · 31. Stems · 32. Saved Loop · 33. Shift+Hot Cue · 34. Shift+Stems ·
+35. Shift+Roll · 36. Shift+Sampler (never pressed in the census) · 37. Shift+Saved Loop.
+
+**R3-2: `rec 21-r3-deck2 110`**: the same 37 items on deck 2.
+
+**R3-3: `rec 22-r3-mixer 75`**: items in order, each moved from the middle to one end and back.
+
+1. Channel 1 trim · 2. EQ high · 3. EQ mid · 4. EQ low · 5. filter · 6. headphone cue (press, press again) ·
+7. channel fader · 8–14. the same seven on channel 2 · 15. crossfader · 16. the front-panel knob on the left ·
+17. the front-panel knob on the right (say which printed names these are) · 18. FX depth knob · 19. FX Tap ·
+20. FX1 · 21. FX2 · 22. FX3 · 23. FX4 · 24. FX5 · 25. FX6. For 20–25 press the button itself, not a paddle:
+round 2 step 1's take 02 only saw them reported with a paddle change; this answers whether they send anything alone.
+
+| Take | Seconds | Min (with ~10 s to start) |
+|---|--:|--:|
+| R3-1 | 110 | 2.0 |
+| R3-2 | 110 | 2.0 |
+| R3-3 | 75 | 1.5 |
+| Writing down printed names | | 3.0 |
+| Setup, once | | 1.0 |
+
+The total is **9.5 min**, under 15. Commit the takes as Round 2's "After" section says, and answer in `INBOX.md` with:
+the printed names that differ from `docs/mapping-reference.md`, and any item that sent nothing.

@@ -80,7 +80,9 @@ live DJ use on Mixxx 2.5.6 (Flatpak), and written to upstream standards so it ca
 - Tests arm with a temp `HOME` holding `.rane-armed` and strip `MIXXX_DEV_*`/`NULL_SINK_*`, so they never reach
   the real home or dev profile. (rane-one-mixxx-2026-10-19 2026-10-19)
 - Mixxx 2.5 has no SIGTERM handler, so `tools/mixxx-dev stop` is a hard kill: prove `shutdown()` with a hot reload
-  (`tools/install-mapping` while Mixxx runs). (rane-one-mixxx-2026-10-19 2026-10-20)
+  (`tools/install-mapping` while Mixxx runs). The reload runs twice and Mixxx logs its own `Failed to watch script
+  file` warnings without aborting: take clean-log evidence from a fresh `start`. (rane-one-mixxx-2026-10-19 2026-10-20,
+  rane-one-mixxx-2026-10-24 2026-10-26)
 - The system default sink and source are the Rane One's: audio that isn't routed to the null sink goes to the
   controller (D9). (rane-one-mixxx-2026-10-19 2026-10-19)
 
