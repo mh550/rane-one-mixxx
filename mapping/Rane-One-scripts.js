@@ -1,8 +1,8 @@
 // Rane One (MK1) glue between Mixxx and the platter core (rane-one-platter.js, loaded first), built on Mixxx's
 // Components library (midi-components-0.0.js). M6 in progress: the deck buttons (M6-03), the pitch fader, strip,
-// mixer, front-panel knobs, library encoders and the FX depth and beat knobs (M6-04) are mapped (the M6 plan's
-// control table, docs/plans/2026-10-24-M6-mapping.md); nothing here sends to the controller (D9: no outputs, no
-// MIDI send calls, no component has a `midi` option).
+// mixer, front-panel knobs, library encoders and the FX depth and beat knobs (M6-04), the pads and pad modes (M6-05)
+// are mapped (the M6 plan's control table, docs/plans/2026-10-24-M6-mapping.md); nothing here sends to the
+// controller (D9: no outputs, no MIDI send calls, no component has a `midi` option).
 
 var RaneOne = {};
 
@@ -94,8 +94,9 @@ RaneOne.releaseAll = function(root, path) {
 };
 
 // Shift (note 50 ch 16). Most deck buttons send their own Shift note (the One applies Shift itself) and ignore
-// this; the same-note buttons (Play, the pitch bends; later the pad modes) live in each deck's `sameNote`
-// container, the only thing shifted here. RaneOne.shifted is read by the strip (D34, M6-04).
+// this; the same-note buttons (Play, the pitch bends) live in each deck's `sameNote` container, the only thing
+// shifted here (the pad-mode notes are the same with Shift too, but select the same mode, so they ignore it).
+// RaneOne.shifted is read by the strip (D34, M6-04).
 RaneOne.shifted = false;
 RaneOne.shift = {
     input: RaneOne.guard("shift.input", function(channel, control, value, status) {
@@ -237,6 +238,73 @@ RaneOne.defineComponents = RaneOne.guard("defineComponents", function() {
                 engine.setValue(this.group, "reverse", this.before[0]);
                 engine.setValue(this.group, "slip_enabled", this.before[1]);
                 this.before = null;
+            }
+        },
+    });
+
+    // One of a deck's eight pads. Pad modes (D30 *default*, docs/decisions.md; the M6 plan's § Control table): the
+    // mode note on ch 5/6 (the same note with Shift) picks what the pads do, per deck, Hot Cue at init. Pad i is
+    // note 19 + i, and 27 + i with Shift held (the One applies Shift itself: takes 27, 28).
+    //   mode note  mode        pad i (notes 20–27)                          Shift + pad i (notes 28–35)
+    //   0          Hot Cue     hotcue_i_activate                            hotcue_i_clear
+    //   13         Saved Loop  hotcue_(i+8)_activate (second bank)          hotcue_(i+8)_clear
+    //   7          Roll        beatlooproll_X_activate, X = 1/16 … 8        beatloop_X_toggle
+    //   11         Sampler     [Sampler i],cue_gotoandplay (both decks)     [Sampler i],cue_gotoandstop
+    //   12         Beat Jump   beatjump_1/2/4/8_backward (pads 1–4),        the same at 4× (4/8/16/32)
+    //              (MK2 Stems) beatjump_1/2/4/8_forward (pads 5–8)
+    // Every target is momentary: 1 on the press and the same key 0 on the release, whichever of the pad's two notes
+    // the release comes on and whatever the mode is by then. A press with no target (a sampler past
+    // [App],num_samplers) is counted, not a warning. The table is on the prototype, where nothing calls it but
+    // input.
+    RaneOne.Pad = subclass(Component, {
+        held: null,
+        modes: {
+            0: function(group, i, shifted) {
+                return [group, "hotcue_" + i + (shifted ? "_clear" : "_activate")];
+            },
+            13: function(group, i, shifted) {
+                return [group, "hotcue_" + (i + 8) + (shifted ? "_clear" : "_activate")];
+            },
+            7: function(group, i, shifted) {
+                const size = Math.pow(2, i - 5);
+                return [group, shifted ? "beatloop_" + size + "_toggle" : "beatlooproll_" + size + "_activate"];
+            },
+            11: function(group, i, shifted) {
+                if (engine.getValue("[App]", "num_samplers") < i) {
+                    return null;
+                }
+                return ["[Sampler" + i + "]", shifted ? "cue_gotoandstop" : "cue_gotoandplay"];
+            },
+            12: function(group, i, shifted) {
+                const size = Math.pow(2, (i - 1) % 4) * (shifted ? 4 : 1);
+                return [group, "beatjump_" + size + (i <= 4 ? "_backward" : "_forward")];
+            },
+        },
+        input: function(channel, control, value, status) {
+            if (this.held) {
+                const held = this.held;
+                this.held = null;
+                engine.setValue(held[0], held[1], 0);
+            }
+            if (RaneOne.isPress(status, value)) {
+                const target = this.modes[this.deck.padMode.mode](this.group, this.number, control === this.number + 27);
+                if (target) {
+                    this.held = target;
+                    engine.setValue(target[0], target[1], 1);
+                } else {
+                    RaneOne.count(status, control);
+                }
+            }
+        },
+    });
+
+    // The five pad-mode notes (D30, table at RaneOne.Pad): a press selects that mode for the deck's pads; Shift
+    // doesn't matter (the One sends the same note with it, take 04).
+    RaneOne.PadMode = subclass(Component, {
+        mode: 0,
+        input: function(channel, control, value, status) {
+            if (RaneOne.isPress(status, value) && RaneOne.Pad.prototype.modes[control]) {
+                this.mode = control;
             }
         },
     });
@@ -399,6 +467,12 @@ RaneOne.defineComponents = RaneOne.guard("defineComponents", function() {
         this.loopHalve = layered(52, 54, push("loop_halve"), push("loop_in"));
         this.loopDouble = layered(53, 55, push("loop_double"), push("loop_out"));
         this.autoLoop = layered(63, 65, new RaneOne.AutoLoop({group: group}), push("reloop_toggle"));
+        // Pads and pad modes (D30, table at RaneOne.Pad): mode notes 0, 7, 11, 12, 13; pad i on notes 19 + i, 27 + i.
+        this.padMode = new RaneOne.PadMode({});
+        this.pads = new components.ComponentContainer({});
+        for (let i = 1; i <= 8; i++) {
+            this.pads["pad" + i] = new RaneOne.Pad({group: group, number: i, deck: this});
+        }
     };
     RaneOne.Deck.prototype = Object.create(components.Deck.prototype);
     RaneOne.Deck.prototype.constructor = RaneOne.Deck;

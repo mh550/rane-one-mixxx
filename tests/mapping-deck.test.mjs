@@ -205,18 +205,15 @@ test("an engine that throws inside a deck handler doesn't reach Mixxx: the guard
 });
 
 // Takes 03 and 05 (the deck-control censuses): every deck button the take presses records its control, nothing
-// throws, and what is left unhandled is only the pads and pad-mode buttons (M6-05); the pitch fader and deck knobs
-// are M6-04's, handled.
-const LATER = (u) => u.status >> 4 !== 0xb && (u.ch === 5 || u.ch === 6) && ([0, 7, 11, 12, 13].includes(u.number) || (u.number >= 20 && u.number <= 35));
+// throws, and nothing is unhandled (the pitch fader and deck knobs are M6-04's, the pads and pad modes M6-05's).
 for (const take of ["03-census-d1-controls", "05-census-d2-controls"]) {
-  test(`replaying ${take} touches every deck button it presses and leaves unhandled only the pads`, { skip }, () => {
+  test(`replaying ${take} touches every deck button it presses and leaves nothing unhandled`, { skip }, () => {
     const h = fresh();
     const file = join(CENSUS, `${take}.jsonl`);
     const r = h.replay(file);
     assert.ok(r.sent > 1000, String(r.sent));
     assert.equal(r.thrown.length, 0, JSON.stringify(r.thrown[0]));
-    const odd = r.unhandled.filter((u) => !LATER(u));
-    assert.equal(odd.length, 0, `unhandled outside M6-05: ${JSON.stringify(odd.slice(0, 5))}`);
+    assert.equal(r.unhandled.length, 0, `unhandled: ${JSON.stringify(r.unhandled.slice(0, 5))}`);
     const pressed = new Set(readFileSync(file, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l))
       .filter((m) => m.type === "on").map((m) => `${m.ch},${m.d1}`));
     const touched = new Set(r.sets.map(([g, k]) => `${g},${k}`));
