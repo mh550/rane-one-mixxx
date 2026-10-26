@@ -3,7 +3,7 @@
     <info>
         <name>Rane One (MK1)</name>
         <author>mh550</author>
-        <description>Unfinished mapping for the Rane One (MK1) with motorized platters. Work in progress (M6): it loads Mixxx's Components library, maps no controls yet and sends nothing to the controller.</description>
+        <description>Unfinished mapping for the Rane One (MK1) with motorized platters. Work in progress (M6): it loads Mixxx's Components library, maps the deck buttons (M6-03) and sends nothing to the controller.</description>
     </info>
     <controller id="Rane ONE">
         <scriptfiles>
@@ -12,6 +12,1110 @@
             <file filename="rane-one-platter.js" functionprefix=""/>
             <file filename="Rane-One-scripts.js" functionprefix="RaneOne"/>
         </scriptfiles>
-        <controls/>
+        <controls>
+            <!-- Deck 1 buttons (M6-03): channel 1 and 5, note-on and note-off each. -->
+            <!-- Deck 1 Play -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.sameNote.play.input</key>
+                <status>0x90</status>
+                <midino>0x00</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 Play, release -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.sameNote.play.input</key>
+                <status>0x80</status>
+                <midino>0x00</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 Cue (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.cue.input</key>
+                <status>0x90</status>
+                <midino>0x01</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 Cue (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.cue.input</key>
+                <status>0x80</status>
+                <midino>0x01</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 Sync (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.sync.input</key>
+                <status>0x90</status>
+                <midino>0x02</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 Sync (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.sync.input</key>
+                <status>0x80</status>
+                <midino>0x02</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 Sync with Shift (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.sync.input</key>
+                <status>0x90</status>
+                <midino>0x03</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 Sync with Shift (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.sync.input</key>
+                <status>0x80</status>
+                <midino>0x03</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 Cue with Shift (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.cue.input</key>
+                <status>0x90</status>
+                <midino>0x05</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 Cue with Shift (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.cue.input</key>
+                <status>0x80</status>
+                <midino>0x05</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 Load (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.load.input</key>
+                <status>0x90</status>
+                <midino>0x06</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 Load (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.load.input</key>
+                <status>0x80</status>
+                <midino>0x06</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 Back (library) (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.back.input</key>
+                <status>0x90</status>
+                <midino>0x07</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 Back (library) (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.back.input</key>
+                <status>0x80</status>
+                <midino>0x07</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 Load with Shift (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.load.input</key>
+                <status>0x90</status>
+                <midino>0x08</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 Load with Shift (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.load.input</key>
+                <status>0x80</status>
+                <midino>0x08</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 pitch bend + (same note with Shift) (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.sameNote.bendUp.input</key>
+                <status>0x90</status>
+                <midino>0x0B</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 pitch bend + (same note with Shift) (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.sameNote.bendUp.input</key>
+                <status>0x80</status>
+                <midino>0x0B</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 pitch bend − (same note with Shift) (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.sameNote.bendDown.input</key>
+                <status>0x90</status>
+                <midino>0x0C</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 pitch bend − (same note with Shift) (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.sameNote.bendDown.input</key>
+                <status>0x80</status>
+                <midino>0x0C</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 Range with Shift (MK2: key lock) -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.range.input</key>
+                <status>0x90</status>
+                <midino>0x0D</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 Range with Shift (MK2: key lock), release -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.range.input</key>
+                <status>0x80</status>
+                <midino>0x0D</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 Reverse (MK2 name) (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.reverse.input</key>
+                <status>0x90</status>
+                <midino>0x10</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 Reverse (MK2 name) (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.reverse.input</key>
+                <status>0x80</status>
+                <midino>0x10</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 Reverse with Shift (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.reverse.input</key>
+                <status>0x90</status>
+                <midino>0x11</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 Reverse with Shift (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.reverse.input</key>
+                <status>0x80</status>
+                <midino>0x11</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 Back with Shift (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.back.input</key>
+                <status>0x90</status>
+                <midino>0x12</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 Back with Shift (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.back.input</key>
+                <status>0x80</status>
+                <midino>0x12</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 Range (sends only note 43 and does not change the motor) -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.range.input</key>
+                <status>0x90</status>
+                <midino>0x2B</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 Range (sends only note 43 and does not change the motor), release -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.range.input</key>
+                <status>0x80</status>
+                <midino>0x2B</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 Slip -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.slip.input</key>
+                <status>0x94</status>
+                <midino>0x09</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 Slip, release -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.slip.input</key>
+                <status>0x84</status>
+                <midino>0x09</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 Slip with Shift (motor off toggle) -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.slip.input</key>
+                <status>0x94</status>
+                <midino>0x0A</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 Slip with Shift (motor off toggle), release -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.slip.input</key>
+                <status>0x84</status>
+                <midino>0x0A</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 pad parameter left (MK2: pitch play range down) (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.padParamLeft.input</key>
+                <status>0x94</status>
+                <midino>0x28</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 pad parameter left (MK2: pitch play range down) (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.padParamLeft.input</key>
+                <status>0x84</status>
+                <midino>0x28</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 pad parameter right (MK2: pitch play range up) (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.padParamRight.input</key>
+                <status>0x94</status>
+                <midino>0x29</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 pad parameter right (MK2: pitch play range up) (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.padParamRight.input</key>
+                <status>0x84</status>
+                <midino>0x29</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 pad parameter left with Shift (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.padParamLeft.input</key>
+                <status>0x94</status>
+                <midino>0x2A</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 pad parameter left with Shift (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.padParamLeft.input</key>
+                <status>0x84</status>
+                <midino>0x2A</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 pad parameter right with Shift (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.padParamRight.input</key>
+                <status>0x94</status>
+                <midino>0x2B</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 pad parameter right with Shift (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.padParamRight.input</key>
+                <status>0x84</status>
+                <midino>0x2B</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 loop halve (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.loopHalve.input</key>
+                <status>0x94</status>
+                <midino>0x34</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 loop halve (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.loopHalve.input</key>
+                <status>0x84</status>
+                <midino>0x34</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 loop double (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.loopDouble.input</key>
+                <status>0x94</status>
+                <midino>0x35</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 loop double (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.loopDouble.input</key>
+                <status>0x84</status>
+                <midino>0x35</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 loop halve with Shift (MK2: loop in) (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.loopHalve.input</key>
+                <status>0x94</status>
+                <midino>0x36</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 loop halve with Shift (MK2: loop in) (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.loopHalve.input</key>
+                <status>0x84</status>
+                <midino>0x36</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 loop double with Shift (MK2: loop out) (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.loopDouble.input</key>
+                <status>0x94</status>
+                <midino>0x37</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 loop double with Shift (MK2: loop out) (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.loopDouble.input</key>
+                <status>0x84</status>
+                <midino>0x37</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 auto loop (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.autoLoop.input</key>
+                <status>0x94</status>
+                <midino>0x3F</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 auto loop (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.autoLoop.input</key>
+                <status>0x84</status>
+                <midino>0x3F</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 auto loop with Shift (MK2: reloop) (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.autoLoop.input</key>
+                <status>0x94</status>
+                <midino>0x41</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 1 auto loop with Shift (MK2: reloop) (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel1]</group>
+                <key>RaneOne.deck1.autoLoop.input</key>
+                <status>0x84</status>
+                <midino>0x41</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 buttons (M6-03): channel 2 and 6, note-on and note-off each. -->
+            <!-- Deck 2 Play -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.sameNote.play.input</key>
+                <status>0x91</status>
+                <midino>0x00</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 Play, release -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.sameNote.play.input</key>
+                <status>0x81</status>
+                <midino>0x00</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 Cue (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.cue.input</key>
+                <status>0x91</status>
+                <midino>0x01</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 Cue (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.cue.input</key>
+                <status>0x81</status>
+                <midino>0x01</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 Sync (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.sync.input</key>
+                <status>0x91</status>
+                <midino>0x02</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 Sync (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.sync.input</key>
+                <status>0x81</status>
+                <midino>0x02</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 Sync with Shift (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.sync.input</key>
+                <status>0x91</status>
+                <midino>0x03</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 Sync with Shift (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.sync.input</key>
+                <status>0x81</status>
+                <midino>0x03</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 Cue with Shift (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.cue.input</key>
+                <status>0x91</status>
+                <midino>0x05</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 Cue with Shift (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.cue.input</key>
+                <status>0x81</status>
+                <midino>0x05</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 Load (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.load.input</key>
+                <status>0x91</status>
+                <midino>0x06</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 Load (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.load.input</key>
+                <status>0x81</status>
+                <midino>0x06</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 Back (library) (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.back.input</key>
+                <status>0x91</status>
+                <midino>0x07</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 Back (library) (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.back.input</key>
+                <status>0x81</status>
+                <midino>0x07</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 Load with Shift (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.load.input</key>
+                <status>0x91</status>
+                <midino>0x08</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 Load with Shift (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.load.input</key>
+                <status>0x81</status>
+                <midino>0x08</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 pitch bend + (same note with Shift) (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.sameNote.bendUp.input</key>
+                <status>0x91</status>
+                <midino>0x0B</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 pitch bend + (same note with Shift) (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.sameNote.bendUp.input</key>
+                <status>0x81</status>
+                <midino>0x0B</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 pitch bend − (same note with Shift) (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.sameNote.bendDown.input</key>
+                <status>0x91</status>
+                <midino>0x0C</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 pitch bend − (same note with Shift) (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.sameNote.bendDown.input</key>
+                <status>0x81</status>
+                <midino>0x0C</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 Range with Shift (MK2: key lock) -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.range.input</key>
+                <status>0x91</status>
+                <midino>0x0D</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 Range with Shift (MK2: key lock), release -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.range.input</key>
+                <status>0x81</status>
+                <midino>0x0D</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 Reverse (MK2 name) (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.reverse.input</key>
+                <status>0x91</status>
+                <midino>0x10</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 Reverse (MK2 name) (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.reverse.input</key>
+                <status>0x81</status>
+                <midino>0x10</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 Reverse with Shift (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.reverse.input</key>
+                <status>0x91</status>
+                <midino>0x11</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 Reverse with Shift (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.reverse.input</key>
+                <status>0x81</status>
+                <midino>0x11</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 Back with Shift (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.back.input</key>
+                <status>0x91</status>
+                <midino>0x12</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 Back with Shift (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.back.input</key>
+                <status>0x81</status>
+                <midino>0x12</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 Range (sends only note 43 and does not change the motor) -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.range.input</key>
+                <status>0x91</status>
+                <midino>0x2B</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 Range (sends only note 43 and does not change the motor), release -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.range.input</key>
+                <status>0x81</status>
+                <midino>0x2B</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 Slip -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.slip.input</key>
+                <status>0x95</status>
+                <midino>0x09</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 Slip, release -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.slip.input</key>
+                <status>0x85</status>
+                <midino>0x09</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 Slip with Shift (motor off toggle) -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.slip.input</key>
+                <status>0x95</status>
+                <midino>0x0A</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 Slip with Shift (motor off toggle), release -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.slip.input</key>
+                <status>0x85</status>
+                <midino>0x0A</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 pad parameter left (MK2: pitch play range down) (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.padParamLeft.input</key>
+                <status>0x95</status>
+                <midino>0x28</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 pad parameter left (MK2: pitch play range down) (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.padParamLeft.input</key>
+                <status>0x85</status>
+                <midino>0x28</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 pad parameter right (MK2: pitch play range up) (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.padParamRight.input</key>
+                <status>0x95</status>
+                <midino>0x29</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 pad parameter right (MK2: pitch play range up) (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.padParamRight.input</key>
+                <status>0x85</status>
+                <midino>0x29</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 pad parameter left with Shift (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.padParamLeft.input</key>
+                <status>0x95</status>
+                <midino>0x2A</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 pad parameter left with Shift (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.padParamLeft.input</key>
+                <status>0x85</status>
+                <midino>0x2A</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 pad parameter right with Shift (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.padParamRight.input</key>
+                <status>0x95</status>
+                <midino>0x2B</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 pad parameter right with Shift (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.padParamRight.input</key>
+                <status>0x85</status>
+                <midino>0x2B</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 loop halve (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.loopHalve.input</key>
+                <status>0x95</status>
+                <midino>0x34</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 loop halve (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.loopHalve.input</key>
+                <status>0x85</status>
+                <midino>0x34</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 loop double (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.loopDouble.input</key>
+                <status>0x95</status>
+                <midino>0x35</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 loop double (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.loopDouble.input</key>
+                <status>0x85</status>
+                <midino>0x35</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 loop halve with Shift (MK2: loop in) (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.loopHalve.input</key>
+                <status>0x95</status>
+                <midino>0x36</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 loop halve with Shift (MK2: loop in) (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.loopHalve.input</key>
+                <status>0x85</status>
+                <midino>0x36</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 loop double with Shift (MK2: loop out) (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.loopDouble.input</key>
+                <status>0x95</status>
+                <midino>0x37</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 loop double with Shift (MK2: loop out) (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.loopDouble.input</key>
+                <status>0x85</status>
+                <midino>0x37</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 auto loop (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.autoLoop.input</key>
+                <status>0x95</status>
+                <midino>0x3F</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 auto loop (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.autoLoop.input</key>
+                <status>0x85</status>
+                <midino>0x3F</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 auto loop with Shift (MK2: reloop) (UNVERIFIED: mk2) -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.autoLoop.input</key>
+                <status>0x95</status>
+                <midino>0x41</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Deck 2 auto loop with Shift (MK2: reloop) (UNVERIFIED: mk2), release -->
+            <control>
+                <group>[Channel2]</group>
+                <key>RaneOne.deck2.autoLoop.input</key>
+                <status>0x85</status>
+                <midino>0x41</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Shift (note 50 ch 16): shifts the same-note buttons; layered buttons send their own Shift note. -->
+            <!-- Shift -->
+            <control>
+                <group>[Master]</group>
+                <key>RaneOne.shift.input</key>
+                <status>0x9F</status>
+                <midino>0x32</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <!-- Shift, release -->
+            <control>
+                <group>[Master]</group>
+                <key>RaneOne.shift.input</key>
+                <status>0x8F</status>
+                <midino>0x32</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+        </controls>
     </controller>
 </MixxxControllerPreset>

@@ -128,6 +128,20 @@ test("no RaneOne handler can throw, even when logging and Mixxx's objects throw"
   }
 });
 
+// The test above stops at init's first console call; here logging works, so init builds the decks with Mixxx's
+// objects hostile, and every function it built (component inputs, wrapped or own) is called the same way.
+test("no handler init builds can throw when Mixxx's engine, midi and script objects throw", { skip }, () => {
+  const { RaneOne } = load(() => {});
+  RaneOne.init("Midi Through Port-0", false);
+  assert.equal(typeof RaneOne.deck1?.cue?.input, "function", "init built deck 1");
+  const handlers = handlersOf(RaneOne);
+  assert.ok(handlers.some(([p]) => p === "RaneOne.deck2.sync.unshifted.input"), "reaches the layers' own inputs");
+  for (const [path, obj, k] of handlers) {
+    assert.doesNotThrow(() => obj[k](0, 0x90, 0x3c, 0x7f, "[Channel1]"), path);
+    assert.doesNotThrow(() => obj[k](), path);
+  }
+});
+
 // Review finding (M1-06): the lexical check misses `midi["sendShortMsg"]` or an alias, and the hostile proxy's
 // error is swallowed by the guard. Here engine and script work, and any read of a `midi` property is recorded.
 test("no RaneOne handler touches the midi object (no output at night, D9)", () => {
@@ -163,6 +177,14 @@ test("every <control> in the XML names a function that exists after loading", { 
   assert.deepEqual(h.thrown, []);
   const missing = h.controls.filter((c) => vm.runInContext(`(function () { try { return typeof (${c.key}); } catch (e) { return "throws"; } })()`, h.ctx) !== "function");
   assert.equal(missing.length, 0, `${missing.length} of ${h.controls.length}, first: ${missing[0]?.key}`);
+});
+
+// Every key is RaneOne.guard'ed, directly or by RaneOne.guardInputs (M6 plan, Script structure): a Components
+// prototype input reached through a key would otherwise run unguarded.
+test("every <control> key resolves to a guarded function", { skip }, () => {
+  const h = loadMapping();
+  const bare = h.controls.filter((c) => vm.runInContext(`(${c.key}).guarded === true`, h.ctx) !== true);
+  assert.equal(bare.length, 0, `${bare.length} unguarded, first: ${bare[0]?.key}`);
 });
 
 // handlersOf() walks own properties, so a <control> key that is a Components prototype method

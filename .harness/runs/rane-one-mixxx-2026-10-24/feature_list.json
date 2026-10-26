@@ -213,7 +213,7 @@
         "`node --check mapping/Rane-One-scripts.js` passes and `grep -c 'midi.send' mapping/Rane-One-scripts.js` prints 0.",
         "npm test is green."
       ],
-      "passes": false
+      "passes": true
     },
     {
       "id": "M6-04",
