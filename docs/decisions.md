@@ -102,14 +102,14 @@ rule that holds now, with one "(Updated in place <date>: …)" line naming what 
   2026-10-20). A busy port (Mixxx, aseqdump) makes a blocking open wait indefinitely, so after 2 s capture exits 5
   and says who to close. The feature list's M2-01 step 3 names this decision D10, which was already taken.
   Plan: `docs/plans/2026-10-19-M2-capture-replay.md` § Capture backend. (2026-10-20)
-- **D15 *default* · The capture session keeps spec §6 whole and is timed honestly at ≈ 28 min**, over the 25 min
-  that M2-06 step 2 and M2-07 step 1 ask for. The plan's per-step estimates come to 28.15 min of recording plus
-  about 5 min of setup. Most of it is the census: every pad in every pad mode with and without Shift, and every
-  button held 1 s with and without Shift. Why: estimates squeezed to fit 25 would mislead Michael at the
-  controller, and dropping §6 content loses census rows M6 needs. If Michael wants 25: pads with Shift in one mode
-  only (−2 min), and the 45 step at 30 s (−1 min). Plan: `docs/plans/2026-10-19-M2-capture-replay.md` § Capture
-  session. (2026-10-20)
-  **Superseded in part by D17** (2026-10-21): the timing stays honest, but some recordings became optional extras.
+- **D15 *default* · The capture session keeps spec §6 whole and its time estimates honest**, rather than squeezing
+  them to fit the 25 min that M2-06 step 2 and M2-07 step 1 ask for. The plan's per-step estimates come to 28.15 min
+  of recording plus about 5 min of setup. Most of it is the census: every pad in every pad mode with and without
+  Shift, and every button held 1 s with and without Shift. Why: estimates squeezed to fit 25 would mislead Michael
+  at the controller, and dropping §6 content loses census rows M6 needs. D17 says how the session fits under 25 min
+  anyway. Plan: `docs/plans/2026-10-19-M2-capture-replay.md` § Capture session. (2026-10-20)
+  (Updated in place 2026-10-25: the single ≈ 28 min session and its two suggested cuts gave way to D17's 24.75 min
+  of §6 plus optional extras on 2026-10-21.)
 - **D16 *default* · `tools/capture-convert` accepts divided SysEx and refuses dropped bytes.** The M2 plan said an
   F0 event must make exactly one message. SMF 1.0 lets a long SysEx be split into an F0 packet without F7 plus F7
   continuations, and arecordmidi is believed to write long SysEx that way (UNVERIFIED: no SysEx from the One
@@ -177,14 +177,11 @@ rule that holds now, with one "(Updated in place <date>: …)" line naming what 
   The feature list's M4-01 step 4 names this decision D12, which was already taken (D12 is the wow & flutter
   measurement). Why: CLAUDE.md and D6, a capture beats the research notes. To undo: none needed; a later capture
   that contradicts this one wins in turn and amends this entry. (2026-10-21)
-- **D20 *default* (its speed gate superseded by D23) · The M4 platter core's API, constants and rules are those of `docs/plans/2026-10-19-M4-platter-core.md`,
-  with `MIN_TIMED_SPEED_RATIO` 0.1 rather than the 0.05 in M4-02 step 2.** Why 0.1: D19 shows the One's timestamp
-  covers only 5.805 ms (16384 / 2,822,400 Hz) and sends −1/−2 for any longer gap, so a tick can be timed only above
-  172.3 ticks/s, which is 0.086 of 33⅓ (0.064 of 45) at one tick per message (`captures/2026-10-19-quick/platter.jsonl`,
-  analysis document). The estimator re-enters timed mode only at 1.25 × the limit. At 0.05 that re-entry point
-  (0.0625) is itself under the 0.086 floor, so the hysteresis does nothing, and the estimator would flap between
-  timed and host-time speed anywhere from 0.086 to about 0.11. At 0.1 the band is 0.1–0.125, all of it timeable,
-  with a 16 % margin above the floor (the margin is UNVERIFIED). The rest of the plan's defaults:
+- **D20 *default* · The M4 platter core's API, constants and rules are those of `docs/plans/2026-10-19-M4-platter-core.md`,
+  except its speed gate, which D23 replaced.** The capture fact the gate rested on still holds, and D23 relies on it:
+  the One's timestamp covers only 5.805 ms (16384 / 2,822,400 Hz) and sends −1/−2 for any longer gap, so a tick can be
+  timed only above 172.3 ticks/s, which is 0.086 of 33⅓ (0.064 of 45) at one tick per message
+  (`captures/2026-10-19-quick/platter.jsonl`, analysis document). The rest of the plan's defaults:
   - The decoder reads the timestamp unsigned, and unsigned deltas ≥ 16382 count as saturation markers adding −1/−2,
     so 0 → 16383 still adds −1 as M4-03 step 2 asks.
   - `update` takes `ticks` and returns `position`, which M4-06 step 3 needs.
@@ -199,9 +196,11 @@ rule that holds now, with one "(Updated in place <date>: …)" line naming what 
   - `TIMER_GAP_MAX_US` is 20 ms, `STOPPED_RATIO` 0.03 and `MOVE_RATIO` 0.05.
 
   Every tuning value is UNVERIFIED and listed with its source in the plan's Constants table. M4-05's filter choice
-  becomes D22, because its step 2 names D13, which is taken (D21 went to M4-03's host-clock rule). To undo: set `MIN_TIMED_SPEED_RATIO: 0.05` in
-  `RaneOnePlatter.DEFAULTS` (the estimator then simply sees markers between 0.05 and 0.086 and falls back to host time
-  for them), or edit the plan's table. Michael: is 0.1 acceptable, or do you want the step's 0.05 kept? (2026-10-21)
+  becomes D22, because its step 2 names D13, which is taken (D21 went to M4-03's host-clock rule). To undo: edit the
+  plan's Constants table and `RaneOnePlatter.DEFAULTS` together. (2026-10-21)
+  (Updated in place 2026-10-25: the gate itself, `MIN_TIMED_SPEED_RATIO` 0.1 with re-entry at 0.125 in place of M4-02
+  step 2's 0.05, was dropped by D23 on 2026-10-21. The constant is gone from `DEFAULTS`, and so is the question to
+  Michael about 0.1.)
 
 - **D21 *default* · The platter decoder absorbs a host clock that steps backwards instead of rejecting messages.**
   The M4 plan had a decreasing `hostTimeUs` count as malformed. M7's glue passes `Date.now() * 1000`, a wall clock

@@ -2,12 +2,12 @@
 // Spec: docs/plans/2026-10-19-M2-capture-replay.md, section "JSONL format".
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { toRecord, formatLine, parseLine, readJsonl, createJsonlWriter } from "../tools/lib/jsonl.mjs";
 import { createParser } from "../tools/lib/midi-parse.mjs";
+import { tempDir } from "./helpers/temp.mjs";
 
 const KEYS = ["t_us", "bytes", "type", "ch", "d1", "d2", "value"];
 const rec = (t_us, bytes) => {
@@ -106,7 +106,7 @@ test("parseLine is strict and names where", () => {
 });
 
 test("createJsonlWriter writes one line per message, refuses to overwrite unless force", () => {
-  const dir = mkdtempSync(join(tmpdir(), "jsonl-"));
+  const dir = tempDir("jsonl-");
   const path = join(dir, "x.jsonl");
   const p = createParser();
   const w = createJsonlWriter(path);
@@ -129,7 +129,7 @@ test("createJsonlWriter writes one line per message, refuses to overwrite unless
 
 test("a write cut short by the file size limit leaves only whole lines, counted right (M2 review #1)", () => {
   // ulimit -f 2 caps the file at 2048 bytes: the first batch of 30 lines (about 2.6 kB) is written short, then EFBIG.
-  const dir = mkdtempSync(join(tmpdir(), "jsonl-"));
+  const dir = tempDir("jsonl-");
   const path = join(dir, "short.jsonl");
   const lib = new URL("../tools/lib/jsonl.mjs", import.meta.url).href;
   const script = `import { createJsonlWriter } from ${JSON.stringify(lib)};
@@ -148,7 +148,7 @@ console.log(JSON.stringify({ code, count: w.count }));`;
 });
 
 test("readJsonl rejects blank lines, a missing final newline and t_us going backwards, naming path:line", () => {
-  const dir = mkdtempSync(join(tmpdir(), "jsonl-"));
+  const dir = tempDir("jsonl-");
   const a = formatLine(rec(5, "B0065C"));
   const b = formatLine(rec(4, "B0065D"));
   const write = (name, text) => {

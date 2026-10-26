@@ -4,13 +4,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync, existsSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { toRecord } from "../tools/lib/jsonl.mjs";
 import { census, parseCsv, readMk2, diffCensus, formatCsv, HEADER, DIFF_HEADER } from "../tools/lib/census.mjs";
 import { readCensusCsv as readCensusCsvRows } from "../tools/lib/census.mjs";
+import { tempDir } from "./helpers/temp.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const TOOL = join(ROOT, "tools", "census");
@@ -70,7 +70,7 @@ test("the fixture gives the plan's columns, one row per control, sorted by chann
 });
 
 test("--out writes the CSV with --comment lines, refuses to overwrite unless --force", () => {
-  const dir = mkdtempSync(join(tmpdir(), "census-"));
+  const dir = tempDir("census-");
   const out = join(dir, "map.csv");
   let r = run([SMALL, "--out", out, "--comment", "synthetic test"]);
   assert.equal(r.status, 0, r.stderr);
@@ -98,7 +98,7 @@ test("a --comment with a line break, or the same capture twice, is a usage error
 });
 
 test("a broken or missing input exits 1 naming file and line, and writes nothing", () => {
-  const dir = mkdtempSync(join(tmpdir(), "census-"));
+  const dir = tempDir("census-");
   const bad = join(dir, "bad.jsonl");
   writeFileSync(bad, '{"t_us":0,"bytes":"B0065C","type":"cc","ch":2,"d1":6,"d2":92,"value":92}\n');
   const out = join(dir, "map.csv");
@@ -241,7 +241,7 @@ const MK2_EXTRACT = [
 ].join("\n") + "\n";
 
 test("--diff prints rows only in the MK1 capture, only in the MK2 map, and in both, as CSV sorted like the census", () => {
-  const dir = mkdtempSync(join(tmpdir(), "census-"));
+  const dir = tempDir("census-");
   const mk2 = join(dir, "mk2.csv");
   writeFileSync(mk2, MK2_EXTRACT);
   const r = run(["--diff", mk2, SMALL]);

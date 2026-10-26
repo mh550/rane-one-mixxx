@@ -3,10 +3,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync, readFileSync, chmodSync, symlinkSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync, readFileSync, chmodSync, symlinkSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { tempDir } from "./helpers/temp.mjs";
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "..", "tools", "midi-send");
 
@@ -22,7 +22,7 @@ client 24: 'Rane ONE' [type=kernel,card=2]
 const ACONNECT_LIST = ACONNECT_OUT;
 
 function stubs({ list = ACONNECT_LIST } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "midi-send-"));
+  const dir = tempDir("midi-send-");
   const stub = (name, body) => {
     writeFileSync(join(dir, name), `#!/usr/bin/env bash\n${body}\n`);
     chmodSync(join(dir, name), 0o755);

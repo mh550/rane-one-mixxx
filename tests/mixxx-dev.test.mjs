@@ -5,11 +5,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync, spawn } from "node:child_process";
 import {
-  mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, chmodSync, symlinkSync, rmSync,
+  mkdirSync, writeFileSync, readFileSync, existsSync, chmodSync, symlinkSync, rmSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { tempDir } from "./helpers/temp.mjs";
 
 const TOOLS = join(dirname(fileURLToPath(import.meta.url)), "..", "tools");
 const SCRIPT = join(TOOLS, "mixxx-dev");
@@ -122,7 +122,7 @@ function exe(path, body) {
 }
 
 function setup({ state = {}, inputs = ON_DEV, aconnect = ACONNECT_CLEAN, sink = "mixxx-dev 536870916" } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "mixxx-dev-"));
+  const dir = tempDir("mixxx-dev-");
   const bin = join(dir, "bin"), stub = join(dir, "stub"), home = join(dir, "home"), proc = join(dir, "proc");
   for (const d of [bin, join(stub, "inst"), home, join(proc, "asound")]) mkdirSync(d, { recursive: true });
   exe(join(bin, "flatpak"), FLATPAK);

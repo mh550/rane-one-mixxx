@@ -2,11 +2,11 @@
 // (plan "Dev profile seed"): the mixxx.cfg keys, a launcher-owned soundconfig.xml and the library database.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { applyCfg, SOUNDCONFIG, seed } from "../tools/lib/dev-seed.mjs";
+import { tempDir } from "./helpers/temp.mjs";
 
 // mixxx.cfg as Mixxx writes it: `[Group]`, then `Key Value` lines, a blank line between groups.
 const parse = (text) => {
@@ -73,7 +73,7 @@ test("SOUNDCONFIG routes Main to the ALSA `pulse` device at 48 kHz and nothing e
 });
 
 test("seed fills a missing profile: mixxx.cfg, soundconfig.xml, controllers/, music/ and the library row", () => {
-  const profile = join(mkdtempSync(join(tmpdir(), "dev-seed-")), "dev-profile");
+  const profile = join(tempDir("dev-seed-"), "dev-profile");
   seed(profile, "2.5.6");
   assert.equal(parse(readFileSync(join(profile, "mixxx.cfg"), "utf8")).Config.Version, "2.5.6");
   assert.equal(readFileSync(join(profile, "soundconfig.xml"), "utf8"), SOUNDCONFIG);
@@ -86,7 +86,7 @@ test("seed fills a missing profile: mixxx.cfg, soundconfig.xml, controllers/, mu
 });
 
 test("seed binds Midi Through only once the mapping is installed in controllers/", () => {
-  const profile = join(mkdtempSync(join(tmpdir(), "dev-seed-")), "dev-profile");
+  const profile = join(tempDir("dev-seed-"), "dev-profile");
   seed(profile, "2.5.6");
   assert.equal(parse(readFileSync(join(profile, "mixxx.cfg"), "utf8")).ControllerPreset, undefined);
   writeFileSync(join(profile, "controllers", "Rane-One.midi.xml"), "<MixxxControllerPreset/>\n");
@@ -96,7 +96,7 @@ test("seed binds Midi Through only once the mapping is installed in controllers/
 });
 
 test("seed rewrites soundconfig.xml every time but leaves an existing database alone", () => {
-  const profile = join(mkdtempSync(join(tmpdir(), "dev-seed-")), "dev-profile");
+  const profile = join(tempDir("dev-seed-"), "dev-profile");
   mkdirSync(profile);
   writeFileSync(join(profile, "soundconfig.xml"), '<SoundManagerConfig api="JACK Audio Connection Kit"/>');
   writeFileSync(join(profile, "mixxxdb.sqlite"), "Mixxx's own database");
@@ -111,7 +111,7 @@ test("applyCfg and the CLI refuse a version that is not exactly x.y.z", async ()
   const cli = new URL("../tools/lib/dev-seed.mjs", import.meta.url).pathname;
   for (const version of ["2.5.6\n[Controller]\nRane_ONE_MIDI_1 1", "2.5.6 beta", "2.5", ""]) {
     assert.throws(() => applyCfg("", { version, mapping: null }), /version/, JSON.stringify(version));
-    const dir = mkdtempSync(join(tmpdir(), "dev-seed-"));
+    const dir = tempDir("dev-seed-");
     const r = spawnSync(process.execPath, [cli, dir, version], { encoding: "utf8" });
     assert.equal(r.status, 2, JSON.stringify(version));
     assert.deepEqual(readdirSync(dir), []);
