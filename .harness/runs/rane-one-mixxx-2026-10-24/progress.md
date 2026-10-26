@@ -16,6 +16,23 @@ over the spec on scope: **M5 then M6, nothing else, no M7 platter wiring.**
 
 ---
 
+### 2026-10-26 05:02 · M6-07 · passes
+
+Seven census takes replayed through Midi Through into the dev Mixxx 2.5.6 (debug mapping, null sink): all exit 0, RaneOne: init, 0 controller warnings. Every row the Node harness says changes a control logged it in Mixxx; 0 gaps, 0 expected keys missing. D27's rate_ratio formula holds exactly (1.5/1/0.5). Mixxx stopped. Tests 1249 → 1250.
+
+- **Files:** .harness/runs/rane-one-mixxx-2026-10-24/checks/M6-replay.md, .harness/runs/rane-one-mixxx-2026-10-24/checks/M6-replay-compare.mjs, mapping/Rane-One-scripts.js, tests/mapping-fx.test.mjs, docs/decisions.md, docs/plans/2026-10-24-M6-mapping.md, CLAUDE.md
+- **Verified:** tools/mixxx-dev start (WAYLAND_DISPLAY=wayland-1; route check: the mixxx-dev stream on the mixxx-dev sink only), tools/replay --speed 4 on takes 02/03/04/05/06/27/28 (exit 0 each), M6-replay-compare.mjs per log slice against the harness (0 gaps, 0 missing), log grep for Warning [Controller|Critical|exception (0), tools/mixxx-dev stop then status printed 'stopped', null sink back down; check.sh green, 1250 tests.
+- **Tests:** 1249 → 1250
+- **Dead end:** the plan's grep 'RaneOne: \[[^]]+\]+,…' — it misses groups with nested brackets ([EqualizerRack1_[Channel1]_Effect1], [QuickEffectRack1_[Channel1]]); fixed to 'RaneOne: \[[^,]*\],…' in the plan
+- **Dead end:** hot reload (tools/install-mapping into the running Mixxx) as the evidence run — it reloads twice and Mixxx logs its own 'Failed to watch script file' warnings; evidence taken from a fresh start instead (gotcha extended)
+- **Discovery** (affects M7): Dev Mixxx has rate_dir −1: the mapping writes rate −1 for 1.5×, and rate_ratio = 1 + rate × rateRange × rate_dir held exactly over 5474 pairs on both decks. M7 can use rate_ratio as playRatio as planned.
+- **Discovery** (affects M6-09): ReverseRoll's write-back works in real Mixxx 2.5.6: Mixxx's forced reverse/slip zeros come first, then the mapping's restore (M6-03's assumption confirmed).
+- **Discovery** (affects M6-09): The fake's [App],num_samplers is 0, so sampler pads change nothing in harness replays unless a test sets it; the dev Mixxx has 8 samplers. The compare script sets 8.
+- **Discovery** (affects M7, M6-09): Preferences Apply keeps rateRange 0.5 (read from 2.5.6 dlgprefdeck.cpp: slotUpdate fills the combo box from the live rateRange) but writes RateRangePercent=50 to mixxx.cfg. A live click is still UNVERIFIED.
+- **Question for Michael:** Optional, 1 minute, no hardware: in the dev Mixxx, open Preferences → Decks, press Apply, and check whether the rate range still reads 50 %. The 2.5.6 source says it does, but nobody has clicked it.
+- **Proposed change:** M6-07 step 3's 'expected: the platter CC 6 / pitch bend rows and the no-op rows only' should also allow rows that only change mapping state (Shift, pad mode, Stop Time, Shift+Slip motor off) and the strip (playposition is left out of the debug log on purpose). None of the seven takes has a platter message.
+- *08-M6-07 · claude-opus-5-5*
+
 ### 2026-10-26 04:51 · M6-06 · passes
 
 FX section mapped per D32 (paddles set their unit's enable, FX1–6 counted no-ops, Tap on the paddled deck, depth's held paddle-on zero), platter CC 6/pitch bend to counting M7 placeholders, RaneOne.DEBUG log and install-mapping --debug. M6-02's todo check is on; 9 takes replay with 0 unhandled, 0 thrown.
