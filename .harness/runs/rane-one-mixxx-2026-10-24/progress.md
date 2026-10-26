@@ -16,6 +16,16 @@ over the spec on scope: **M5 then M6, nothing else, no M7 platter wiring.**
 
 ---
 
+### 2026-10-26 05:05 · M6-08 · passes
+
+Added docs/mapping-reference.md (deck, pads per mode, mixer, FX, Shift tables; MIDI row, Mixxx control, UNVERIFIED for mk2/unknown rows; platters not wired until M7), a Round 3 press-each-control list in HARDWARE-TESTS.md (9.5 min), and README status.
+
+- **Files:** docs/mapping-reference.md, HARDWARE-TESTS.md, README.md
+- **Verified:** check.sh green, 1250 tests; 84 mk2/unknown rows counted by awk; tables written from the mapping's XML and scripts.
+- **Tests:** 1250 → 1250
+- **Question for Michael:** Round 3 (HARDWARE-TESTS.md, about 9.5 min) presses each UNVERIFIED control once: do it after Round 2?
+- *09-M6-08 · claude-sonnet-5-5*
+
 ### 2026-10-26 05:02 · M6-07 · passes
 
 Seven census takes replayed through Midi Through into the dev Mixxx 2.5.6 (debug mapping, null sink): all exit 0, RaneOne: init, 0 controller warnings. Every row the Node harness says changes a control logged it in Mixxx; 0 gaps, 0 expected keys missing. D27's rate_ratio formula holds exactly (1.5/1/0.5). Mixxx stopped. Tests 1249 → 1250.
