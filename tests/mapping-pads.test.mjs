@@ -58,7 +58,8 @@ for (const deck of [1, 2]) {
       const h = fresh();
       assert.equal(fmt(press(h, ch, +mode)), "[]", "a mode note sets no Mixxx control");
       for (let i = 1; i <= 8; i++) {
-        assert.equal(fmt(press(h, ch, 19 + i)), fmt(pulse(m.pad(g, i))), `pad ${i}`);
+        const slip = +mode === 7 ? [[g, "slip_enabled", 0]] : []; // a roll gives back the Slip before it (review, below)
+        assert.equal(fmt(press(h, ch, 19 + i)), fmt([...pulse(m.pad(g, i)), ...slip]), `pad ${i}`);
         assert.equal(fmt(press(h, ch, 27 + i, { shift: true })), fmt(pulse(m.shift(g, i))), `Shift+pad ${i}`);
       }
       assert.deepEqual(h.thrown, []);
@@ -76,7 +77,7 @@ test("Hot Cue is the mode at init, on both decks", { skip }, () => {
 test("pad mode is per deck: Roll on deck 1 leaves deck 2 in Hot Cue", { skip }, () => {
   const h = fresh();
   press(h, 5, 7);
-  assert.equal(fmt(press(h, 5, 20)), fmt(pulse(["[Channel1]", "beatlooproll_0.0625_activate"])));
+  assert.equal(fmt(press(h, 5, 20)), fmt([...pulse(["[Channel1]", "beatlooproll_0.0625_activate"]), ["[Channel1]", "slip_enabled", 0]]));
   assert.equal(fmt(press(h, 6, 20)), fmt(pulse(["[Channel2]", "hotcue_1_activate"])));
 });
 
@@ -94,7 +95,7 @@ test("a held pad is released on what it pressed, even after a mode change", { sk
   h.dispatch([0x94, 24, 127]); // roll 1 beat, held
   press(h, 5, 0);
   h.dispatch([0x84, 24, 0]);
-  assert.equal(fmt(h.sets), fmt(pulse(["[Channel1]", "beatlooproll_1_activate"])));
+  assert.equal(fmt(h.sets), fmt([...pulse(["[Channel1]", "beatlooproll_1_activate"]), ["[Channel1]", "slip_enabled", 0]]));
 });
 
 test("a Shift+pad press released on the plain note (Shift let go first) ends that press; a lone release does nothing", { skip }, () => {
@@ -136,7 +137,7 @@ test("shutdown releases a held pad, so a hot reload can't leave a roll on", { sk
   h.dispatch([0x95, 27, 127]);
   h.sets.length = 0;
   h.shutdown();
-  assert.equal(fmt(h.sets), fmt([["[Channel2]", "beatlooproll_8_activate", 0]]));
+  assert.equal(fmt(h.sets), fmt([["[Channel2]", "beatlooproll_8_activate", 0], ["[Channel2]", "slip_enabled", 0]]));
 });
 
 test("an engine that throws inside a pad handler doesn't reach Mixxx, and the next press works", { skip }, () => {
@@ -176,10 +177,24 @@ for (const take of ["04-census-d1-pads", "06-census-d2-pads", "27-census-d1-pads
       .filter((m) => m.type === "on" && (m.ch === 5 || m.ch === 6) && m.d1 >= 20 && m.d1 <= 35).length;
     assert.equal(r.thrown.length, 0, JSON.stringify(r.thrown[0]));
     assert.deepEqual(r.unhandled.filter((u) => u.ch === 5 || u.ch === 6).slice(0, 5), []);
-    const presses = r.sets.filter(([, , v]) => v === 1).length;
-    const releases = r.sets.filter(([, , v]) => v === 0).length;
+    const pads = r.sets.filter(([, k]) => k !== "slip_enabled"); // a roll's Slip write-back
+    const presses = pads.filter(([, , v]) => v === 1).length;
+    const releases = pads.filter(([, , v]) => v === 0).length;
     assert.equal(presses, releases, "every press released");
     assert.ok(padPresses >= 32, String(padPresses));
     assert.equal(presses, padPresses, "one set per pad press");
   });
 }
+
+// Review (M6-05): Mixxx 2.5.6's LoopingControl sets slip_enabled 1 when a roll starts and 0 when the last roll ends,
+// whatever it was, so after the roll's 0 the pad writes back the Slip the deck had before (as Shift+Reverse does).
+// The fake has no LoopingControl: the test checks the writes and their order.
+test("a Roll pad gives back the Slip the deck had before it", { skip }, () => {
+  const h = fresh();
+  press(h, 5, 7);
+  h.setValue("[Channel1]", "slip_enabled", 1);
+  assert.equal(fmt(press(h, 5, 21)), fmt([...pulse(["[Channel1]", "beatlooproll_0.125_activate"]), ["[Channel1]", "slip_enabled", 1]]));
+  h.setValue("[Channel1]", "slip_enabled", 0);
+  assert.equal(fmt(press(h, 5, 21)), fmt([...pulse(["[Channel1]", "beatlooproll_0.125_activate"]), ["[Channel1]", "slip_enabled", 0]]));
+  assert.equal(fmt(press(h, 5, 29, { shift: true })), fmt(pulse(["[Channel1]", "beatloop_0.125_toggle"])), "a beatloop doesn't touch Slip");
+});

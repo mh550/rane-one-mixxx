@@ -243,7 +243,7 @@
         "The pad-mode decision from the M6 plan is cited in a comment at the pad code with the mode-button to function table.",
         "npm test is green."
       ],
-      "passes": false
+      "passes": true
     },
     {
       "id": "M6-06",

@@ -280,15 +280,26 @@ RaneOne.defineComponents = RaneOne.guard("defineComponents", function() {
                 return [group, "beatjump_" + size + (i <= 4 ? "_backward" : "_forward")];
             },
         },
+        // Mixxx 2.5.6 (LoopingControl) sets slip_enabled 1 when a roll starts and 0 when the last roll ends, whatever
+        // it was: after a roll's 0 this writes back the Slip the deck had before, as RaneOne.ReverseRoll does.
+        slipBefore: null,
         input: function(channel, control, value, status) {
             if (this.held) {
                 const held = this.held;
+                const slip = this.slipBefore;
                 this.held = null;
+                this.slipBefore = null;
                 engine.setValue(held[0], held[1], 0);
+                if (slip !== null) {
+                    engine.setValue(this.group, "slip_enabled", slip);
+                }
             }
             if (RaneOne.isPress(status, value)) {
                 const target = this.modes[this.deck.padMode.mode](this.group, this.number, control === this.number + 27);
                 if (target) {
+                    if (target[1].indexOf("beatlooproll_") === 0) {
+                        this.slipBefore = engine.getValue(this.group, "slip_enabled");
+                    }
                     this.held = target;
                     engine.setValue(target[0], target[1], 1);
                 } else {

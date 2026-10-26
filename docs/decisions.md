@@ -426,7 +426,10 @@ rule that holds now, with one "(Updated in place <date>: …)" line naming what 
   is on stores the loop in Mixxx 2.4+: UNVERIFIED on 2.5.6); **7 Roll** `beatlooproll_X_activate` held, X = 1/16 …
   8, Shift `beatloop_X_toggle`; **11 Sampler** `[Sampler1..8],cue_gotoandplay`, Shift `cue_gotoandstop`, shared by
   both decks; **12 Beat Jump** pads 1–4 back 1/2/4/8 beats, 5–8 forward, Shift ×4. A mode note with Shift selects
-  the same mode. The pad parameter buttons (40/41) beat-jump back/forward by `beatjump_size`; with Shift (42/43)
+  the same mode. The mode lives only in the mapping (nothing is sent, D9), so it is Hot Cue again after every init
+  or hot reload, with no light to say so: a Shift+pad meant for Roll or Beat Jump then clears a hot cue (M6-05
+  review; whether the One lights its mode buttons by itself is UNVERIFIED). A Roll pad writes back the deck's Slip
+  when it ends (Mixxx turns Slip off after a roll). The pad parameter buttons (40/41) beat-jump back/forward by `beatjump_size`; with Shift (42/43)
   they halve/double it. Hint: the MK2 djay map (`reference/rane-one-mk2-djay-midi-map.csv`, `customProcessor.
   raneOneMk2Turntable1PadMode*`) names the modes Hot Cue, Saved Loop, Roll, Sampler and **Stems**; Mixxx 2.5 has no
   stems, so 12 becomes Beat Jump (djay's padMode 10 is its skip mode), and djay's parameter buttons are pitch-play
