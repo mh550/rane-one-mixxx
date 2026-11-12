@@ -66,6 +66,8 @@ live DJ use on Mixxx 2.5.6 (Flatpak), and written to upstream standards so it ca
   line, never a new entry beside a dead one.
 - A fact a fresh session would otherwise rediscover: one line under `## Gotchas` below, edited in place.
 - Tonight's scope: the run brief, never this file. How to work here is Michael's: propose it in `proposed_changes`.
+- A finished change: `main`, merged by the session that made it once the suite is green (push, `gh pr merge --merge` or
+  merge locally, delete the branch, remove the worktree), never left on a branch. In a harness run the harness merges.
 - Anything the code, git or the suite can tell: nowhere (no test counts, file lists or constants).
 
 ## Gotchas
