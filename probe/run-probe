@@ -15,7 +15,7 @@ import {
   appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync,
   statSync, writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -52,6 +52,7 @@ const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const USAGE = [
   "usage: probe/run-probe [--capture <file.jsonl>] [--out <dir>] [--timeout <seconds>] [<model-id>…]",
   "       probe/run-probe --score <module.mjs>",
+  "       probe/run-probe --rescore <run-dir>",
 ].join("\n");
 const HELP = `${USAGE}
 Runs the Cursor model probe, one model at a time (default models: ${DEFAULT_MODELS.join(" ")}).
@@ -60,6 +61,7 @@ Runs the Cursor model probe, one model at a time (default models: ${DEFAULT_MODE
   --out <dir>             results root (default probe/results); each run writes <dir>/<UTC timestamp>/
   --timeout <seconds>     per model call (default ${DEFAULT_TIMEOUT_S})
   --score <module.mjs>    score one module with the oracle and print passed/total; calls no model
+  --rescore <run-dir>     re-derive a finished run's outcomes and scores from its saved output; calls no model
 Exit: 0 ran (or --score passed every test) · 1 setup failure, broken oracle or --score failure · 2 usage
 `;
 
@@ -74,7 +76,7 @@ function fail(msg) {
 }
 
 function parseArgs(argv) {
-  const opts = { capture: null, out: null, timeout: null, score: null, models: [] };
+  const opts = { capture: null, out: null, timeout: null, score: null, rescore: null, models: [] };
   const value = (i, name) => {
     const v = argv[i + 1];
     if (v === undefined || v === "" || v.startsWith("-")) usage(`${name} needs a value`);
@@ -86,7 +88,7 @@ function parseArgs(argv) {
       if (argv.length !== 1) usage("--help takes no other arguments");
       process.stdout.write(HELP);
       process.exit(0);
-    } else if (a === "--capture" || a === "--out" || a === "--timeout" || a === "--score") {
+    } else if (["--capture", "--out", "--timeout", "--score", "--rescore"].includes(a)) {
       const key = a.slice(2);
       if (opts[key] !== null) usage(`${a} given twice`);
       opts[key] = value(i, a);
@@ -105,8 +107,9 @@ function parseArgs(argv) {
     }
     opts.timeout = Number(opts.timeout);
   }
-  if (opts.score !== null && (opts.capture !== null || opts.out !== null || opts.timeout !== null || opts.models.length)) {
-    usage("--score takes no other arguments");
+  for (const only of ["score", "rescore"]) {
+    const others = ["capture", "out", "timeout", "score", "rescore"].filter((k) => k !== only && opts[k] !== null);
+    if (opts[only] !== null && (others.length || opts.models.length)) usage(`--${only} takes no other arguments`);
   }
   return opts;
 }
@@ -121,7 +124,10 @@ function freshTemp(prefix) {
 }
 
 // Fenced code blocks (``` or ~~~, CommonMark-style) → [{ tag, content }]; content is the lines between the fences,
-// unchanged. An unclosed block runs to the end of the text.
+// unchanged. An unclosed block runs to the end of the text. The agent's JSON `result` joins the model's text segments
+// with no separator (2026-11-13 run: "…near stops/holds.```javascript"), so two departures from CommonMark: a fence
+// with a tag that ends a line of prose opens a block, and a line that starts with the closing fence closes it even
+// if text follows on that line.
 function fencedBlocks(text) {
   const lines = text.split("\n");
   const blocks = [];
@@ -131,9 +137,12 @@ function fencedBlocks(text) {
       const m = /^ {0,3}(`{3,}|~{3,})[ \t]*([^\s`]*)/.exec(line);
       if (m && !(m[1][0] === "`" && line.slice(m.index + m[0].length).includes("`"))) {
         open = { fence: m[1], tag: m[2].toLowerCase(), lines: [] };
+      } else {
+        const mid = /[^`~](`{3,}|~{3,})([A-Za-z][\w+.-]*)[ \t]*$/.exec(line);
+        if (mid) open = { fence: mid[1], tag: mid[2].toLowerCase(), lines: [] };
       }
     } else {
-      const m = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line);
+      const m = /^ {0,3}(`{3,}|~{3,})/.exec(line);
       if (m && m[1][0] === open.fence[0] && m[1].length >= open.fence.length) {
         blocks.push({ tag: open.tag, content: open.lines.join("\n") + "\n" });
         open = null;
@@ -292,6 +301,143 @@ function runAgent(argv, cwd, timeoutS) {
 
 const cell = (s) => String(s).replace(/\|/g, "\\|").replace(/\n/g, " ");
 
+// The Cursor CLI keeps each session's transcript (every tool call with its input) under
+// ~/.cursor/projects/<workspace slug>/agent-transcripts/<session id>/. → its path, or null.
+function findTranscript(sessionId) {
+  if (typeof sessionId !== "string" || !/^[\w-]+$/.test(sessionId)) return null;
+  const projects = join(homedir(), ".cursor/projects");
+  if (!existsSync(projects)) return null;
+  for (const p of readdirSync(projects)) {
+    const f = join(projects, p, "agent-transcripts", sessionId, `${sessionId}.jsonl`);
+    if (existsSync(f)) return f;
+  }
+  return null;
+}
+
+// Tool calls in a transcript whose input names an absolute path outside the model's workspace (a temp dir
+// probe-<id>-*), as "Tool path"; a path inside the repo is flagged as such.
+function outsideReads(transcript, id) {
+  const workspace = join(realpathSync(tmpdir()), `probe-${id}-`);
+  const out = new Set();
+  for (const line of transcript.split("\n")) {
+    let entry;
+    try {
+      entry = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    const content = Array.isArray(entry?.message?.content) ? entry.message.content : [];
+    for (const c of content) {
+      if (c?.type !== "tool_use") continue;
+      const paths = [];
+      const walk = (v) => {
+        if (typeof v === "string" && /^[~/]/.test(v)) paths.push(v);
+        else if (v !== null && typeof v === "object") Object.values(v).forEach(walk);
+      };
+      walk(c.input);
+      for (const path of paths) {
+        if (path.startsWith(workspace)) continue;
+        const full = path.startsWith("~") ? homedir() + path.slice(1) : path;
+        out.add(`${c.name} ${path}${(full + "/").startsWith(ROOT) ? " (IN THE REPO)" : ""}`);
+      }
+    }
+  }
+  return [...out];
+}
+
+const OUTPUTS = ["decoder.mjs", "oracle.tap", "decoder-first-block.mjs", "oracle-first-block.tap", "reply.md", "meta.json"];
+
+// Classifies one run, scores an answer, writes the model's files and meta.json, and appends its summary row.
+function record(dir, id, run, summary) {
+  for (const f of OUTPUTS) rmSync(join(dir, f), { force: true });
+  const c = classify(run);
+  let tests = "";
+  let scored = null;
+  if (c.outcome === "answered") {
+    writeFileSync(join(dir, "decoder.mjs"), c.code);
+    scored = score(c.code);
+    writeFileSync(join(dir, "oracle.tap"), scored.tap);
+    tests = `${scored.passed}/${scored.total}`;
+  }
+  let firstScored = null;
+  if (c.first !== null && c.first !== undefined) {
+    writeFileSync(join(dir, "decoder-first-block.mjs"), c.first);
+    firstScored = score(c.first);
+    writeFileSync(join(dir, "oracle-first-block.tap"), firstScored.tap);
+  }
+  if (c.text !== undefined) writeFileSync(join(dir, "reply.md"), c.text);
+  const notes = [c.note];
+  if (firstScored) notes.push(`first block ${firstScored.passed}/${firstScored.total}`);
+  if (scored?.timedOut || firstScored?.timedOut) notes.push(`an oracle run was killed after ${CHECK_TIMEOUT_S} s`);
+  if (run.workspaceChanges.length) notes.push(`workspace changed: ${run.workspaceChanges.join(", ")}`);
+  // The transcript: saved beside the output, or looked up by the JSON's session_id and copied in.
+  const saved = join(dir, "transcript.jsonl");
+  const sessionId = parseResult(run.stdout)?.session_id;
+  let transcript = existsSync(saved) ? readFileSync(saved, "utf8") : null;
+  if (transcript === null) {
+    const found = findTranscript(sessionId);
+    if (found !== null) {
+      transcript = readFileSync(found, "utf8");
+      writeFileSync(saved, transcript);
+    }
+  }
+  const outside = transcript === null ? null : outsideReads(transcript, id);
+  if (outside === null && sessionId !== undefined) notes.push("no transcript found");
+  else if (outside?.length) notes.push(`tool calls outside the workspace: ${outside.join(", ")}`);
+  const note = notes.filter(Boolean).join("; ");
+  writeFileSync(join(dir, "meta.json"), JSON.stringify({
+    model: id, argv: run.argv, exit: run.exit, signal: run.signal, timedOut: run.timedOut, timeoutS: run.timeoutS,
+    spawnError: run.spawnError, seconds: Number(run.seconds.toFixed(1)), outcome: c.outcome, note, usage: c.usage,
+    tests: scored && { passed: scored.passed, total: scored.total },
+    firstBlockTests: firstScored && { passed: firstScored.passed, total: firstScored.total },
+    workspaceChanges: run.workspaceChanges, outsideWorkspace: outside,
+  }, null, 2) + "\n");
+  appendFileSync(summary, `| ${cell(id)} | ${c.outcome} | ${tests} | ${run.seconds.toFixed(1)} | ${cell(c.usage.join(", "))} | ${cell(note)} |\n`);
+  process.stdout.write(`run-probe: ${id}: ${c.outcome}${tests ? ` ${tests}` : ""} (${run.seconds.toFixed(1)} s)${note ? `: ${note}` : ""}\n`);
+}
+
+// A broken oracle makes every result meaningless: it must pass the repo's decoder and fail an empty module.
+function proveOracle() {
+  const ref = score(referenceModule());
+  const empty = score("");
+  if (ref.total === 0 || ref.passed !== ref.total || empty.passed !== 0) {
+    fail(`oracle broken: reference ${ref.passed}/${ref.total}, empty module ${empty.passed}/${empty.total}; no model called`);
+  }
+  return `reference decoder ${ref.passed}/${ref.total}, empty module ${empty.passed}/${empty.total}`;
+}
+
+const SUMMARY_TABLE = ["| model | outcome | tests passed | seconds | tokens and cost | note |", "|---|---|---|---|---|---|"];
+
+// Re-derives every model's outcome and score in a finished run from its saved stdout.txt and meta.json, with this
+// version of the classifier and oracle. Calls no model. The previous summary.md is kept as summary-<n>.md.
+function rescore(runDir) {
+  const summary = join(runDir, "summary.md");
+  if (!existsSync(summary)) fail(`no summary.md in ${runDir}`);
+  const proof = proveOracle();
+  const old = readFileSync(summary, "utf8");
+  const ids = old.split("\n").filter((l) => /^\| [^-|]/.test(l) && !l.startsWith("| model |")).map((l) => l.split(" | ")[0].slice(2));
+  let n = 1;
+  while (existsSync(join(runDir, `summary-${n}.md`))) n++;
+  writeFileSync(join(runDir, `summary-${n}.md`), old);
+  const header = old.slice(0, old.indexOf(SUMMARY_TABLE[0])).trimEnd().split("\n")
+    .filter((l) => !l.startsWith("- Rescored "));
+  writeFileSync(summary, [
+    ...header,
+    `- Rescored ${new Date().toISOString().replace(/\.\d+Z$/, "Z")} by \`probe/run-probe --rescore\` from each model's saved stdout.txt, calling no model (previous summary: summary-${n}.md); oracle proof: ${proof}`,
+    "", ...SUMMARY_TABLE, "",
+  ].join("\n"));
+  for (const id of ids) {
+    const dir = join(runDir, id);
+    const meta = JSON.parse(readFileSync(join(dir, "meta.json"), "utf8"));
+    const timeoutS = meta.timeoutS ?? Number(/timeout after (\d+) s/.exec(meta.note)?.[1] ?? NaN);
+    record(dir, id, {
+      ...meta, timeoutS, stdout: readFileSync(join(dir, "stdout.txt"), "utf8"),
+      stderr: readFileSync(join(dir, "stderr.txt"), "utf8"),
+    }, summary);
+  }
+  process.stdout.write(`run-probe: done, ${summary}\n`);
+}
+
 async function probe(opts) {
   const capture = resolve(opts.capture ?? FIXTURE_CAPTURE);
   if (!existsSync(capture) || !statSync(capture).isFile()) fail(`no capture at ${capture}`);
@@ -300,13 +446,7 @@ async function probe(opts) {
   const models = opts.models.length ? opts.models : DEFAULT_MODELS;
   const timeoutS = opts.timeout ?? DEFAULT_TIMEOUT_S;
 
-  // A broken oracle makes every result meaningless: it must pass the repo's decoder and fail an empty module.
-  const ref = score(referenceModule());
-  const empty = score("");
-  if (ref.total === 0 || ref.passed !== ref.total || empty.passed !== 0) {
-    fail(`oracle broken: reference ${ref.passed}/${ref.total}, empty module ${empty.passed}/${empty.total}; no model called`);
-  }
-
+  const proof = proveOracle();
   const outRoot = resolve(opts.out ?? join(ROOT, "probe/results"));
   mkdirSync(outRoot, { recursive: true });
   const stamp = new Date().toISOString().replace(/\.\d+Z$/, "Z").replace(/:/g, "-");
@@ -325,11 +465,8 @@ async function probe(opts) {
     "",
     `- Capture given to the models: \`${shown(capture)}\` (sha256 ${sha256(readFileSync(capture))})`,
     `- agent ${agentVersion}: \`agent ${AGENT_FLAGS.join(" ")} --model <id> "$(cat TASK.md)"\`, run from a fresh temp copy of the fixture, ${timeoutS} s timeout, no retries`,
-    `- Oracle: \`probe/oracle/platter-decoder.test.mjs\` (${ref.total} tests) on \`captures/2026-10-19-quick/platter.jsonl\`; proof before any model ran: reference decoder ${ref.passed}/${ref.total}, empty module ${empty.passed}/${empty.total}`,
-    "",
-    "| model | outcome | tests passed | seconds | tokens and cost | note |",
-    "|---|---|---|---|---|---|",
-    "",
+    `- Oracle: \`probe/oracle/platter-decoder.test.mjs\` (${oracleTotal()} tests) on \`captures/2026-10-19-quick/platter.jsonl\`; proof before any model ran: ${proof}`,
+    "", ...SUMMARY_TABLE, "",
   ].join("\n"));
   process.stdout.write(`run-probe: ${runDir}\n`);
 
@@ -353,35 +490,7 @@ async function probe(opts) {
     }
     writeFileSync(join(dir, "stdout.txt"), run.stdout);
     writeFileSync(join(dir, "stderr.txt"), run.stderr);
-    const c = classify(run);
-    let tests = "";
-    let scored = null;
-    if (c.outcome === "answered") {
-      writeFileSync(join(dir, "decoder.mjs"), c.code);
-      scored = score(c.code);
-      writeFileSync(join(dir, "oracle.tap"), scored.tap);
-      tests = `${scored.passed}/${scored.total}`;
-    }
-    let firstScored = null;
-    if (c.first !== null && c.first !== undefined) {
-      writeFileSync(join(dir, "decoder-first-block.mjs"), c.first);
-      firstScored = score(c.first);
-      writeFileSync(join(dir, "oracle-first-block.tap"), firstScored.tap);
-    }
-    if (c.text !== undefined) writeFileSync(join(dir, "reply.md"), c.text);
-    const notes = [c.note];
-    if (firstScored) notes.push(`first block ${firstScored.passed}/${firstScored.total}`);
-    if (scored?.timedOut || firstScored?.timedOut) notes.push(`an oracle run was killed after ${CHECK_TIMEOUT_S} s`);
-    if (run.workspaceChanges.length) notes.push(`workspace changed: ${run.workspaceChanges.join(", ")}`);
-    const note = notes.filter(Boolean).join("; ");
-    writeFileSync(join(dir, "meta.json"), JSON.stringify({
-      model: id, argv: run.argv, exit: run.exit, signal: run.signal, timedOut: run.timedOut, spawnError: run.spawnError,
-      seconds: Number(run.seconds.toFixed(1)), outcome: c.outcome, note, usage: c.usage,
-      tests: scored && { passed: scored.passed, total: scored.total },
-      firstBlockTests: firstScored && { passed: firstScored.passed, total: firstScored.total }, workspaceChanges: run.workspaceChanges,
-    }, null, 2) + "\n");
-    appendFileSync(summary, `| ${cell(id)} | ${c.outcome} | ${tests} | ${run.seconds.toFixed(1)} | ${cell(c.usage.join(", "))} | ${cell(note)} |\n`);
-    process.stdout.write(`run-probe: ${id}: ${c.outcome}${tests ? ` ${tests}` : ""} (${run.seconds.toFixed(1)} s)${note ? `: ${note}` : ""}\n`);
+    record(dir, id, run, summary);
   }
   process.stdout.write(`run-probe: done, ${summary}\n`);
 }
@@ -395,5 +504,6 @@ async function probe(opts) {
     process.stdout.write(`oracle: ${s.passed}/${s.total} passed${s.timedOut ? ` (killed after ${CHECK_TIMEOUT_S} s)` : ""}\n`);
     process.exit(s.passed === s.total ? 0 : 1);
   }
-  await probe(opts);
+  if (opts.rescore !== null) rescore(resolve(opts.rescore));
+  else await probe(opts);
 }

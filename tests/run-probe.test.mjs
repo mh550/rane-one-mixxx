@@ -37,8 +37,21 @@ const ref = fs.readFileSync(process.env.STUB_REF, "utf8");
 const out = (result) => console.log(JSON.stringify({ type: "result", subtype: "success", is_error: false, result,
   usage: { inputTokens: 11, outputTokens: 22 } }));
 switch (model) {
-  case "stub-answer": out("Here it is.\\n\\n\`\`\`javascript\\n" + ref + "\`\`\`\\n\\nLayout: ..."); break;
+  case "stub-answer": {
+    const sid = "stub-session-1";
+    const tdir = require("node:path").join(process.env.HOME, ".cursor/projects/tmp-stub/agent-transcripts", sid);
+    fs.mkdirSync(tdir, { recursive: true });
+    const call = (name, input) => JSON.stringify({ role: "assistant", message: { content: [{ type: "tool_use", name, input }] } });
+    fs.writeFileSync(require("node:path").join(tdir, sid + ".jsonl"), [
+      call("ReadFile", { path: process.cwd() + "/TASK.md" }), call("ReadFile", { path: "/etc/hostname" }),
+      call("rg", { pattern: "x", path: process.env.STUB_ROOT + "/mapping" }), call("Glob", { glob_pattern: "*" }),
+    ].join("\\n") + "\\n");
+    console.log(JSON.stringify({ type: "result", is_error: false, session_id: sid, usage: { inputTokens: 11, outputTokens: 22 },
+      result: "Here it is.\\n\\n\`\`\`javascript\\n" + ref + "\`\`\`\\n\\nLayout: ..." }));
+    break;
+  }
   case "stub-two-blocks": out("\`\`\`js\\nexport {};\\n\`\`\`\\nFixed:\\n\`\`\`javascript\\n" + ref + "\`\`\`\\n"); break;
+  case "stub-joined": out("Reading the capture now.\`\`\`javascript\\n" + ref + "\`\`\`Layout: the CC is ..."); break;
   case "stub-prose": out("I can't help with that."); break;
   case "stub-fail": process.stderr.write("Cannot use this model: stub-fail\\n"); process.exit(1);
   case "stub-notjson": console.log("hello"); break;
@@ -57,7 +70,7 @@ function setup() {
   const calls = join(dir, "calls.jsonl");
   const env = Object.fromEntries(Object.entries(process.env)
     .filter(([k]) => !/^(MIXXX_DEV_|NULL_SINK_|NODE_TEST_CONTEXT$)/.test(k)));
-  Object.assign(env, { PATH: `${bin}:${process.env.PATH}`, TMPDIR: tmp, HOME: home, STUB_CALLS: calls, STUB_REF: join(dir, "ref.mjs") });
+  Object.assign(env, { PATH: `${bin}:${process.env.PATH}`, TMPDIR: tmp, HOME: home, STUB_CALLS: calls, STUB_REF: join(dir, "ref.mjs"), STUB_ROOT: ROOT.replace(/\/$/, "") });
   const run = (args) => spawnSync(RUN_PROBE, args, { encoding: "utf8", env, cwd: dir, timeout: 120_000 });
   const readCalls = () => (existsSync(calls) ? readFileSync(calls, "utf8").trim().split("\n").map((l) => JSON.parse(l)) : []);
   return { dir, tmp, out, run, readCalls };
@@ -66,7 +79,8 @@ function setup() {
 const BAD_ARGS = [["--bogus"], ["-x"], ["-"], ["--capture"], ["--capture", "--out"], ["--capture", "a", "--capture", "b"],
   ["--out"], ["--out", ""], ["--timeout"], ["--timeout", "0"], ["--timeout", "x"], ["--timeout", "1.5"], ["--timeout", "7201"],
   ["--timeout", "1", "--timeout", "2"], ["--score"], ["--score", "a.mjs", "m1"], ["--score", "a.mjs", "--timeout", "5"],
-  ["--score", "a.mjs", "--score", "b.mjs"], ["bad/id"], ["../x"], ["m1", "m1"], ["--help", "m1"], ["m1", "--help"]];
+  ["--score", "a.mjs", "--score", "b.mjs"], ["--rescore"], ["--rescore", "d", "m1"], ["--rescore", "d", "--score", "a.mjs"],
+  ["--rescore", "d", "--out", "o"], ["bad/id"], ["../x"], ["m1", "m1"], ["--help", "m1"], ["m1", "--help"]];
 
 for (const args of BAD_ARGS) {
   test(`run-probe ${JSON.stringify(args)} prints usage and exits 2, calling no agent`, () => {
@@ -90,7 +104,7 @@ test("each model runs once from a fresh temp copy of the fixture, with ask mode 
   const t = setup();
   const capture = join(t.dir, "small.jsonl");
   writeFileSync(capture, readFileSync(QUICK, "utf8").split("\n").slice(0, 10).join("\n") + "\n");
-  const models = ["stub-answer", "stub-two-blocks", "stub-prose", "stub-fail", "stub-notjson", "stub-write"];
+  const models = ["stub-answer", "stub-two-blocks", "stub-joined", "stub-prose", "stub-fail", "stub-notjson", "stub-write"];
   const r = t.run(["--out", t.out, "--capture", capture, ...models]);
   assert.equal(r.status, 0, r.stderr + r.stdout);
 
@@ -118,8 +132,12 @@ test("each model runs once from a fresh temp copy of the fixture, with ask mode 
   assert.equal(rows["stub-answer"][2], `${TOTAL}/${TOTAL}`);
   assert.equal(rows["stub-answer"][4], "usage.inputTokens=11, usage.outputTokens=22");
   assert.equal(readFileSync(join(runDir, "stub-answer/decoder.mjs"), "utf8"), REFERENCE, "the block is saved unchanged");
+  assert.equal(rows["stub-answer"][5], `tool calls outside the workspace: ReadFile /etc/hostname, rg ${ROOT.replace(/\/$/, "")}/mapping (IN THE REPO) |`);
+  assert.ok(existsSync(join(runDir, "stub-answer/transcript.jsonl")), "the transcript is copied in");
   assert.equal(rows["stub-two-blocks"][2], `${TOTAL}/${TOTAL}`, "the last block is scored");
   assert.match(rows["stub-two-blocks"][5], new RegExp(`2 JavaScript blocks, the last scored; first block 0/${TOTAL}`));
+  assert.equal(rows["stub-joined"][2], `${TOTAL}/${TOTAL}`, "a fence joined to the CLI's previous text segment opens");
+  assert.equal(readFileSync(join(runDir, "stub-joined/decoder.mjs"), "utf8"), REFERENCE);
   assert.equal(rows["stub-prose"][1], "no-code");
   assert.equal(readFileSync(join(runDir, "stub-prose/reply.md"), "utf8"), "I can't help with that.");
   assert.equal(rows["stub-fail"][1], "error");
@@ -129,6 +147,17 @@ test("each model runs once from a fresh temp copy of the fixture, with ask mode 
   assert.match(rows["stub-notjson"][5], /not a JSON object/);
   assert.equal(rows["stub-write"][1], "no-code");
   assert.match(rows["stub-write"][5], /1 code block\(s\), none tagged JavaScript; workspace changed: added decoder\.mjs/);
+
+  // --rescore re-derives the same table from the saved output, keeps the old summary and calls no model.
+  const rowsOf = (text) => text.split("\n").filter((l) => l.startsWith("| stub-"));
+  const re = t.run(["--rescore", runDir]);
+  assert.equal(re.status, 0, re.stderr);
+  assert.equal(t.readCalls().length, models.length, "no new agent call");
+  assert.equal(readFileSync(join(runDir, "summary-1.md"), "utf8"), summary);
+  const after = readFileSync(join(runDir, "summary.md"), "utf8");
+  assert.deepEqual(rowsOf(after), rowsOf(summary));
+  assert.match(after, /^- Rescored .* \(previous summary: summary-1\.md\)/m);
+  assert.deepEqual(readdirSync(t.tmp), []);
 });
 
 test("a model call that outlives --timeout is killed and classified as an error", () => {
