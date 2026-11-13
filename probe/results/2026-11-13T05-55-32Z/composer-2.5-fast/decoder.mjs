@@ -38,6 +38,7 @@ function readConfig(config) {
     WRAP_JUMP: DEFAULT_WRAP_JUMP,
   };
   if (!isPlainObject(config)) return out;
+
   const readInt = (key, min, max) => {
     try {
       const v = config[key];
@@ -47,12 +48,11 @@ function readConfig(config) {
         v === Math.trunc(v) &&
         v >= min &&
         v <= max
-      ) {
-        return v;
-      }
+      ) return v;
     } catch (_) {}
     return undefined;
   };
+
   const readFinite = (key, min) => {
     try {
       const v = config[key];
@@ -60,6 +60,7 @@ function readConfig(config) {
     } catch (_) {}
     return undefined;
   };
+
   const cs = readInt('ccStatus', 0x80, 0xff);
   if (cs !== undefined) out.ccStatus = cs;
   const cc = readInt('cc', 0, 127);
@@ -72,6 +73,7 @@ function readConfig(config) {
   if (tg !== undefined) out.TIMER_GAP_MAX_US = tg;
   const wj = readFinite('WRAP_JUMP', 0);
   if (wj !== undefined && wj > 0) out.WRAP_JUMP = wj;
+
   return out;
 }
 
@@ -117,10 +119,9 @@ export function createDecoder(config) {
 
   let hostOffset = 0;
   let lastInputHost = null;
-  let decoderHost = null;
 
-  let rawCc0 = null;
   let ticks = 0;
+  let lastCcRaw = null;
   let pending = null;
 
   let havePb = false;
@@ -147,24 +148,22 @@ export function createDecoder(config) {
     }
     if (lastInputHost === null) {
       lastInputHost = hostTimeUs;
-      decoderHost = hostTimeUs;
-      return decoderHost;
+      return hostTimeUs;
     }
     if (hostTimeUs < lastInputHost) {
       hostOffset += lastInputHost - hostTimeUs;
       stats.clockSteps++;
     }
     lastInputHost = hostTimeUs;
-    decoderHost = hostTimeUs + hostOffset;
-    return decoderHost;
+    return hostTimeUs + hostOffset;
   }
 
   function makeSample(t, tm, host, untrusted) {
     stats.samples++;
-  if (tm === null) stats.nullTimers++;
-    const sample = { ticks: t, timer: tm, hostTimeUs: host };
-    if (untrusted) sample.untrusted = true;
-    return sample;
+    if (tm === null) stats.nullTimers++;
+    const s = { ticks: t, timer: tm, hostTimeUs: host };
+    if (untrusted) s.untrusted = true;
+    return s;
   }
 
   function releasePendingNull() {
@@ -174,40 +173,42 @@ export function createDecoder(config) {
     return s;
   }
 
-  function applyPitchBend(pbVal, host) {
-    let sampleUntrusted = false;
-    let thisUntimed = false;
-
+  function advancePitchBend(pbVal, host) {
     if (!havePb) {
       havePb = true;
       lastPbVal = pbVal;
       lastPbHost = host;
-      return { sampleUntrusted: false, tickMove: 0 };
+      return { untimed: false, badUntimed: false, pairedUntrusted: false };
     }
 
     const hostGap = host - lastPbHost;
     const ring = ringDelta(lastPbVal, pbVal, TIMER_MOD);
     const tickMove = Math.abs(ticks - lastPairedTicks);
 
+    let untimed = false;
+    let badUntimed = false;
+    let pairedUntrusted = false;
     let add = 0;
 
     if (isMarker(pbVal)) {
       stats.markers++;
       add = markerAdd(pbVal);
-      thisUntimed = true;
+      untimed = true;
     } else if (hostGap > cfg.TIMER_GAP_MAX_US) {
       stats.untrustedTimers++;
-      thisUntimed = true;
-      sampleUntrusted = true;
+      untimed = true;
+      badUntimed = true;
+      pairedUntrusted = true;
       add = -1;
     } else if (ring === 0) {
       stats.timerErrors++;
-      thisUntimed = true;
-      sampleUntrusted = true;
+      untimed = true;
+      badUntimed = true;
+      pairedUntrusted = true;
       add = -1;
     } else if (taint) {
-      thisUntimed = true;
-      if (taintBad) sampleUntrusted = true;
+      untimed = true;
+      if (taintBad) pairedUntrusted = true;
       add = -1;
     } else if (
       tickMove >= 1 &&
@@ -220,8 +221,9 @@ export function createDecoder(config) {
       const prevRate = prevPbDelta / prevPbTickMove;
       if (countsPerTick <= prevRate / cfg.WRAP_JUMP) {
         stats.untrustedTimers++;
-        thisUntimed = true;
-        sampleUntrusted = true;
+        untimed = true;
+        badUntimed = true;
+        pairedUntrusted = true;
         add = -1;
       } else {
         add = ring;
@@ -231,20 +233,29 @@ export function createDecoder(config) {
     }
 
     if (add === -1) {
-      timer -= 1;
+      timer += -1;
     } else if (add > 0) {
       timer += add;
     }
 
-    prevPbTimed = !thisUntimed && add > 0;
-    prevPbDelta = prevPbTimed ? ring : 0;
-    prevPbTickMove = prevPbTimed ? tickMove : 0;
+    const timed = !untimed && add > 0;
+    prevPbTimed = timed;
+    prevPbDelta = timed ? ring : 0;
+    prevPbTickMove = timed ? tickMove : 0;
     prevPbHostGap = hostGap;
 
     lastPbVal = pbVal;
     lastPbHost = host;
 
-    return { sampleUntrusted, tickMove };
+    return { untimed, badUntimed, pairedUntrusted };
+  }
+
+  function noteOrphanDrop(meta) {
+    stats.orphanPitchBends++;
+    if (meta.untimed) {
+      taint = true;
+      if (meta.badUntimed) taintBad = true;
+    }
   }
 
   return {
@@ -271,110 +282,46 @@ export function createDecoder(config) {
         const host = adjustHost(hostTimeUs);
         let out = null;
 
-        if (rawCc0 === null) {
-          rawCc0 = d2;
+        if (pending) out = releasePendingNull();
+
+        if (lastCcRaw === null) {
+          ticks = 0;
+          lastCcRaw = d2;
         } else {
-          ticks += tickDelta(rawCc0 === null ? d2 : (function () {
-            const td = tickDelta(
-              pending ? pending.lastRaw : rawCc0,
-              d2
-            );
-            return td;
-          })());
+          ticks += tickDelta(lastCcRaw, d2);
+          lastCcRaw = d2;
         }
 
-        const prevRaw =
-          pending !== null
-            ? pending.lastRaw
-            : rawCc0 === d2 && pending === null
-              ? rawCc0
-              : null;
-
-        let newTicks = ticks;
-        if (rawCc0 !== null) {
-          const ref = pending ? pending.lastRaw : rawCc0;
-          if (!(rawCc0 === d2 && !pending && stats.samples === 0)) {
-            // already accumulated above incorrectly — fix logic below
-          }
-        }
-
-        // Correct tick accumulation on each CC
-        if (pending === null && rawCc0 !== null && stats.samples + (pending ? 1 : 0) === 0) {
-          // first cc handled
-        }
-
-        return (function handleCc() {
-          let released = null;
-          if (pending) {
-            released = releasePendingNull();
-            out = released;
-          }
-
-          const baseRaw =
-            pending !== null
-              ? pending.lastRaw
-              : rawCc0;
-          if (baseRaw !== null) {
-            ticks += tickDelta(baseRaw, d2);
-          }
-          if (rawCc0 === null) {
-            rawCc0 = d2;
-            ticks = 0;
-          }
-
-          pending = {
-            ticks,
-            hostTimeUs: host,
-            lastRaw: d2,
-          };
-          return out;
-        })();
+        pending = { ticks, hostTimeUs: host };
+        return out;
       }
 
-      // pitch bend
       const host = adjustHost(hostTimeUs);
       const val = pbValue(d1, d2);
-      const pbInfo = applyPitchBend(val, host);
+      const meta = advancePitchBend(val, host);
 
-      let out = null;
-
-      if (pending) {
-        const gap = host - pending.hostTimeUs;
-        if (gap <= cfg.PAIR_WINDOW_US) {
-          out = makeSample(
-            pending.ticks,
-            havePb ? timer : 0,
-            pending.hostTimeUs,
-            pbInfo.sampleUntrusted
-          );
-          lastPairedTicks = pending.ticks;
-          taint = false;
-          taintBad = false;
-          pending = null;
-        } else {
-          stats.orphanPitchBends++;
-          out = releasePendingNull();
-          if (pbInfo.thisUntimed !== undefined) {
-            /* pb already applied */
-          }
-          if (applyPitchBendUntimedDrop()) {
-            /* noop placeholder */
-          }
-          setTaintFromPb(pbInfo);
-        }
-      } else {
-        stats.orphanPitchBends++;
-        setTaintFromPb(pbInfo);
+      if (!pending) {
+        noteOrphanDrop(meta);
+        return null;
       }
 
-      return out;
-
-      function setTaintFromPb(info) {
-        if (info.thisUntimed) {
-          taint = true;
-          if (info.sampleUntrusted) taintBad = true;
-        }
+      const gap = host - pending.hostTimeUs;
+      if (gap > cfg.PAIR_WINDOW_US) {
+        noteOrphanDrop(meta);
+        return releasePendingNull();
       }
+
+      const sample = makeSample(
+        pending.ticks,
+        timer,
+        pending.hostTimeUs,
+        meta.pairedUntrusted
+      );
+      lastPairedTicks = pending.ticks;
+      taint = false;
+      taintBad = false;
+      pending = null;
+      return sample;
     },
 
     flush(hostTimeUs) {

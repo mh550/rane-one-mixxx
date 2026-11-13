@@ -13,11 +13,14 @@
   "exit": 1,
   "signal": null,
   "timedOut": false,
+  "timeoutS": null,
   "spawnError": null,
   "seconds": 0.8,
   "outcome": "error",
   "note": "exit 1",
   "usage": [],
   "tests": null,
-  "workspaceChanges": []
+  "firstBlockTests": null,
+  "workspaceChanges": [],
+  "outsideWorkspace": null
 }

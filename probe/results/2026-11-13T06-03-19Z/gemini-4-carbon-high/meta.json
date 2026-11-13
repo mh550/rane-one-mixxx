@@ -1,0 +1,27 @@
+{
+  "model": "gemini-4-carbon-high",
+  "argv": [
+    "-p",
+    "--mode",
+    "ask",
+    "--trust",
+    "--output-format",
+    "json",
+    "--model",
+    "gemini-4-carbon-high",
+    "<TASK.md>"
+  ],
+  "exit": 143,
+  "signal": null,
+  "timedOut": true,
+  "timeoutS": 900,
+  "spawnError": null,
+  "seconds": 900.1,
+  "outcome": "error",
+  "note": "timeout after 900 s",
+  "usage": [],
+  "tests": null,
+  "firstBlockTests": null,
+  "workspaceChanges": [],
+  "outsideWorkspace": null
+}

@@ -1,0 +1,35 @@
+{
+  "model": "claude-opus-5-5-high",
+  "argv": [
+    "-p",
+    "--mode",
+    "ask",
+    "--trust",
+    "--output-format",
+    "json",
+    "--model",
+    "claude-opus-5-5-high",
+    "<TASK.md>"
+  ],
+  "exit": 0,
+  "signal": null,
+  "timedOut": false,
+  "timeoutS": null,
+  "spawnError": null,
+  "seconds": 397.7,
+  "outcome": "answered",
+  "note": "",
+  "usage": [
+    "usage.inputTokens=36",
+    "usage.outputTokens=38892",
+    "usage.cacheReadTokens=1058968",
+    "usage.cacheWriteTokens=132316"
+  ],
+  "tests": {
+    "passed": 24,
+    "total": 29
+  },
+  "firstBlockTests": null,
+  "workspaceChanges": [],
+  "outsideWorkspace": []
+}

@@ -1,0 +1,36 @@
+{
+  "model": "kimi-k3-max",
+  "argv": [
+    "-p",
+    "--mode",
+    "ask",
+    "--trust",
+    "--output-format",
+    "json",
+    "--model",
+    "kimi-k3-max",
+    "<TASK.md>"
+  ],
+  "exit": 0,
+  "signal": null,
+  "timedOut": false,
+  "timeoutS": null,
+  "spawnError": null,
+  "seconds": 453.3,
+  "outcome": "answered",
+  "note": "",
+  "usage": [
+    "usage.inputTokens=76021",
+    "usage.outputTokens=84433",
+    "usage.cacheReadTokens=852480",
+    "usage.cacheWriteTokens=0",
+    "usage.reasoningTokens=78378"
+  ],
+  "tests": {
+    "passed": 23,
+    "total": 29
+  },
+  "firstBlockTests": null,
+  "workspaceChanges": [],
+  "outsideWorkspace": []
+}
