@@ -1,0 +1,37 @@
+{
+  "model": "composer-2.5",
+  "argv": [
+    "-p",
+    "--mode",
+    "ask",
+    "--trust",
+    "--output-format",
+    "json",
+    "--model",
+    "composer-2.5",
+    "<TASK.md>"
+  ],
+  "exit": 0,
+  "signal": null,
+  "timedOut": false,
+  "timeoutS": null,
+  "spawnError": null,
+  "seconds": 67.9,
+  "outcome": "answered",
+  "note": "tool calls outside the workspace: Grep /home/mh550/.cursor/projects/tmp-probe-composer-2-5-P7mzf6/agent-transcripts",
+  "usage": [
+    "usage.inputTokens=41304",
+    "usage.outputTokens=14495",
+    "usage.cacheReadTokens=466112",
+    "usage.cacheWriteTokens=0"
+  ],
+  "tests": {
+    "passed": 21,
+    "total": 29
+  },
+  "firstBlockTests": null,
+  "workspaceChanges": [],
+  "outsideWorkspace": [
+    "Grep /home/mh550/.cursor/projects/tmp-probe-composer-2-5-P7mzf6/agent-transcripts"
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "model": "composer-2.5-fast",
+  "argv": [
+    "-p",
+    "--mode",
+    "ask",
+    "--output-format",
+    "json",
+    "--model",
+    "composer-2.5-fast",
+    "<TASK.md>"
+  ],
+  "exit": 1,
+  "signal": null,
+  "timedOut": false,
+  "timeoutS": null,
+  "spawnError": null,
+  "seconds": 0.8,
+  "outcome": "error",
+  "note": "exit 1",
+  "usage": [],
+  "tests": null,
+  "firstBlockTests": null,
+  "workspaceChanges": [],
+  "outsideWorkspace": null
+}

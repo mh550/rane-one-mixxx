@@ -1,0 +1,611 @@
+TAP version 13
+# Subtest: CC 6 unwraps mod 128: 127 → 0 is +1, 0 → 127 is -1, 126 → 1 is +3, 1 → 126 is -3
+not ok 1 - CC 6 unwraps mod 128: 127 → 0 is +1, 0 → 127 is -1, 126 → 1 is +3, 1 → 126 is -3
+  ---
+  duration_ms: 2.711523
+  type: 'test'
+  location: '/tmp/probe-check-6XRA3a/platter-decoder.test.mjs:35:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    null !== 1
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 1
+  actual: ~
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///tmp/probe-check-6XRA3a/platter-decoder.test.mjs:36:10)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.start (node:internal/test_runner/test:1262:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17)
+  ...
+# Subtest: a CC step is signed in [-64, 63]: +63 stays +63, +64 reads as -64
+not ok 2 - a CC step is signed in [-64, 63]: +63 stays +63, +64 reads as -64
+  ---
+  duration_ms: 0.252627
+  type: 'test'
+  location: '/tmp/probe-check-6XRA3a/platter-decoder.test.mjs:42:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    null !== 63
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 63
+  actual: ~
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///tmp/probe-check-6XRA3a/platter-decoder.test.mjs:43:10)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+  ...
+# Subtest: ticks accumulate from the first CC, which reads 0
+not ok 3 - ticks accumulate from the first CC, which reads 0
+  ---
+  duration_ms: 0.982205
+  type: 'test'
+  location: '/tmp/probe-check-6XRA3a/platter-decoder.test.mjs:48:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    null !== 2
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 2
+  actual: ~
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///tmp/probe-check-6XRA3a/platter-decoder.test.mjs:51:10)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: the timestamp unwraps unsigned mod 16384: 16383 → 0 is +1, and wraps keep counting up
+not ok 4 - the timestamp unwraps unsigned mod 16384: 16383 → 0 is +1, and wraps keep counting up
+  ---
+  duration_ms: 0.296166
+  type: 'test'
+  location: '/tmp/probe-check-6XRA3a/platter-decoder.test.mjs:57:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    0 !== 1
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 1
+  actual: 0
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///tmp/probe-check-6XRA3a/platter-decoder.test.mjs:58:10)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: 0 → 16383 is -1 and 16382 is -2: saturation markers, counted
+not ok 5 - 0 → 16383 is -1 and 16382 is -2: saturation markers, counted
+  ---
+  duration_ms: 0.224542
+  type: 'test'
+  location: '/tmp/probe-check-6XRA3a/platter-decoder.test.mjs:63:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    1 !== -1
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: -1
+  actual: 1
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///tmp/probe-check-6XRA3a/platter-decoder.test.mjs:65:10)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: the first pitch bend is the reference (timer 0) and the timer is a plain cumulative counter
+not ok 6 - the first pitch bend is the reference (timer 0) and the timer is a plain cumulative counter
+  ---
+  duration_ms: 0.188173
+  type: 'test'
+  location: '/tmp/probe-check-6XRA3a/platter-decoder.test.mjs:73:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    a marker adds -1 to the running count
+    
+    2823 !== 2821
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 2821
+  actual: 2823
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///tmp/probe-check-6XRA3a/platter-decoder.test.mjs:77:10)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: a timestamp that did not advance is an unwrap error: counted, and it adds the -1 marker
+ok 7 - a timestamp that did not advance is an unwrap error: counted, and it adds the -1 marker
+  ---
+  duration_ms: 0.197326
+  type: 'test'
+  ...
+# Subtest: a pitch bend with no preceding CC is dropped and counted
+ok 8 - a pitch bend with no preceding CC is dropped and counted
+  ---
+  duration_ms: 0.198546
+  type: 'test'
+  ...
+# Subtest: a pitch bend more than 2 ms after its CC is dropped; the CC comes out with timer null
+not ok 9 - a pitch bend more than 2 ms after its CC is dropped; the CC comes out with timer null
+  ---
+  duration_ms: 0.212493
+  type: 'test'
+  location: '/tmp/probe-check-6XRA3a/platter-decoder.test.mjs:99:1'
+  failureType: 'testCodeFailure'
+  error: 'applyPitchBendUntimedDrop is not defined'
+  code: 'ERR_TEST_FAILURE'
+  name: 'ReferenceError'
+  stack: |-
+    Object.feed (file:///tmp/probe-check-6XRA3a/decoder.mjs:360:11)
+    TestContext.<anonymous> (file:///tmp/probe-check-6XRA3a/platter-decoder.test.mjs:103:30)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: a pitch bend exactly 2 ms after its CC still pairs
+not ok 10 - a pitch bend exactly 2 ms after its CC still pairs
+  ---
+  duration_ms: 0.647932
+  type: 'test'
+  location: '/tmp/probe-check-6XRA3a/platter-decoder.test.mjs:109:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+      {
+        hostTimeUs: 10000,
+    +   ticks: null,
+    -   ticks: 2,
+        timer: 2822
+      }
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    ticks: 2
+    timer: 2822
+    hostTimeUs: 10000
+  actual:
+    ticks: ~
+    timer: 2822
+    hostTimeUs: 10000
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///tmp/probe-check-6XRA3a/platter-decoder.test.mjs:113:10)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: a dropped pitch bend still moves the device clock on, so later timers keep the device's time
+not ok 11 - a dropped pitch bend still moves the device clock on, so later timers keep the device's time
+  ---
+  duration_ms: 0.160886
+  type: 'test'
+  location: '/tmp/probe-check-6XRA3a/platter-decoder.test.mjs:117:1'
+  failureType: 'testCodeFailure'
+  error: 'applyPitchBendUntimedDrop is not defined'
+  code: 'ERR_TEST_FAILURE'
+  name: 'ReferenceError'
+  stack: |-
+    Object.feed (file:///tmp/probe-check-6XRA3a/decoder.mjs:360:11)
+    TestContext.<anonymous> (file:///tmp/probe-check-6XRA3a/platter-decoder.test.mjs:121:7)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: two CCs without a pitch bend give two samples with timer null
+not ok 12 - two CCs without a pitch bend give two samples with timer null
+  ---
+  duration_ms: 3.519585
+  type: 'test'
+  location: '/tmp/probe-check-6XRA3a/platter-decoder.test.mjs:127:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+      {
+        hostTimeUs: 1000,
+    +   ticks: null,
+    -   ticks: 2,
+        timer: null
+      }
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    ticks: 2
+    timer: ~
+    hostTimeUs: 1000
+  actual:
+    ticks: ~
+    timer: ~
+    hostTimeUs: 1000
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///tmp/probe-check-6XRA3a/platter-decoder.test.mjs:132:10)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: after a null-timer sample the next pair's delta is taken from the last pitch bend seen
+not ok 13 - after a null-timer sample the next pair's delta is taken from the last pitch bend seen
+  ---
+  duration_ms: 0.26425
+  type: 'test'
+  location: '/tmp/probe-check-6XRA3a/platter-decoder.test.mjs:138:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+      {
+        hostTimeUs: 2000,
+    +   ticks: null,
+    -   ticks: 4,
+        timer: 5644
+      }
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    ticks: 4
+    timer: 5644
+    hostTimeUs: 2000
+  actual:
+    ticks: ~
+    timer: 5644
+    hostTimeUs: 2000
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///tmp/probe-check-6XRA3a/platter-decoder.test.mjs:143:10)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: flush emits a pending CC only once it is older than the pair window; pending() tracks it
+ok 14 - flush emits a pending CC only once it is older than the pair window; pending() tracks it
+  ---
+  duration_ms: 0.129759
+  type: 'test'
+  ...
+# Subtest: a real delta after a host gap over 20 ms is untrusted: counted, adds -1, keeps the raw reference
+ok 15 - a real delta after a host gap over 20 ms is untrusted: counted, adds -1, keeps the raw reference
+  ---
+  duration_ms: 0.123602
+  type: 'test'
+  ...
+# Subtest: config selects the deck's channel and CC and overrides the windows; config is not mutated
+not ok 16 - config selects the deck's channel and CC and overrides the windows; config is not mutated
+  ---
+  duration_ms: 0.208202
+  type: 'test'
+  location: '/tmp/probe-check-6XRA3a/platter-decoder.test.mjs:173:1'
+  failureType: 'testCodeFailure'
+  error: 'applyPitchBendUntimedDrop is not defined'
+  code: 'ERR_TEST_FAILURE'
+  name: 'ReferenceError'
+  stack: |-
+    Object.feed (file:///tmp/probe-check-6XRA3a/decoder.mjs:360:11)
+    TestContext.<anonymous> (file:///tmp/probe-check-6XRA3a/platter-decoder.test.mjs:182:30)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: a bad config falls back to the defaults
+ok 17 - a bad config falls back to the defaults
+  ---
+  duration_ms: 0.21102
+  type: 'test'
+  ...
+# Subtest: malformed input returns null without throwing, is counted, and leaves the state untouched
+not ok 18 - malformed input returns null without throwing, is counted, and leaves the state untouched
+  ---
+  duration_ms: 0.338714
+  type: 'test'
+  location: '/tmp/probe-check-6XRA3a/platter-decoder.test.mjs:193:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+      {
+        hostTimeUs: 2000,
+    +   ticks: null,
+    -   ticks: 2,
+        timer: 1411
+      }
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    ticks: 2
+    timer: 1411
+    hostTimeUs: 2000
+  actual:
+    ticks: ~
+    timer: 1411
+    hostTimeUs: 2000
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///tmp/probe-check-6XRA3a/platter-decoder.test.mjs:224:10)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: stats() is a copy with every counter
+ok 19 - stats() is a copy with every counter
+  ---
+  duration_ms: 0.099735
+  type: 'test'
+  ...
+# Subtest: a marker or untrusted delta on a dropped pitch bend leaves the next sample untimed
+not ok 20 - a marker or untrusted delta on a dropped pitch bend leaves the next sample untimed
+  ---
+  duration_ms: 0.223738
+  type: 'test'
+  location: '/tmp/probe-check-6XRA3a/platter-decoder.test.mjs:239:1'
+  failureType: 'testCodeFailure'
+  error: "timer 1413 must not rise above the previous sample's 0"
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///tmp/probe-check-6XRA3a/platter-decoder.test.mjs:245:10)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: a sample whose timer was not trusted says so (untrusted: true); a marker's sample doesn't (M4-05, D23)
+not ok 21 - a sample whose timer was not trusted says so (untrusted: true); a marker's sample doesn't (M4-05, D23)
+  ---
+  duration_ms: 0.238553
+  type: 'test'
+  location: '/tmp/probe-check-6XRA3a/platter-decoder.test.mjs:262:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+      {
+        hostTimeUs: 30000,
+    +   ticks: null,
+    -   ticks: 2,
+        timer: -1,
+        untrusted: true
+      }
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    ticks: 2
+    timer: -1
+    hostTimeUs: 30000
+    untrusted: true
+  actual:
+    ticks: ~
+    timer: -1
+    hostTimeUs: 30000
+    untrusted: true
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///tmp/probe-check-6XRA3a/platter-decoder.test.mjs:265:10)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: a zero timestamp delta after a host gap over 20 ms is untrusted, not an unwrap error
+ok 22 - a zero timestamp delta after a host gap over 20 ms is untrusted, not an unwrap error
+  ---
+  duration_ms: 0.106403
+  type: 'test'
+  ...
+# Subtest: a host clock stepping backwards is absorbed: counted, and time carries on from where it was (D21)
+not ok 23 - a host clock stepping backwards is absorbed: counted, and time carries on from where it was (D21)
+  ---
+  duration_ms: 0.202428
+  type: 'test'
+  location: '/tmp/probe-check-6XRA3a/platter-decoder.test.mjs:290:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+      {
+        hostTimeUs: 5000000,
+    +   ticks: null,
+    -   ticks: 2,
+        timer: 2822
+      }
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    ticks: 2
+    timer: 2822
+    hostTimeUs: 5000000
+  actual:
+    ticks: ~
+    timer: 2822
+    hostTimeUs: 5000000
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///tmp/probe-check-6XRA3a/platter-decoder.test.mjs:294:10)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: a config whose getters throw falls back to the defaults instead of throwing
+not ok 24 - a config whose getters throw falls back to the defaults instead of throwing
+  ---
+  duration_ms: 0.126276
+  type: 'test'
+  location: '/tmp/probe-check-6XRA3a/platter-decoder.test.mjs:306:1'
+  failureType: 'testCodeFailure'
+  error: 'boom'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    Object.get (file:///tmp/probe-check-6XRA3a/platter-decoder.test.mjs:307:46)
+    Proxy.toString (<anonymous>)
+    isPlainObject (file:///tmp/probe-check-6XRA3a/decoder.mjs:27:31)
+    readConfig (file:///tmp/probe-check-6XRA3a/decoder.mjs:40:8)
+    Object.createDecoder (file:///tmp/probe-check-6XRA3a/decoder.mjs:105:15)
+    TestContext.<anonymous> (file:///tmp/probe-check-6XRA3a/platter-decoder.test.mjs:308:17)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+  ...
+# Subtest: two decoders share no state
+ok 25 - two decoders share no state
+  ---
+  duration_ms: 0.088009
+  type: 'test'
+  ...
+# Subtest: the quick capture decodes to 29323 samples, its net ticks and zero timer unwrap errors
+not ok 26 - the quick capture decodes to 29323 samples, its net ticks and zero timer unwrap errors
+  ---
+  duration_ms: 335.684762
+  type: 'test'
+  location: '/tmp/probe-check-6XRA3a/platter-decoder.test.mjs:323:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    null !== 43547
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 43547
+  actual: ~
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///tmp/probe-check-6XRA3a/platter-decoder.test.mjs:353:10)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: a timestamp wrap hidden by a run of lost pairs under TIMER_GAP_MAX_US is untrusted, not timed
+not ok 27 - a timestamp wrap hidden by a run of lost pairs under TIMER_GAP_MAX_US is untrusted, not timed
+  ---
+  duration_ms: 0.34724
+  type: 'test'
+  location: '/tmp/probe-check-6XRA3a/platter-decoder.test.mjs:383:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    5 lost pairs
+    + actual - expected
+    
+    + undefined
+    - true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///tmp/probe-check-6XRA3a/platter-decoder.test.mjs:389:12)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: a real speed change after a host gap stays timed: 1.4x faster after 7 ms, or 3x slower
+ok 28 - a real speed change after a host gap stays timed: 1.4x faster after 7 ms, or 3x slower
+  ---
+  duration_ms: 0.184475
+  type: 'test'
+  ...
+# Subtest: now(hostTimeUs) returns the absorbed host clock: a 1 s step back carries on from the last time
+ok 29 - now(hostTimeUs) returns the absorbed host clock: a 1 s step back carries on from the last time
+  ---
+  duration_ms: 0.135184
+  type: 'test'
+  ...
+1..29
+# tests 29
+# suites 0
+# pass 10
+# fail 19
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 368.695239

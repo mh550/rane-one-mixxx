@@ -1,0 +1,38 @@
+{
+  "model": "composer-2.5-fast",
+  "argv": [
+    "-p",
+    "--mode",
+    "ask",
+    "--trust",
+    "--output-format",
+    "json",
+    "--model",
+    "composer-2.5-fast",
+    "<TASK.md>"
+  ],
+  "exit": 0,
+  "signal": null,
+  "timedOut": false,
+  "timeoutS": null,
+  "spawnError": null,
+  "seconds": 131.5,
+  "outcome": "answered",
+  "note": "3 JavaScript blocks, the last scored; first block 10/29",
+  "usage": [
+    "usage.inputTokens=41798",
+    "usage.outputTokens=22356",
+    "usage.cacheReadTokens=413120",
+    "usage.cacheWriteTokens=0"
+  ],
+  "tests": {
+    "passed": 21,
+    "total": 29
+  },
+  "firstBlockTests": {
+    "passed": 10,
+    "total": 29
+  },
+  "workspaceChanges": [],
+  "outsideWorkspace": []
+}
