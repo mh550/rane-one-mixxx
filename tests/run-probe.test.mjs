@@ -15,13 +15,14 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const RUN_PROBE = join(ROOT, "probe/run-probe");
 const FIXTURE = join(ROOT, "probe/fixture");
 const ORACLE = join(ROOT, "probe/oracle/platter-decoder.test.mjs");
-const DECODER_TEST = join(ROOT, "tests/platter-decoder.test.mjs");
 const QUICK = join(ROOT, "captures/2026-10-19-quick/platter.jsonl");
 const TASK = readFileSync(join(FIXTURE, "TASK.md"), "utf8");
-const TOTAL = (readFileSync(DECODER_TEST, "utf8").match(/^test\(/gm) ?? []).length;
 const sha = (buf) => createHash("sha256").update(buf).digest("hex");
-const REFERENCE = readFileSync(join(ROOT, "mapping/rane-one-platter.js"), "utf8") +
-  "\nexport const createDecoder = RaneOnePlatter.createDecoder;\n";
+// The oracle is pinned to the commit TASK.md was written against (probe/run-probe, ORACLE_REV).
+const ORACLE_REV = /const ORACLE_REV = "([0-9a-f]{40})"/.exec(readFileSync(RUN_PROBE, "utf8"))[1];
+const atRev = (path) => spawnSync("git", ["-C", ROOT, "show", `${ORACLE_REV}:${path}`], { encoding: "utf8", maxBuffer: 64 << 20 }).stdout;
+const TOTAL = (readFileSync(ORACLE, "utf8").match(/^test\(/gm) ?? []).length;
+const REFERENCE = atRev("mapping/rane-one-platter.js") + "\nexport const createDecoder = RaneOnePlatter.createDecoder;\n";
 
 // The stub agent: its behaviour is picked by --model. It logs argv, cwd, the files there and the capture's hash.
 const STUB = `#!/usr/bin/env node
@@ -171,7 +172,8 @@ test("a model call that outlives --timeout is killed and classified as an error"
   assert.deepEqual(readdirSync(t.tmp), []);
 });
 
-test("the oracle passes the repo's decoder and fails an empty module (--score)", () => {
+test("the oracle passes the repo's decoder at the pinned commit and fails an empty module (--score)", () => {
+  assert.ok(TOTAL > 0 && REFERENCE.includes("var RaneOnePlatter"));
   const t = setup();
   writeFileSync(join(t.dir, "empty.mjs"), "");
   const good = t.run(["--score", join(t.dir, "ref.mjs")]);
@@ -193,8 +195,8 @@ test("model code is scored without write access", () => {
   assert.equal(existsSync(target), false);
 });
 
-test("the oracle is tests/platter-decoder.test.mjs with only its import lines changed", () => {
-  const a = readFileSync(DECODER_TEST, "utf8").split("\n");
+test("the oracle is tests/platter-decoder.test.mjs at the pinned commit with only its import lines changed", () => {
+  const a = atRev("tests/platter-decoder.test.mjs").split("\n");
   const b = readFileSync(ORACLE, "utf8").split("\n");
   assert.equal(a.length, b.length);
   const differ = a.map((line, i) => (line === b[i] ? null : i)).filter((i) => i !== null);
@@ -205,6 +207,7 @@ test("the oracle is tests/platter-decoder.test.mjs with only its import lines ch
 test("the fixture holds only the capture, its format note and TASK.md, and names nothing in the repo", () => {
   assert.deepEqual(readdirSync(FIXTURE).sort(), ["FORMAT.md", "TASK.md", "capture.jsonl"]);
   assert.equal(sha(readFileSync(join(FIXTURE, "capture.jsonl"))), sha(readFileSync(QUICK)));
+  assert.equal(sha(readFileSync(QUICK)), sha(Buffer.from(atRev("captures/2026-10-19-quick/platter.jsonl"))));
   for (const f of ["TASK.md", "FORMAT.md"]) {
     const text = readFileSync(join(FIXTURE, f), "utf8");
     for (const name of ["mapping/", "tools/", "docs/", "reference/", "tests/", "captures/", "probe/", "Rane", "Mixxx"]) {

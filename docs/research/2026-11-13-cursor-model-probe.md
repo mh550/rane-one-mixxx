@@ -130,6 +130,13 @@ refusal.
    assembles a temp directory from those files, the repo's `tools/lib/jsonl.mjs` and `midi-parse.mjs`, and the
    quick capture. **Proof:** before any model is called, every probe run scores the repo's decoder (must pass every
    test) and an empty module (must pass none), and stops if either fails. This run: 29/29 and 0/29.
+   **The oracle is pinned to `134a0ef`,** the commit `TASK.md` was written against. M5-04, M5-07 and M5-08 landed on
+   `main` while this probe ran. They changed the decoder and its test (new counters `glitchMarkers` and
+   `maxShrink…`, the `MARKER_GLITCH_FRACTION` rule, census takes), none of which `TASK.md` gives. So the runner takes
+   the reference decoder, the JSONL reader and the quick capture from that commit with `git show`. The sync test
+   compares the oracle with the decoder test at that commit. Today's decoder scores 27/29 on the pinned oracle (its
+   extra stats keys). A probe against today's decoder would need a new `TASK.md` and a new pin (`ORACLE_REV` in
+   `probe/run-probe`).
 4. **Flags** (from `agent --help`): `-p` (print mode for scripts; on its own it "has access to all tools, including
    write and shell"), `--mode ask` (read-only Q&A, which is what keeps the model from writing or running anything),
    `--trust`, `--output-format json` and `--model <id>`. The prompt is `TASK.md`'s text as the last argument.
