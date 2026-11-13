@@ -4,7 +4,8 @@
 // the run mechanically (error, no-code or answered) and scores an answered module with the held-out oracle
 // (probe/oracle/: tests/platter-decoder.test.mjs with only its imports changed). The answer is scored exactly as the
 // model wrote it: nothing here edits, repairs or retries it, and no model judges another's output.
-// Before any model runs, the oracle must pass the repo's decoder and fail an empty module, or the probe stops.
+// Before any model runs, the oracle must pass the reference decoder (the repo's, at the commit the oracle is pinned
+// to) and fail an empty module, or the probe stops.
 // Model code runs under Node's permission model: it may read its check directory only, not write or spawn.
 // Report: docs/research/2026-11-13-cursor-model-probe.md.
 // Exit: 0 the probe ran (whatever the models did) or --score passed every test · 1 setup failed, the oracle is
@@ -23,16 +24,32 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const FIXTURE = join(ROOT, "probe/fixture");
 const FIXTURE_CAPTURE = join(FIXTURE, "capture.jsonl");
 const ORACLE_TEST = join(ROOT, "probe/oracle/platter-decoder.test.mjs");
-// The check directory: the oracle, its support module, the repo's JSONL reader, and the capture the oracle's
-// real-capture test is pinned to (its expected counts are this capture's, whatever capture the models were given).
-const CHECK_FILES = [
-  [ORACLE_TEST, "platter-decoder.test.mjs"],
-  [join(ROOT, "probe/oracle/support.mjs"), "support.mjs"],
-  [join(ROOT, "tools/lib/jsonl.mjs"), "jsonl.mjs"],
-  [join(ROOT, "tools/lib/midi-parse.mjs"), "midi-parse.mjs"],
-  [join(ROOT, "captures/2026-10-19-quick/platter.jsonl"), "platter.jsonl"],
+// The oracle is pinned to ORACLE_REV, the commit TASK.md was written against: the decoder test there (copied as
+// ORACLE_TEST with only its imports changed), and the reference decoder, JSONL reader and quick capture as they were
+// there. The decoder has moved on since (M5-07 and M5-08 added counters and rules TASK.md doesn't give), so the
+// current mapping/ is not the reference. The quick capture is what the oracle's real-capture test decodes, whatever
+// capture the models were given.
+const ORACLE_REV = "134a0efbeb30f8dc642c1fd74592d6b5e8779f1a";
+const AT_REV = { jsonl: "tools/lib/jsonl.mjs", midiParse: "tools/lib/midi-parse.mjs",
+  capture: "captures/2026-10-19-quick/platter.jsonl", decoder: "mapping/rane-one-platter.js" };
+const pinned = new Map();
+// The file at ORACLE_REV, from git (cached).
+function atRev(path) {
+  if (!pinned.has(path)) {
+    const r = spawnSync("git", ["-C", ROOT, "show", `${ORACLE_REV}:${path}`], { maxBuffer: 64 * 1024 * 1024 });
+    if (r.status !== 0) fail(`cannot read ${path} at ${ORACLE_REV.slice(0, 7)} from git: ${r.error?.code ?? r.stderr}`);
+    pinned.set(path, r.stdout);
+  }
+  return pinned.get(path);
+}
+// The check directory: name → contents.
+const checkFiles = () => [
+  ["platter-decoder.test.mjs", readFileSync(ORACLE_TEST)],
+  ["support.mjs", readFileSync(join(ROOT, "probe/oracle/support.mjs"))],
+  ["jsonl.mjs", atRev(AT_REV.jsonl)],
+  ["midi-parse.mjs", atRev(AT_REV.midiParse)],
+  ["platter.jsonl", atRev(AT_REV.capture)],
 ];
-const REFERENCE = join(ROOT, "mapping/rane-one-platter.js");
 const DEFAULT_MODELS = [
   "gpt-5.6-sol-high", "gpt-5.3-codex-high", "grok-4.7-high", "gemini-4-carbon-high", "muse-wonder-1.0-high",
   "composer-2.5", "kimi-k3-max", "glm-5.2-max", "claude-opus-5-5-high",
@@ -57,7 +74,7 @@ const USAGE = [
 const HELP = `${USAGE}
 Runs the Cursor model probe, one model at a time (default models: ${DEFAULT_MODELS.join(" ")}).
   --capture <file.jsonl>  the capture the models get as capture.jsonl (default probe/fixture/capture.jsonl);
-                          the oracle always decodes captures/2026-10-19-quick/platter.jsonl
+                          the oracle always decodes captures/2026-10-19-quick/platter.jsonl at ${ORACLE_REV.slice(0, 7)}
   --out <dir>             results root (default probe/results); each run writes <dir>/<UTC timestamp>/
   --timeout <seconds>     per model call (default ${DEFAULT_TIMEOUT_S})
   --score <module.mjs>    score one module with the oracle and print passed/total; calls no model
@@ -220,7 +237,7 @@ const oracleTotal = () => (readFileSync(ORACLE_TEST, "utf8").match(/^test\(/gm) 
 function score(source) {
   const dir = freshTemp("probe-check-");
   try {
-    for (const [from, to] of CHECK_FILES) copyFileSync(from, join(dir, to));
+    for (const [name, contents] of checkFiles()) writeFileSync(join(dir, name), contents);
     writeFileSync(join(dir, "decoder.mjs"), source);
     const r = spawnSync(process.execPath, [
       "--permission", `--allow-fs-read=${dir}`,
@@ -238,7 +255,7 @@ function score(source) {
 }
 
 const referenceModule = () =>
-  readFileSync(REFERENCE, "utf8") + "\nexport const createDecoder = RaneOnePlatter.createDecoder;\n";
+  atRev(AT_REV.decoder).toString("utf8") + "\nexport const createDecoder = RaneOnePlatter.createDecoder;\n";
 
 // name → sha256 of every file under dir.
 function snapshot(dir, prefix = "") {
@@ -442,7 +459,6 @@ async function probe(opts) {
   const capture = resolve(opts.capture ?? FIXTURE_CAPTURE);
   if (!existsSync(capture) || !statSync(capture).isFile()) fail(`no capture at ${capture}`);
   for (const f of ["TASK.md", "FORMAT.md"]) if (!existsSync(join(FIXTURE, f))) fail(`fixture has no ${f}`);
-  for (const [f] of CHECK_FILES) if (!existsSync(f)) fail(`oracle input missing: ${f}`);
   const models = opts.models.length ? opts.models : DEFAULT_MODELS;
   const timeoutS = opts.timeout ?? DEFAULT_TIMEOUT_S;
 
@@ -465,7 +481,7 @@ async function probe(opts) {
     "",
     `- Capture given to the models: \`${shown(capture)}\` (sha256 ${sha256(readFileSync(capture))})`,
     `- agent ${agentVersion}: \`agent ${AGENT_FLAGS.join(" ")} --model <id> "$(cat TASK.md)"\`, run from a fresh temp copy of the fixture, ${timeoutS} s timeout, no retries`,
-    `- Oracle: \`probe/oracle/platter-decoder.test.mjs\` (${oracleTotal()} tests) on \`captures/2026-10-19-quick/platter.jsonl\`; proof before any model ran: ${proof}`,
+    `- Oracle: \`probe/oracle/platter-decoder.test.mjs\` (${oracleTotal()} tests) on \`captures/2026-10-19-quick/platter.jsonl\`, pinned at ${ORACLE_REV.slice(0, 7)}; proof before any model ran: ${proof}`,
     "", ...SUMMARY_TABLE, "",
   ].join("\n"));
   process.stdout.write(`run-probe: ${runDir}\n`);
