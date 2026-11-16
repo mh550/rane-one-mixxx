@@ -7,6 +7,8 @@
 // Before any model runs, the oracle must pass the reference decoder (the repo's, at the commit the oracle is pinned
 // to) and fail an empty module, or the probe stops.
 // Model code runs under Node's permission model: it may read its check directory only, not write or spawn.
+// Each agent call also gets a fresh temp HOME holding only Cursor's sign-in and CLI config, so Cursor can't load
+// ~/.claude (round 1: GPT models read a superpowers skill from it), and an environment of a few allowlisted variables.
 // Report: docs/research/2026-11-13-cursor-model-probe.md.
 // Exit: 0 the probe ran (whatever the models did) or --score passed every test · 1 setup failed, the oracle is
 // broken, or --score failed a test · 2 usage
@@ -17,7 +19,7 @@ import {
   statSync, writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join, relative, resolve, sep } from "node:path";
+import { join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -54,20 +56,28 @@ const DEFAULT_MODELS = [
   "gpt-5.6-sol-high", "gpt-5.3-codex-high", "grok-4.7-high", "gemini-4-carbon-high", "muse-wonder-1.0-high",
   "composer-2.5", "kimi-k3-max", "glm-5.2-max", "claude-opus-5-5-high",
 ];
-// Print mode, read-only ask mode, JSON result. -p alone "has access to all tools, including write and shell"
-// (agent --help), so --mode ask is what keeps the model read-only. --trust answers the workspace-trust prompt for
-// the fresh temp copy, which print mode otherwise exits 1 on (smoke test, 2026-11-13). No flag here approves or
-// auto-runs anything.
-const AGENT_FLAGS = ["-p", "--mode", "ask", "--trust", "--output-format", "json"];
+// Print mode, read-only ask mode, sandbox, streamed JSON. -p alone "has access to all tools, including write and
+// shell" (agent --help). --mode ask did not stop Shell in round 1 (glm-5.2-max ran 40 commands, python3 among them).
+// --sandbox enabled: in ask mode it blocks every Shell call, read-only ones too ("Command blocked by permissions
+// configuration"); where a command does run (agent mode), Cursor's Landlock sandbox lets it write only the workspace
+// and /tmp, blocks the network (proxy 403, direct TCP refused) and does not limit reads (probe/results/
+// 2026-11-16-sandbox-check/). --trust answers the workspace-trust prompt for the fresh temp copy, which print mode
+// otherwise exits 1 on (smoke test, 2026-11-13). stream-json with partial output keeps the text of a run that is
+// killed at the timeout. No flag here approves or auto-runs anything.
+const AGENT_FLAGS = ["-p", "--mode", "ask", "--trust", "--sandbox", "enabled", "--output-format", "stream-json",
+  "--stream-partial-output"];
 const FORBIDDEN_FLAGS = ["-f", "--force", "--yolo", "--auto-review", "--approve-mcps"];
 const DEFAULT_TIMEOUT_S = 900;
 const CHECK_TIMEOUT_S = 300;
 const KILL_GRACE_MS = 10_000;
 const JS_TAGS = new Set(["javascript", "js", "mjs", "cjs", "jsx", "ecmascript", "node"]);
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const MAX_REPEAT = 20;
+// The only variables agent gets besides HOME and TMPDIR (no XDG_*, CURSOR_* or anything else naming the real home).
+const ENV_KEEP = /^(PATH|LANG|LANGUAGE|LC_[A-Z_]+|TERM|TZ)$/;
 
 const USAGE = [
-  "usage: probe/run-probe [--capture <file.jsonl>] [--out <dir>] [--timeout <seconds>] [<model-id>…]",
+  "usage: probe/run-probe [--capture <file.jsonl>] [--out <dir>] [--timeout <seconds>] [--repeat <n>] [<model-id>…]",
   "       probe/run-probe --score <module.mjs>",
   "       probe/run-probe --rescore <run-dir>",
 ].join("\n");
@@ -77,6 +87,8 @@ Runs the Cursor model probe, one model at a time (default models: ${DEFAULT_MODE
                           the oracle always decodes captures/2026-10-19-quick/platter.jsonl at ${ORACLE_REV.slice(0, 7)}
   --out <dir>             results root (default probe/results); each run writes <dir>/<UTC timestamp>/
   --timeout <seconds>     per model call (default ${DEFAULT_TIMEOUT_S})
+  --repeat <n>            independent calls per model, 1 to ${MAX_REPEAT} (default 1); with n > 1 each call's
+                          results go to <run>/<model-id>/<k>/
   --score <module.mjs>    score one module with the oracle and print passed/total; calls no model
   --rescore <run-dir>     re-derive a finished run's outcomes and scores from its saved output; calls no model
 Exit: 0 ran (or --score passed every test) · 1 setup failure, broken oracle or --score failure · 2 usage
@@ -93,7 +105,7 @@ function fail(msg) {
 }
 
 function parseArgs(argv) {
-  const opts = { capture: null, out: null, timeout: null, score: null, rescore: null, models: [] };
+  const opts = { capture: null, out: null, timeout: null, repeat: null, score: null, rescore: null, models: [] };
   const value = (i, name) => {
     const v = argv[i + 1];
     if (v === undefined || v === "" || v.startsWith("-")) usage(`${name} needs a value`);
@@ -105,7 +117,7 @@ function parseArgs(argv) {
       if (argv.length !== 1) usage("--help takes no other arguments");
       process.stdout.write(HELP);
       process.exit(0);
-    } else if (["--capture", "--out", "--timeout", "--score", "--rescore"].includes(a)) {
+    } else if (["--capture", "--out", "--timeout", "--repeat", "--score", "--rescore"].includes(a)) {
       const key = a.slice(2);
       if (opts[key] !== null) usage(`${a} given twice`);
       opts[key] = value(i, a);
@@ -124,8 +136,14 @@ function parseArgs(argv) {
     }
     opts.timeout = Number(opts.timeout);
   }
+  if (opts.repeat !== null) {
+    if (!/^[1-9][0-9]*$/.test(opts.repeat) || Number(opts.repeat) > MAX_REPEAT) {
+      usage(`--repeat must be a whole number, 1 to ${MAX_REPEAT} (got ${JSON.stringify(opts.repeat)})`);
+    }
+    opts.repeat = Number(opts.repeat);
+  }
   for (const only of ["score", "rescore"]) {
-    const others = ["capture", "out", "timeout", "score", "rescore"].filter((k) => k !== only && opts[k] !== null);
+    const others = ["capture", "out", "timeout", "repeat", "score", "rescore"].filter((k) => k !== only && opts[k] !== null);
     if (opts[only] !== null && (others.length || opts.models.length)) usage(`--${only} takes no other arguments`);
   }
   return opts;
@@ -183,8 +201,10 @@ function usageFields(obj) {
   return out;
 }
 
-// stdout → the agent's JSON result: the whole output, or else its last line that parses as an object.
-function parseResult(stdout) {
+// stdout → { events, result, sessionId }. Two formats: round 1's `json` (the whole output is one result object) and
+// `stream-json` (one event per line, ending with a `result` event if the call finished). result: that object or
+// null; sessionId: from the result or, for a run killed before it, from the stream's init event.
+function parseOutput(stdout) {
   const tryParse = (s) => {
     try {
       const v = JSON.parse(s);
@@ -194,40 +214,75 @@ function parseResult(stdout) {
     }
   };
   const whole = tryParse(stdout.trim());
-  if (whole) return whole;
-  const lines = stdout.split("\n").filter((l) => l.trim() !== "");
-  for (let i = lines.length - 1; i >= 0; i--) {
-    const v = tryParse(lines[i]);
-    if (v) return v;
-  }
-  return null;
+  if (whole) return { events: [whole], result: whole, sessionId: whole.session_id };
+  const events = stdout.split("\n").filter((l) => l.trim() !== "").map(tryParse).filter((e) => e !== null);
+  const result = events.findLast((e) => e.type === "result") ?? null;
+  const sessionId = result?.session_id ?? events.find((e) => typeof e.session_id === "string")?.session_id;
+  return { events, result, sessionId };
 }
 
-// Mechanical classification of one agent run → { outcome, note, code?, usage, text? }.
+// The reply text a stream carries, for a run that has no result event. With --stream-partial-output each text
+// segment arrives as deltas (which carry timestamp_ms) and then once whole (which doesn't); the whole one is dropped
+// as a repeat. A run killed mid-segment keeps the deltas so far. (2026-11-16 smoke: this equals `result` exactly.)
+function streamText(events) {
+  let committed = "", pending = "", deltas = 0;
+  for (const e of events) {
+    if (e.type !== "assistant" || !Array.isArray(e.message?.content)) continue;
+    const t = e.message.content.map((c) => (typeof c?.text === "string" ? c.text : "")).join("");
+    if (t === "") continue;
+    if (pending !== "" && t === pending && (!("timestamp_ms" in e) || deltas >= 2)) {
+      committed += t;
+      pending = "";
+      deltas = 0;
+    } else {
+      pending += t;
+      deltas++;
+    }
+  }
+  return committed + pending;
+}
+
+// An error run's partial reply → { text, note }, or {} when the stream carries none.
+function partial(events) {
+  const text = streamText(events);
+  if (text === "") return {};
+  const js = fencedBlocks(text).filter((b) => JS_TAGS.has(b.tag)).length;
+  return { text, note: `partial reply saved (${text.length} chars, ${js} JavaScript block(s))` };
+}
+
+// Mechanical classification of one agent run → { outcome, note, code?, usage, text? }. An error run keeps the
+// text it streamed before it ended (reply.md); it is never scored.
 function classify(run) {
   if (run.spawnError) return { outcome: "error", note: `could not run agent: ${run.spawnError}`, usage: [] };
-  if (run.timedOut) return { outcome: "error", note: `timeout after ${run.timeoutS} s`, usage: [] };
-  if (run.exit !== 0) {
-    return { outcome: "error", note: run.exit === null ? `killed by ${run.signal}` : `exit ${run.exit}`, usage: [] };
-  }
-  const obj = parseResult(run.stdout);
-  if (obj === null) return { outcome: "error", note: "exit 0 but stdout is not a JSON object", usage: [] };
-  const usage = usageFields(obj);
-  if (obj.is_error === true) return { outcome: "error", note: `exit 0 but is_error (${obj.subtype ?? "no subtype"})`, usage };
-  if (typeof obj.result !== "string") return { outcome: "error", note: "exit 0 but the JSON has no result text", usage };
-  const blocks = fencedBlocks(obj.result);
+  const { events, result } = parseOutput(run.stdout);
+  const error = (note, usage = []) => {
+    const p = partial(events);
+    return { outcome: "error", note: [note, p.note].filter(Boolean).join("; "), usage, text: p.text };
+  };
+  if (run.timedOut) return error(`timeout after ${run.timeoutS} s`);
+  if (run.exit !== 0) return error(run.exit === null ? `killed by ${run.signal}` : `exit ${run.exit}`);
+  if (events.length === 0) return { outcome: "error", note: "exit 0 but stdout is not a JSON object", usage: [] };
+  if (result === null) return error("exit 0 but the stream has no result event");
+  const usage = usageFields(result);
+  if (result.is_error === true) return error(`exit 0 but is_error (${result.subtype ?? "no subtype"})`, usage);
+  if (typeof result.result !== "string") return error("exit 0 but the JSON has no result text", usage);
+  const blocks = fencedBlocks(result.result);
   const js = blocks.filter((b) => JS_TAGS.has(b.tag));
   const others = blocks.length - js.length;
+  // A check on streamText, which error runs rely on.
+  const differs = events.length > 1 && streamText(events) !== result.result ? "the streamed text differs from the result text" : "";
   if (js.length === 0) {
-    return { outcome: "no-code", note: others ? `${others} code block(s), none tagged JavaScript` : "", usage, text: obj.result };
+    const note = [others ? `${others} code block(s), none tagged JavaScript` : "", differs].filter(Boolean).join("; ");
+    return { outcome: "no-code", note, usage, text: result.result };
   }
   const notes = [];
   if (js.length > 1) notes.push(`${js.length} JavaScript blocks, the last scored`);
   if (others) notes.push(`${others} other code block(s)`);
+  if (differs) notes.push(differs);
   // The last block is the one the explanation follows, and where a model revises its code within one reply, the
   // one it ends on. With several, the first is scored too, for the note only.
   const first = js.length > 1 ? js[0].content : null;
-  return { outcome: "answered", note: notes.join("; "), code: js.at(-1).content, first, usage, text: obj.result };
+  return { outcome: "answered", note: notes.join("; "), code: js.at(-1).content, first, usage, text: result.result };
 }
 
 // The oracle's test count, from its source: one top-level test() per test.
@@ -279,13 +334,61 @@ function changes(before, after) {
   return out;
 }
 
-// Runs agent in its own process group; on timeout the whole group gets SIGTERM, then SIGKILL.
-function runAgent(argv, cwd, timeoutS) {
+// What the run is holding while an agent call is in flight: killed and removed if the runner exits or is signalled.
+const live = { child: null, dirs: new Set() };
+function cleanupLive() {
+  if (live.child?.pid !== undefined) {
+    try {
+      process.kill(-live.child.pid, "SIGKILL");
+    } catch {
+      // already gone
+    }
+  }
+  for (const d of live.dirs) rmSync(d, { recursive: true, force: true });
+  live.dirs.clear();
+}
+
+// Where the Cursor CLI keeps its sign-in and its config (its own lookup: CURSOR_CONFIG_DIR, then XDG_CONFIG_HOME).
+const cursorAuth = () => join(process.env.XDG_CONFIG_HOME?.trim() || join(homedir(), ".config"), "cursor/auth.json");
+const cursorConfig = () => join(process.env.CURSOR_CONFIG_DIR?.trim() ||
+  (process.env.XDG_CONFIG_HOME?.trim() ? join(process.env.XDG_CONFIG_HOME, "cursor") : join(homedir(), ".cursor")),
+"cli-config.json");
+// Copied into each temp HOME, at the paths the CLI reads with no XDG_* or CURSOR_* set. The config carries the
+// per-model parameters (context, reasoning effort) and the privacy mode the round-1 calls ran with.
+const HOME_FILES = [[cursorAuth, ".config/cursor/auth.json"], [cursorConfig, ".cursor/cli-config.json"]];
+
+// A fresh HOME holding only Cursor's sign-in and config (mode 600, dirs 700); the contents are never read here.
+function isolatedHome() {
+  const home = freshTemp("probe-home-");
+  live.dirs.add(home);
+  const copied = [];
+  for (const [src, dest] of HOME_FILES) {
+    if (!existsSync(src())) continue;
+    mkdirSync(join(home, dest, ".."), { recursive: true, mode: 0o700 });
+    writeFileSync(join(home, dest), readFileSync(src()), { mode: 0o600 });
+    copied.push(`~/${dest}`);
+  }
+  return { home, copied };
+}
+
+// agent's environment: HOME and TMPDIR, NO_OPEN_BROWSER (a lost sign-in fails instead of opening a browser) and
+// ENV_KEEP. PATH passes unchanged, since agent and node live under it.
+function agentEnv(home) {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => ENV_KEEP.test(k)));
+  return { ...env, HOME: home, TMPDIR: realpathSync(tmpdir()), NO_OPEN_BROWSER: "1" };
+}
+
+// Runs agent in its own process group; on timeout the whole group gets SIGTERM, then SIGKILL. Its output is
+// appended to the given files as it arrives, so a stream survives a killed call (or a killed runner).
+function runAgent(argv, cwd, timeoutS, env, stdoutFile, stderrFile) {
   return new Promise((done) => {
     const started = process.hrtime.bigint();
     const out = [], err = [];
+    writeFileSync(stdoutFile, "");
+    writeFileSync(stderrFile, "");
     let timedOut = false, spawnError = null, killTimer = null;
-    const child = spawn("agent", argv, { cwd, stdio: ["ignore", "pipe", "pipe"], detached: true });
+    const child = spawn("agent", argv, { cwd, env, stdio: ["ignore", "pipe", "pipe"], detached: true });
+    live.child = child;
     const killGroup = (sig) => {
       try {
         process.kill(-child.pid, sig);
@@ -298,15 +401,22 @@ function runAgent(argv, cwd, timeoutS) {
       killGroup("SIGTERM");
       killTimer = setTimeout(() => killGroup("SIGKILL"), KILL_GRACE_MS);
     }, timeoutS * 1000);
-    child.stdout.on("data", (b) => out.push(b));
-    child.stderr.on("data", (b) => err.push(b));
+    child.stdout.on("data", (b) => {
+      out.push(b);
+      appendFileSync(stdoutFile, b);
+    });
+    child.stderr.on("data", (b) => {
+      err.push(b);
+      appendFileSync(stderrFile, b);
+    });
     child.on("error", (e) => {
       spawnError = e.code ?? e.message;
     });
     child.on("close", (exit, signal) => {
       clearTimeout(timer);
       clearTimeout(killTimer);
-      if (child.pid !== undefined) killGroup("SIGKILL"); // anything it left running in its group
+      if (child.pid !== undefined) killGroup("SIGKILL"); // anything it left running in its group (its worker-server)
+      live.child = null;
       const seconds = Number(process.hrtime.bigint() - started) / 1e9;
       done({
         exit, signal, timedOut, timeoutS, spawnError, seconds,
@@ -317,25 +427,51 @@ function runAgent(argv, cwd, timeoutS) {
 }
 
 const cell = (s) => String(s).replace(/\|/g, "\\|").replace(/\n/g, " ");
+const flagValue = (argv, flag) => (argv?.includes(flag) ? argv[argv.indexOf(flag) + 1] : null);
 
 // The Cursor CLI keeps each session's transcript (every tool call with its input) under
-// ~/.cursor/projects/<workspace slug>/agent-transcripts/<session id>/. → its path, or null.
-function findTranscript(sessionId) {
-  if (typeof sessionId !== "string" || !/^[\w-]+$/.test(sessionId)) return null;
-  const projects = join(homedir(), ".cursor/projects");
+// <home>/.cursor/projects/<workspace slug>/agent-transcripts/<session id>/. → its path, or null. In a temp HOME
+// (only), a run with no session id (killed before its init event) takes the one transcript there.
+function findTranscript(sessionId, home, isolated) {
+  const valid = typeof sessionId === "string" && /^[\w-]+$/.test(sessionId);
+  if (!valid && !isolated) return null;
+  const projects = join(home, ".cursor/projects");
   if (!existsSync(projects)) return null;
+  const found = [];
   for (const p of readdirSync(projects)) {
-    const f = join(projects, p, "agent-transcripts", sessionId, `${sessionId}.jsonl`);
-    if (existsSync(f)) return f;
+    const sessions = join(projects, p, "agent-transcripts");
+    if (!existsSync(sessions) || !statSync(sessions).isDirectory()) continue;
+    for (const s of readdirSync(sessions)) {
+      const f = join(sessions, s, `${s}.jsonl`);
+      if (existsSync(f)) found.push([s, f]);
+    }
   }
-  return null;
+  if (valid) return found.find(([s]) => s === sessionId)?.[1] ?? null;
+  return found.length === 1 ? found[0][1] : null;
 }
 
-// Tool calls in a transcript whose input names an absolute path outside the model's workspace (a temp dir
-// probe-<id>-*), as "Tool path"; a path inside the repo is flagged as such.
-function outsideReads(transcript, id) {
-  const workspace = join(realpathSync(tmpdir()), `probe-${id}-`);
+const HARMLESS = new Set(["/dev/null", "/dev/stdin", "/dev/stdout", "/dev/stderr", "/dev/tty"]);
+const ABSOLUTE = /^(\/|~(\/|$)|\$HOME(\/|$)|\$\{HOME\}(\/|$))/;
+// A relative path that climbs out of the directory it starts from ("../x", "a/../../x").
+const escapes = (p) => !ABSOLUTE.test(p) && /(^|\/)\.\.(\/|$)/.test(p) && posix.normalize(p).split("/")[0] === "..";
+// A word in a command that is a path: ~ or $HOME, or under a top-level entry that exists here (/etc/x, /tmp), so
+// that division in inline code ("delta / ticks", "x /prev") isn't one.
+let rootEntries = null;
+function commandPath(w) {
+  if (!ABSOLUTE.test(w)) return false;
+  if (!w.startsWith("/")) return true;
+  rootEntries ??= new Set(readdirSync("/"));
+  return rootEntries.has(w.split("/")[1]);
+}
+
+// Tool calls in a transcript whose input names a path outside the model's workspace, as "Tool path"; a path inside
+// the repo is flagged as such. Checked: any string value that is an absolute or ~ path or a relative path climbing
+// out with ../, and every such word inside a `command` string (a Shell call: `cd /x && python3 -c "open('/y')"`).
+// workspace: the call's temp dir, or (round 1, which didn't record it) the prefix all its temp dirs had; home: the
+// HOME the call ran with, for ~.
+function outsideReads(transcript, workspace, home) {
   const out = new Set();
+  const inside = (p) => p === workspace || p.startsWith(workspace.endsWith("-") ? workspace : workspace + "/");
   for (const line of transcript.split("\n")) {
     let entry;
     try {
@@ -347,14 +483,22 @@ function outsideReads(transcript, id) {
     for (const c of content) {
       if (c?.type !== "tool_use") continue;
       const paths = [];
-      const walk = (v) => {
-        if (typeof v === "string" && /^[~/]/.test(v)) paths.push(v);
-        else if (v !== null && typeof v === "object") Object.values(v).forEach(walk);
+      const walk = (v, key) => {
+        if (typeof v === "string") {
+          if (key === "command") {
+            for (const w of v.split(/[\s;|&<>()`'"=,{}[\]]+/)) if (commandPath(w) || escapes(w)) paths.push(w);
+          } else if (/^[~/]/.test(v) || escapes(v)) {
+            paths.push(v);
+          }
+        } else if (v !== null && typeof v === "object") {
+          for (const [k, x] of Object.entries(v)) walk(x, Array.isArray(v) ? key : k);
+        }
       };
-      walk(c.input);
+      walk(c.input, "");
       for (const path of paths) {
-        if (path.startsWith(workspace)) continue;
-        const full = path.startsWith("~") ? homedir() + path.slice(1) : path;
+        if (HARMLESS.has(path)) continue;
+        const full = posix.normalize(path.replace(/^(~|\$HOME|\$\{HOME\})(?=\/|$)/, home));
+        if (path.startsWith("/") && inside(full)) continue;
         out.add(`${c.name} ${path}${(full + "/").startsWith(ROOT) ? " (IN THE REPO)" : ""}`);
       }
     }
@@ -364,8 +508,9 @@ function outsideReads(transcript, id) {
 
 const OUTPUTS = ["decoder.mjs", "oracle.tap", "decoder-first-block.mjs", "oracle-first-block.tap", "reply.md", "meta.json"];
 
-// Classifies one run, scores an answer, writes the model's files and meta.json, and appends its summary row.
-function record(dir, id, run, summary) {
+// Classifies one call, scores an answer, writes the call's files and meta.json, and appends its summary row
+// (labelled by the call's results dir under the run: <model-id>, or <model-id>/<k> with --repeat).
+function record(dir, label, run, summary) {
   for (const f of OUTPUTS) rmSync(join(dir, f), { force: true });
   const c = classify(run);
   let tests = "";
@@ -387,30 +532,36 @@ function record(dir, id, run, summary) {
   if (firstScored) notes.push(`first block ${firstScored.passed}/${firstScored.total}`);
   if (scored?.timedOut || firstScored?.timedOut) notes.push(`an oracle run was killed after ${CHECK_TIMEOUT_S} s`);
   if (run.workspaceChanges.length) notes.push(`workspace changed: ${run.workspaceChanges.join(", ")}`);
-  // The transcript: saved beside the output, or looked up by the JSON's session_id and copied in.
+  // The transcript: copied in from the call's temp HOME when it ran; for a round-1 run (real HOME) that has none
+  // saved, looked up by session id under the real HOME.
+  const isolated = typeof run.home?.path === "string";
   const saved = join(dir, "transcript.jsonl");
-  const sessionId = parseResult(run.stdout)?.session_id;
+  const { sessionId } = parseOutput(run.stdout);
   let transcript = existsSync(saved) ? readFileSync(saved, "utf8") : null;
-  if (transcript === null) {
-    const found = findTranscript(sessionId);
+  if (transcript === null && !isolated) {
+    const found = findTranscript(sessionId, homedir(), false);
     if (found !== null) {
       transcript = readFileSync(found, "utf8");
       writeFileSync(saved, transcript);
     }
   }
-  const outside = transcript === null ? null : outsideReads(transcript, id);
+  const workspace = run.workspace ?? join(realpathSync(tmpdir()), `probe-${run.model}-`);
+  const outside = transcript === null ? null : outsideReads(transcript, workspace, isolated ? run.home.path : homedir());
   if (outside === null && sessionId !== undefined) notes.push("no transcript found");
   else if (outside?.length) notes.push(`tool calls outside the workspace: ${outside.join(", ")}`);
   const note = notes.filter(Boolean).join("; ");
   writeFileSync(join(dir, "meta.json"), JSON.stringify({
-    model: id, argv: run.argv, exit: run.exit, signal: run.signal, timedOut: run.timedOut, timeoutS: run.timeoutS,
+    model: run.model, call: run.call ?? 1, calls: run.calls ?? 1, argv: run.argv,
+    outputFormat: flagValue(run.argv, "--output-format"), sandbox: flagValue(run.argv, "--sandbox") ?? "not passed",
+    home: run.home ?? "the real HOME (round-1 runner)", workspace: run.workspace ?? null,
+    exit: run.exit, signal: run.signal, timedOut: run.timedOut, timeoutS: run.timeoutS,
     spawnError: run.spawnError, seconds: Number(run.seconds.toFixed(1)), outcome: c.outcome, note, usage: c.usage,
     tests: scored && { passed: scored.passed, total: scored.total },
     firstBlockTests: firstScored && { passed: firstScored.passed, total: firstScored.total },
     workspaceChanges: run.workspaceChanges, outsideWorkspace: outside,
   }, null, 2) + "\n");
-  appendFileSync(summary, `| ${cell(id)} | ${c.outcome} | ${tests} | ${run.seconds.toFixed(1)} | ${cell(c.usage.join(", "))} | ${cell(note)} |\n`);
-  process.stdout.write(`run-probe: ${id}: ${c.outcome}${tests ? ` ${tests}` : ""} (${run.seconds.toFixed(1)} s)${note ? `: ${note}` : ""}\n`);
+  appendFileSync(summary, `| ${cell(label)} | ${c.outcome} | ${tests} | ${run.seconds.toFixed(1)} | ${cell(c.usage.join(", "))} | ${cell(note)} |\n`);
+  process.stdout.write(`run-probe: ${label}: ${c.outcome}${tests ? ` ${tests}` : ""} (${run.seconds.toFixed(1)} s)${note ? `: ${note}` : ""}\n`);
 }
 
 // A broken oracle makes every result meaningless: it must pass the repo's decoder and fail an empty module.
@@ -425,14 +576,17 @@ function proveOracle() {
 
 const SUMMARY_TABLE = ["| model | outcome | tests passed | seconds | tokens and cost | note |", "|---|---|---|---|---|---|"];
 
-// Re-derives every model's outcome and score in a finished run from its saved stdout.txt and meta.json, with this
-// version of the classifier and oracle. Calls no model. The previous summary.md is kept as summary-<n>.md.
+// Re-derives every call's outcome and score in a finished run from its saved stdout.txt and meta.json, with this
+// version of the classifier and oracle. Calls no model. The previous summary.md is kept as summary-<n>.md. Reads
+// both round 1's `json` output and `stream-json`.
 function rescore(runDir) {
   const summary = join(runDir, "summary.md");
   if (!existsSync(summary)) fail(`no summary.md in ${runDir}`);
   const proof = proveOracle();
   const old = readFileSync(summary, "utf8");
-  const ids = old.split("\n").filter((l) => /^\| [^-|]/.test(l) && !l.startsWith("| model |")).map((l) => l.split(" | ")[0].slice(2));
+  const labels = old.split("\n").filter((l) => /^\| [^-|]/.test(l) && !l.startsWith("| model |")).map((l) => l.split(" | ")[0].slice(2));
+  // The configured timeout, from the header ("…, 900 s timeout, …"): round-1 runs that finished have none in meta.json.
+  const headerTimeout = Number(/, (\d+) s timeout,/.exec(old)?.[1] ?? NaN);
   let n = 1;
   while (existsSync(join(runDir, `summary-${n}.md`))) n++;
   writeFileSync(join(runDir, `summary-${n}.md`), old);
@@ -440,15 +594,16 @@ function rescore(runDir) {
     .filter((l) => !l.startsWith("- Rescored "));
   writeFileSync(summary, [
     ...header,
-    `- Rescored ${new Date().toISOString().replace(/\.\d+Z$/, "Z")} by \`probe/run-probe --rescore\` from each model's saved stdout.txt, calling no model (previous summary: summary-${n}.md); oracle proof: ${proof}`,
+    `- Rescored ${new Date().toISOString().replace(/\.\d+Z$/, "Z")} by \`probe/run-probe --rescore\` from each call's saved stdout.txt, calling no model (previous summary: summary-${n}.md); oracle proof: ${proof}`,
     "", ...SUMMARY_TABLE, "",
   ].join("\n"));
-  for (const id of ids) {
-    const dir = join(runDir, id);
+  for (const label of labels) {
+    const dir = join(runDir, label);
     const meta = JSON.parse(readFileSync(join(dir, "meta.json"), "utf8"));
-    const timeoutS = meta.timeoutS ?? Number(/timeout after (\d+) s/.exec(meta.note)?.[1] ?? NaN);
-    record(dir, id, {
-      ...meta, timeoutS, stdout: readFileSync(join(dir, "stdout.txt"), "utf8"),
+    const fromNote = Number(/timeout after (\d+) s/.exec(meta.note)?.[1] ?? NaN);
+    const timeoutS = [meta.timeoutS, headerTimeout, fromNote].find((t) => Number.isFinite(t)) ?? null;
+    record(dir, label, {
+      ...meta, model: meta.model ?? label, timeoutS, stdout: readFileSync(join(dir, "stdout.txt"), "utf8"),
       stderr: readFileSync(join(dir, "stderr.txt"), "utf8"),
     }, summary);
   }
@@ -459,8 +614,21 @@ async function probe(opts) {
   const capture = resolve(opts.capture ?? FIXTURE_CAPTURE);
   if (!existsSync(capture) || !statSync(capture).isFile()) fail(`no capture at ${capture}`);
   for (const f of ["TASK.md", "FORMAT.md"]) if (!existsSync(join(FIXTURE, f))) fail(`fixture has no ${f}`);
+  // No fallback to the real HOME: without the sign-in file the probe doesn't run.
+  if (!existsSync(cursorAuth())) {
+    fail(`no Cursor sign-in at ${cursorAuth()} (run \`agent login\`): each call runs with a temp HOME holding a copy of it`);
+  }
   const models = opts.models.length ? opts.models : DEFAULT_MODELS;
   const timeoutS = opts.timeout ?? DEFAULT_TIMEOUT_S;
+  const calls = opts.repeat ?? 1;
+  process.on("exit", cleanupLive);
+  for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+    process.on(sig, () => {
+      cleanupLive();
+      process.stderr.write(`run-probe: ${sig}: agent killed, temp dirs removed\n`);
+      process.exit(130);
+    });
+  }
 
   const proof = proveOracle();
   const outRoot = resolve(opts.out ?? join(ROOT, "probe/results"));
@@ -472,41 +640,59 @@ async function probe(opts) {
   } catch (e) {
     fail(`cannot create ${runDir}: ${e.code ?? e.message}`);
   }
-  const v = spawnSync("agent", ["--version"], { encoding: "utf8", timeout: 30_000 });
+  const vHome = isolatedHome();
+  const v = spawnSync("agent", ["--version"], { encoding: "utf8", timeout: 30_000, env: agentEnv(vHome.home), cwd: vHome.home });
+  rmSync(vHome.home, { recursive: true, force: true });
+  live.dirs.delete(vHome.home);
   const agentVersion = v.status === 0 ? v.stdout.trim() : `unknown (${v.error?.code ?? `exit ${v.status}`})`;
   const shown = (p) => (p.startsWith(ROOT) ? relative(ROOT, p) : p);
   const summary = join(runDir, "summary.md");
+  const envKeys = Object.keys(agentEnv("")).sort();
   writeFileSync(summary, [
     `# Cursor model probe ${stamp}`,
     "",
     `- Capture given to the models: \`${shown(capture)}\` (sha256 ${sha256(readFileSync(capture))})`,
-    `- agent ${agentVersion}: \`agent ${AGENT_FLAGS.join(" ")} --model <id> "$(cat TASK.md)"\`, run from a fresh temp copy of the fixture, ${timeoutS} s timeout, no retries`,
+    `- agent ${agentVersion}: \`agent ${AGENT_FLAGS.join(" ")} --model <id> "$(cat TASK.md)"\`, run from a fresh temp copy of the fixture, ${timeoutS} s timeout, ${calls} call(s) per model, no retries`,
+    `- Each call: a fresh temp HOME holding only ${vHome.copied.map((f) => `\`${f}\``).join(" and ")} (removed after the call), environment ${envKeys.join(", ")}`,
     `- Oracle: \`probe/oracle/platter-decoder.test.mjs\` (${oracleTotal()} tests) on \`captures/2026-10-19-quick/platter.jsonl\`, pinned at ${ORACLE_REV.slice(0, 7)}; proof before any model ran: ${proof}`,
     "", ...SUMMARY_TABLE, "",
   ].join("\n"));
   process.stdout.write(`run-probe: ${runDir}\n`);
 
   for (const id of models) {
-    const dir = join(runDir, id);
-    mkdirSync(dir);
-    const work = freshTemp(`probe-${id}-`);
-    let run;
-    try {
-      copyFileSync(join(FIXTURE, "TASK.md"), join(work, "TASK.md"));
-      copyFileSync(join(FIXTURE, "FORMAT.md"), join(work, "FORMAT.md"));
-      copyFileSync(capture, join(work, "capture.jsonl"));
-      const before = snapshot(work);
-      const argv = [...AGENT_FLAGS, "--model", id, readFileSync(join(FIXTURE, "TASK.md"), "utf8")];
-      if (argv.some((a) => FORBIDDEN_FLAGS.includes(a))) fail("refusing to pass an auto-run flag to agent");
-      run = await runAgent(argv, work, timeoutS);
-      run.workspaceChanges = changes(before, snapshot(work));
-      run.argv = [...argv.slice(0, -1), "<TASK.md>"];
-    } finally {
-      rmSync(work, { recursive: true, force: true });
+    for (let k = 1; k <= calls; k++) {
+      const label = calls > 1 ? `${id}/${k}` : id;
+      const dir = join(runDir, label);
+      mkdirSync(dir, { recursive: true });
+      const work = freshTemp(`probe-${id}-`);
+      live.dirs.add(work);
+      const { home, copied } = isolatedHome();
+      let run;
+      try {
+        copyFileSync(join(FIXTURE, "TASK.md"), join(work, "TASK.md"));
+        copyFileSync(join(FIXTURE, "FORMAT.md"), join(work, "FORMAT.md"));
+        copyFileSync(capture, join(work, "capture.jsonl"));
+        const before = snapshot(work);
+        const argv = [...AGENT_FLAGS, "--model", id, readFileSync(join(FIXTURE, "TASK.md"), "utf8")];
+        if (argv.some((a) => FORBIDDEN_FLAGS.includes(a))) fail("refusing to pass an auto-run flag to agent");
+        const env = agentEnv(home);
+        run = await runAgent(argv, work, timeoutS, env, join(dir, "stdout.txt"), join(dir, "stderr.txt"));
+        run.workspaceChanges = changes(before, snapshot(work));
+        // The transcript is in the temp HOME, which goes next: copy it in first.
+        const found = findTranscript(parseOutput(run.stdout).sessionId, home, true);
+        if (found !== null) copyFileSync(found, join(dir, "transcript.jsonl"));
+        Object.assign(run, {
+          model: id, call: k, calls, argv: [...argv.slice(0, -1), "<TASK.md>"], workspace: work,
+          home: { path: home, removedAfterCall: true, copied, env: Object.keys(env).sort() },
+        });
+      } finally {
+        for (const d of [work, home]) {
+          rmSync(d, { recursive: true, force: true });
+          live.dirs.delete(d);
+        }
+      }
+      record(dir, label, run, summary);
     }
-    writeFileSync(join(dir, "stdout.txt"), run.stdout);
-    writeFileSync(join(dir, "stderr.txt"), run.stderr);
-    record(dir, id, run, summary);
   }
   process.stdout.write(`run-probe: done, ${summary}\n`);
 }

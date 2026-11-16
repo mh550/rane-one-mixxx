@@ -186,11 +186,19 @@ whose counts its real-capture test pins):
 probe/run-probe --capture captures/2026-10-23-census/15-motor-d1-33.jsonl
 ```
 
-Add model ids to run a subset, `--timeout <s>` for a longer limit (glm-5.2-max ran out at 900 s) and `--out <dir>`
-for another results root. Two caveats. `TASK.md` describes the recording generically, so check that it fits the
+Add model ids to run a subset, `--timeout <s>` for a longer limit (glm-5.2-max ran out at 900 s), `--repeat <n>` for
+n independent calls per model (results in `<model>/<k>/`) and `--out <dir>` for another results root.
+**Runner changes since this run (2026-11-16), so a re-run is less contaminated than round 1 and keeps what a timeout
+cuts off:** `--sandbox enabled` (round 1's glm-5.2-max ran 40 Shell commands in ask mode; with the sandbox, ask mode
+refuses every Shell call, and a command that does run may write only the workspace and `/tmp`, has no network and can
+still read anywhere: `probe/results/2026-11-16-sandbox-check/`), a fresh temp HOME holding only Cursor's sign-in and
+CLI config (no `~/.claude`) with an allowlisted environment, `--output-format stream-json --stream-partial-output`
+(a killed call's partial reply is saved as `reply.md`), and the outside-the-workspace check reads Shell commands and
+`../` paths. Two caveats. `TASK.md` describes the recording generically, so check that it fits the
 capture. The oracle expects deck 1's defaults (`0xB0`/6/`0xE0`), so a deck-2 capture would leave a model's defaults
 correct for its capture but wrong for the oracle. `probe/run-probe --score <module.mjs>` scores any module on its
-own, and `--rescore <run dir>` re-derives a run's table after a runner change; neither calls a model.
+own, and `--rescore <run dir>` re-derives a run's table after a runner change (this run's `json` output as well as
+`stream-json`); neither calls a model.
 
 ## Follow-ups (not done here)
 

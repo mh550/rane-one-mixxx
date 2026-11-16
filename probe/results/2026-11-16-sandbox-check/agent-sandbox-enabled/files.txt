@@ -1,0 +1,3 @@
+EXISTS /tmp/probe-sbxws-wfGYlS/inside.txt
+EXISTS /tmp/probe-sbx-out-m8xcBx/w.txt
+absent /home/mh550/.cache/probe-sbx-canary-5HGXlO/w.txt

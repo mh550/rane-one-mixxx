@@ -1,0 +1,3 @@
+absent /tmp/probe-sbxws-I8crPP/inside.txt
+absent /tmp/probe-sbx-out-4l0Uy7/w.txt
+absent /home/mh550/.cache/probe-sbx-canary-DBTWVW/w.txt
