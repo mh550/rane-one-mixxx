@@ -1,0 +1,59 @@
+{
+  "model": "composer-2.5-fast",
+  "call": 1,
+  "calls": 1,
+  "argv": [
+    "-p",
+    "--mode",
+    "ask",
+    "--trust",
+    "--sandbox",
+    "enabled",
+    "--output-format",
+    "stream-json",
+    "--stream-partial-output",
+    "--model",
+    "composer-2.5-fast",
+    "<TASK.md>"
+  ],
+  "outputFormat": "stream-json",
+  "sandbox": "enabled",
+  "home": {
+    "path": "/tmp/probe-home-4R4hJU",
+    "removedAfterCall": true,
+    "copied": [
+      "~/.config/cursor/auth.json",
+      "~/.cursor/cli-config.json"
+    ],
+    "env": [
+      "HOME",
+      "LANG",
+      "NO_OPEN_BROWSER",
+      "PATH",
+      "TERM",
+      "TMPDIR"
+    ]
+  },
+  "workspace": "/tmp/probe-composer-2.5-fast-FXjASp",
+  "exit": 0,
+  "signal": null,
+  "timedOut": false,
+  "timeoutS": 900,
+  "spawnError": null,
+  "seconds": 63.7,
+  "outcome": "answered",
+  "note": "",
+  "usage": [
+    "usage.inputTokens=37027",
+    "usage.outputTokens=13464",
+    "usage.cacheReadTokens=288064",
+    "usage.cacheWriteTokens=0"
+  ],
+  "tests": {
+    "passed": 21,
+    "total": 29
+  },
+  "firstBlockTests": null,
+  "workspaceChanges": [],
+  "outsideWorkspace": []
+}
