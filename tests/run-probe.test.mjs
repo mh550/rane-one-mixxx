@@ -427,8 +427,9 @@ test("--round2: each model gets a fresh copy of probe/round2/fixture/ and its TA
   const grade = JSON.parse(readFileSync(join(runDir, "stub-r2-answer/grade.json"), "utf8"));
   assert.deepEqual(grade, JSON.parse(graderOn(join(runDir, "stub-r2-answer/stdout.txt")).stdout), "the grader's own output, on stdout.txt");
   assert.equal(grade.score, R2_TOTAL);
-  // The guess baseline is the grader's optional field: shown when it reports one, else blank.
-  assert.equal(answer[4] === "", grade.guessBaseline === undefined);
+  // The guess baseline and the counts are the grader's, never the runner's.
+  assert.equal(typeof grade.guessBaseline, "number");
+  assert.equal(answer[4], `${grade.guessBaseline}/${grade.total}`);
   assert.match(answer[5], /^\d+\.\d$/);
   assert.equal(answer[6], "usage.inputTokens=11, usage.outputTokens=22");
   const meta = JSON.parse(readFileSync(join(runDir, "stub-r2-answer/meta.json"), "utf8"));
@@ -438,6 +439,7 @@ test("--round2: each model gets a fresh copy of probe/round2/fixture/ and its TA
   assert.deepEqual(meta.argv, [...FLAGS, "--model", "stub-r2-answer", "<TASK.md>"]);
   assert.equal(meta.outcome, "answered");
   assert.deepEqual([meta.grade.parsed, meta.grade.score, meta.grade.total], [true, R2_TOTAL, R2_TOTAL]);
+  assert.equal(meta.grade.guessBaseline, grade.guessBaseline, "the grader's extra fields pass through");
   assert.equal(meta.grade.facts, undefined, "the per-fact list is in grade.json");
   assert.equal(meta.tests, null);
   assert.equal(existsSync(join(runDir, "stub-r2-answer/decoder.mjs")), false, "no round-1 scoring");
