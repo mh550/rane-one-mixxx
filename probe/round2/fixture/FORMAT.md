@@ -12,6 +12,5 @@ A recording of every MIDI message a USB controller sent to the host, one message
   (`sysex`, `clock`, …) for 0xF0 to 0xFF.
 - `ch`: the MIDI channel, 1 to 16 (the status byte's low nibble plus 1); `null` for system messages.
 - `d1`, `d2`: the first and second data bytes, 0 to 127; `null` when the message has none.
-- `value`: for `pb`, `d1 + 128 * d2` (the way the MIDI standard assembles a pitch-bend value); for other types `d2`,
-  or `d1` when the message has only one data byte; `null` when it has none. It is a convenience: nothing says the
-  controller means its bytes the way the MIDI standard does.
+
+Nothing says the controller means its bytes the way the MIDI standard does.
