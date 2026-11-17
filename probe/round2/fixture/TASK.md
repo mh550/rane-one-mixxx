@@ -33,18 +33,23 @@ as `"0x9A"`. The `<…>` placeholders say what goes where; replace each one, quo
   "timer_message": { "status_byte": "<hex>", "first_data_byte": "<integer or null>" },
   "position": {
     "bits": "<integer>",
-    "change_is_signed": "<true or false>",
-    "largest_change_per_message": "<integer>",
+    "low_data_byte": "<first, second or null>",
+    "change_is_signed": { "value": "<true or false>", "line": "<integer>" },
     "when_turned_forward": "<rises or falls>",
-    "counts_per_revolution": "<number>",
-    "past_top": { "behaviour": "<wraps, stops or other>", "line": "<integer>" },
-    "past_bottom": { "behaviour": "<wraps, stops or other>", "line": "<integer>" }
+    "when_turned_backward": "<rises or falls>",
+    "past_top": { "behaviour": "<wraps, stops, other or never>", "line": "<integer or null>" },
+    "past_bottom": { "behaviour": "<wraps, stops, other or never>", "line": "<integer or null>" },
+    "largest_change_per_message": "<integer>",
+    "counts_per_revolution": "<number>"
   },
   "timer": {
     "bits": "<integer>",
+    "low_data_byte": "<first, second or null>",
     "change_is_signed": { "value": "<true or false>", "line": "<integer>" },
+    "when_turned_forward": "<rises or falls>",
     "when_turned_backward": "<rises or falls>",
-    "past_top": { "behaviour": "<wraps, stops or other>", "line": "<integer>" },
+    "past_top": { "behaviour": "<wraps, stops, other or never>", "line": "<integer or null>" },
+    "past_bottom": { "behaviour": "<wraps, stops, other or never>", "line": "<integer or null>" },
     "clock_hz": "<number>",
     "special_changes": [{ "change": "<integer>", "line": "<integer>" }],
     "special_meaning": "<one of the words listed below, or null>"
@@ -60,18 +65,22 @@ What each key means:
   device timer. For each, `status_byte` is its status byte, and `first_data_byte` is its first data byte if that is
   the same in every such message, otherwise `null`.
 - `bits`: the width of the field in bits.
-- `change_is_signed`: the change is the later value minus the earlier one, as the device means it. `true` if it has
-  to be read as a signed number, `false` if as an unsigned one. For the timer, `line` is a line whose message shows
-  that your reading is the right one.
+- `low_data_byte`: if the field is spread over both data bytes, the one that holds its low-order bits, `"first"` or
+  `"second"`; `null` if the field is one data byte.
+- `change_is_signed`: the change is the later value minus the earlier one, as the device means it. `value` is `true`
+  if it has to be read as a signed number, `false` if as an unsigned one. `line` is a line whose message shows that
+  your reading is the right one.
 - `largest_change_per_message`: the largest change, in absolute value, between two consecutive position messages.
 - `when_turned_forward`, `when_turned_backward`: whether the value rises or falls while the platter turns that way.
 - `counts_per_revolution`: how far the position moves in one full turn of the platter.
 - `past_top`: what the value does when it moves up past the largest value the field holds: `"wraps"` (carries on
-  from the smallest), `"stops"` (stays at the largest) or `"other"`. `line` is the line of the first message after it
-  passed. `past_bottom`: the same, moving down past the smallest value.
+  from the smallest), `"stops"` (stays at the largest), `"other"`, or `"never"` if the value never moves up past it
+  in the capture. `line` is the line of the first message after it passed, or `null` for `"never"`. `past_bottom`:
+  the same, moving down past the smallest value.
 - `clock_hz`: the timer's counts per second of host time.
 - `special_changes`: every value of the timer's change that doesn't measure elapsed time the way the others do, each
-  once, with a line whose timer message has that change. Write each change the way your `change_is_signed` reads it.
+  once, with a line whose timer message has that change. Write each change the way your timer's
+  `change_is_signed.value` reads it: as an unsigned number if `false`, a signed one if `true`.
   `[]` if there are none.
 - `special_meaning`: what those changes mean, one of `"clock-reset"` (the device restarted its timer),
   `"counter-saturated"` (more time passed than the timer can count), `"direction-change"` (the platter changed

@@ -5,13 +5,16 @@
 //
 // <reply-file> is the model's raw reply text, or the Cursor CLI's stdout with --output-format json (one object with a
 // `result` string) or stream-json (one event per line). The JSON answer is the last fenced block tagged `json`.
-// stdout: { parsed, facts: [{ id, ok, got, want }], score, total }. Exit 0 graded, 1 no parsable json block, 2 usage.
-// No dependencies; it reads only the reply and facts.json beside this file.
+// stdout: { parsed, facts: [{ id, ok, got, want }], score, total, guessBaseline }. guessBaseline is what a guess-only
+// reply scores (facts.json, from examples/guess-reply.md): read every score against it. Exit 0 graded, 1 no parsable
+// json block, 2 usage. No dependencies; it reads only the reply and facts.json beside this file.
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const KEY = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "facts.json"), "utf8"));
+// Loaded on first use, so derive-facts.mjs can grade against the key it has just built even when facts.json is stale.
+let KEY = null;
+const defaultKey = () => (KEY ??= JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "facts.json"), "utf8")));
 
 const tryJson = (s) => {
   try {
@@ -88,8 +91,8 @@ const inLines = (lines, v) => {
 const sample = (lines) => `one of ${lines.length} lines (${lines.slice(0, 3).join(", ")}${lines.length > 3 ? ", …" : ""})`;
 const byte = (v) => (Number.isInteger(v) ? v : typeof v === "string" && /^(0x)?[0-9a-f]{1,2}$/i.test(v.trim()) ? parseInt(v.trim().replace(/^0x/i, ""), 16) : NaN);
 
-// One check → { ok, want } for the reply's value v.
-function check(c, v) {
+// One check → { ok, want } for the reply's value v; answer is the whole reply, for a check that reads another field.
+function check(c, v, answer) {
   switch (c.kind) {
     case "byte": return { ok: byte(v) === c.want, want: `0x${c.want.toString(16).toUpperCase()}` };
     case "int": return { ok: Number.isInteger(v) && v === c.want, want: c.want };
@@ -100,11 +103,16 @@ function check(c, v) {
     case "line": return { ok: inLines(c.lines, v), want: sample(c.lines) };
     case "empty-list": return { ok: Array.isArray(v) && v.length === 0, want: [] };
     case "special": {
-      const want = Object.fromEntries(Object.entries(c.lines).map(([d, lines]) => [d, sample(lines)]));
-      if (!Array.isArray(v) || v.length === 0) return { ok: false, want };
+      // Each change must be written the way the reply's own signedness reads it: unsigned 0 … m − 1, signed
+      // −m/2 … m/2 − 1. A reply that declares no signedness can't have written them either way.
+      const signed = at(answer, c.signedness);
+      const lo = signed === true ? -c.modulus / 2 : 0;
+      const label = (d) => String(signed === true && Number(d) >= c.modulus / 2 ? Number(d) - c.modulus : Number(d));
+      const want = Object.fromEntries(Object.entries(c.lines).map(([d, lines]) => [label(d), sample(lines)]));
+      if (typeof signed !== "boolean" || !Array.isArray(v) || v.length === 0) return { ok: false, want };
       const seen = new Set();
       for (const e of v) {
-        if (!isObject(e) || !Number.isInteger(e.change)) return { ok: false, want };
+        if (!isObject(e) || !Number.isInteger(e.change) || e.change < lo || e.change >= lo + c.modulus) return { ok: false, want };
         const d = String(((e.change % c.modulus) + c.modulus) % c.modulus);
         if (!Object.hasOwn(c.lines, d) || !inLines(c.lines[d], e.line)) return { ok: false, want };
         seen.add(d);
@@ -115,23 +123,24 @@ function check(c, v) {
   }
 }
 
-export function grade(raw, key = KEY) {
+export function grade(raw, key = defaultKey()) {
   const answer = answerOf(replyText(raw));
   const total = key.facts.length;
-  if (answer === null) return { parsed: false, facts: [], score: 0, total };
+  const guessBaseline = key.guessBaseline?.score ?? null;
+  if (answer === null) return { parsed: false, facts: [], score: 0, total, guessBaseline };
   const facts = key.facts.map((f) => {
     const got = {}, want = {};
     let ok = true;
     for (const c of f.checks) {
       const v = at(answer, c.path);
-      const r = check(c, v);
+      const r = check(c, v, answer);
       got[c.path] = v === undefined ? null : v;
       want[c.path] = r.want;
       ok &&= r.ok;
     }
     return { id: f.id, ok, got, want };
   });
-  return { parsed: true, facts, score: facts.filter((f) => f.ok).length, total };
+  return { parsed: true, facts, score: facts.filter((f) => f.ok).length, total, guessBaseline };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
