@@ -22,6 +22,9 @@ const FACTS = join(HERE, "facts.json");
 const GUESS = "probe/round2/examples/guess-reply.md";
 const GAP_MAX_US = 20000; // a host gap longer than this says nothing about one device interval
 const WINDOW_MIN_LINES = 200; // the shortest stretch of capture an honest clock estimate is expected to use
+// Facts reported but not counted in the score, while the task's wording can't settle them. Delete an entry to count
+// its fact again: its checks are built and graded either way.
+const UNSCORED = new Set(["timer-range"]);
 
 // The fixture: the census take, row for row, without the derived `value` key.
 export function fixtureOf(sourceText) {
@@ -198,15 +201,27 @@ export function derive(text) {
   const jitterUs = Math.ceil(residuals[Math.floor(residuals.length * 0.99)] / 100) * 100;
   const spanUs = (timMod / clockHz) * 1e6;
   const matches = (x) => Math.abs(x.gap - (x.d / clockHz) * 1e6) <= jitterUs;
+  // Evidence changes: the timed changes plus the ordinary ones right after a special change, which the clock runs
+  // leave out (a run must not start on a saturated interval) but whose own interval is measured like any other. A
+  // special change is never evidence itself.
+  const evidence = deltas.filter((x) => afterBurst(tim[x.k - 1]) && !isSpecial(x.d) && x.d > 0 && x.gap <= GAP_MAX_US);
+  const afterSpecial = evidence.filter((x) => !timed(x)).map((x) => x.n);
   // Unsigned, shown distinctly: the change matches its host gap, and the host gap alone is more than half the timer's
   // span plus J, so no signed change (at most half the span) could stand for it.
-  const unsignedLines = timedChanges.filter((x) => matches(x) && x.gap >= spanUs / 2 + jitterUs).map((x) => x.n);
-  const unsignedMinChange = Math.min(...timedChanges.filter((x) => unsignedLines.includes(x.n)).map((x) => x.d));
+  const unsignedOf = evidence.filter((x) => matches(x) && x.gap >= spanUs / 2 + jitterUs);
+  const unsignedLines = unsignedOf.map((x) => x.n);
+  const unsignedMinChange = Math.min(...unsignedOf.map((x) => x.d));
+  const unsignedAfterSpecial = unsignedLines.filter((n) => afterSpecial.includes(n));
   // A wrap past the top, shown distinctly: the raw value drops, the change matches its host gap, and the host gap is
   // less than half the span minus J, so the value can't have fallen by the drop (more than half the span).
   const timerWrapLines = timedChanges.filter((x) => x.raw < x.prevRaw && matches(x) && x.gap <= spanUs / 2 - jitterUs).map((x) => x.n);
   const oldUnsigned = ordinary.filter((x) => afterBurst(tim[x.k - 1]) && x.d >= timMod / 2 && Math.abs(x.gap - (x.d / clockHz) * 1e6) <= 1500).length;
   const oldWraps = ordinary.filter((x) => x.raw < x.prevRaw).length;
+  // Why timer-range is unscored: TASK.md asks for "the line of the first message after it passed", which read
+  // literally is the first raw drop (in the burst), and many more drops than the wrap lines fit a rise but not a fall.
+  const firstDrop = deltas.find((x) => x.raw < x.prevRaw).n;
+  const fallMatches = (x) => Math.abs(x.gap - ((x.prevRaw - x.raw) / clockHz) * 1e6) <= jitterUs;
+  const riseNotFall = evidence.filter((x) => x.raw < x.prevRaw && matches(x) && !fallMatches(x)).length;
 
   const range = `lines 1–${N}`;
   const cite = (what) => `${SOURCE}: ${what}`;
@@ -261,6 +276,7 @@ export function derive(text) {
         { path: "timer.past_bottom.line", kind: "null" },
       ],
       note: `A wrap line: the raw value drops, the change matches its host gap within J = ${jitterUs} µs, and the host gap is at most half the timer's span minus J (${Math.round(spanUs / 2 - jitterUs)} µs), so the value can't have fallen by the drop. ${timerWrapLines.length} lines, ${share(timerWrapLines, N)} of the capture's (the old rule, any raw drop, took ${oldWraps}). The wrap lines differ under the other byte order, so they carry it: read d2 low and d1 high, the changes spread evenly over the range and nothing marks a limit. Grouped so width and byte order (the MIDI standard's guess) score only with a wrap line.`,
+      unscoredReason: `Reported but not counted in the score: TASK.md can't be scored as it is worded. It asks for "the line of the first message after it passed", which read literally is line ${firstDrop}, the first raw drop, inside the burst whose host times mean nothing; and the accepted set is narrow: besides its ${timerWrapLines.length} lines, ${riseNotFall - timerWrapLines.length} more show a raw drop whose rise fits the host gap within J and whose fall misses it by more than J. The task text can't change while models run against it, so a later round with fixed wording counts this fact again (UNSCORED in derive-facts.mjs).`,
       citation: cite(`lines ${timerWrapLines.slice(0, 3).join(", ")}, … (${timerWrapLines.length})`),
     },
     {
@@ -270,7 +286,7 @@ export function derive(text) {
         { path: "timer.change_is_signed.value", kind: "bool", want: false },
         { path: "timer.change_is_signed.line", kind: "line", lines: unsignedLines },
       ],
-      note: `An unsigned line: the change matches its host gap within J = ${jitterUs} µs (the 99th percentile of that mismatch, rounded up to 0.1 ms), and the host gap is at least half the timer's span plus J (${Math.round(spanUs / 2 + jitterUs)} µs), so host time alone shows more than half the range elapsed. ${unsignedLines.length} lines, ${share(unsignedLines, N)} of the capture's (the old rule, any change ≥ ${timMod / 2} matching within 1.5 ms, took ${oldUnsigned}).`,
+      note: `An unsigned line: the change matches its host gap within J = ${jitterUs} µs (the 99th percentile of that mismatch, rounded up to 0.1 ms), and the host gap is at least half the timer's span plus J (${Math.round(spanUs / 2 + jitterUs)} µs), so host time alone shows more than half the range elapsed. A change right after a special one counts when it meets the same rule (${unsignedAfterSpecial.length} lines: ${unsignedAfterSpecial.join(", ")}); a special change never does. ${unsignedLines.length} lines, ${share(unsignedLines, N)} of the capture's (the old rule, any change ≥ ${timMod / 2} matching within 1.5 ms, took ${oldUnsigned}).`,
       citation: cite(`lines ${unsignedLines.slice(0, 3).join(", ")}, … (${unsignedLines.length})`),
     },
     {
@@ -313,7 +329,12 @@ export function derive(text) {
   ];
   if (unpaired.length !== 0) throw new Error(`unpaired lines ${unpaired.join(",")}`);
   if (special.length !== 2) throw new Error(`special values ${special.join(",")}`);
-  return { source: SOURCE, fixture: "probe/round2/fixture/capture.jsonl", derivedBy: "probe/round2/derive-facts.mjs", facts };
+  for (const id of UNSCORED) {
+    const f = facts.find((x) => x.id === id);
+    if (!f || !f.unscoredReason) throw new Error(`unscored fact ${id} is missing or gives no reason`);
+  }
+  const keyFacts = facts.map(({ unscoredReason, ...f }) => (UNSCORED.has(f.id) ? { id: f.id, scored: false, ...f, unscoredReason } : f));
+  return { source: SOURCE, fixture: "probe/round2/fixture/capture.jsonl", derivedBy: "probe/round2/derive-facts.mjs", facts: keyFacts };
 }
 
 // The key plus the guess-only baseline: what examples/guess-reply.md (two lines read, the rest default answers and
@@ -321,7 +342,7 @@ export function derive(text) {
 export function keyWithBaseline(fixtureText) {
   const key = derive(fixtureText);
   const r = grade(readFileSync(join(ROOT, GUESS), "utf8"), key);
-  key.guessBaseline = { reply: GUESS, score: r.score, total: r.total, facts: r.facts.filter((f) => f.ok).map((f) => f.id) };
+  key.guessBaseline = { reply: GUESS, score: r.score, total: r.total, facts: r.facts.filter((f) => f.ok && f.scored).map((f) => f.id) };
   return key;
 }
 

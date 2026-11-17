@@ -5,9 +5,11 @@
 //
 // <reply-file> is the model's raw reply text, or the Cursor CLI's stdout with --output-format json (one object with a
 // `result` string) or stream-json (one event per line). The JSON answer is the last fenced block tagged `json`.
-// stdout: { parsed, facts: [{ id, ok, got, want }], score, total, guessBaseline }. guessBaseline is what a guess-only
-// reply scores (facts.json, from examples/guess-reply.md): read every score against it. Exit 0 graded, 1 no parsable
-// json block, 2 usage. No dependencies; it reads only the reply and facts.json beside this file.
+// stdout: { parsed, facts: [{ id, ok, scored, got, want }], score, total, guessBaseline }. A fact marked
+// `"scored": false` in facts.json is graded and reported with scored: false, but score and total leave it out.
+// guessBaseline is what a guess-only reply scores (facts.json, from examples/guess-reply.md): read every score
+// against it. Exit 0 graded, 1 no parsable json block, 2 usage. No dependencies; it reads only the reply and
+// facts.json beside this file.
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -123,9 +125,11 @@ function check(c, v, answer) {
   }
 }
 
+const counted = (f) => f.scored !== false;
+
 export function grade(raw, key = defaultKey()) {
   const answer = answerOf(replyText(raw));
-  const total = key.facts.length;
+  const total = key.facts.filter(counted).length;
   const guessBaseline = key.guessBaseline?.score ?? null;
   if (answer === null) return { parsed: false, facts: [], score: 0, total, guessBaseline };
   const facts = key.facts.map((f) => {
@@ -138,9 +142,9 @@ export function grade(raw, key = defaultKey()) {
       want[c.path] = r.want;
       ok &&= r.ok;
     }
-    return { id: f.id, ok, got, want };
+    return { id: f.id, ok, scored: counted(f), got, want };
   });
-  return { parsed: true, facts, score: facts.filter((f) => f.ok).length, total, guessBaseline };
+  return { parsed: true, facts, score: facts.filter((f) => f.ok && f.scored).length, total, guessBaseline };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

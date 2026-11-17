@@ -29,8 +29,8 @@ if that line really shows the fact. Conventions are left out.
 Each fact counts only if the capture shows it, and a fact whose answer is the default guess (MIDI's 7-bit data byte,
 a signed position, values that rise, no unpaired message) is grouped with an answer that needs reading the capture,
 so it doesn't score alone. `examples/guess-reply.md` read lines 1 and 2, guessed every default and recalled 3600
-counts a turn and a 64 × 44.1 kHz clock: it scores **2 of 9** (`messages`, and `timer-rate` through the recalled
-clock; 1 of 9 without it). Before the regrouping the same answers scored 11 of 18. `facts.json`'s `guessBaseline`
+counts a turn and a 64 × 44.1 kHz clock: it scores **2 of 8** (`messages`, and `timer-rate` through the recalled
+clock; 1 of 8 without it). Before the regrouping the same answers scored 11 of 18. `facts.json`'s `guessBaseline`
 and the grader's output carry the number: read a score against it, not against zero. A guess that also cites line 3
 (the first step of −1) would add `position-motion` through the recalled 3600.
 
@@ -40,14 +40,22 @@ host-time jitter, the 99th percentile of |host gap − change ÷ clock| over the
 
 | Fact | Accepted line | Share (was) |
 | --- | --- | --- |
-| timer unsigned | a change matching its host gap within J, the gap at least half the timer's span plus J, so host time alone rules out any signed change | 8.8 % (20.5 %) |
-| timer wraps at the top | the raw value drops, the change matches its host gap within J, the gap at most half the span minus J, so the value can't have fallen by the drop | 1.6 % (21.2 %) |
+| timer unsigned | a change matching its host gap within J, the gap at least half the timer's span plus J, so host time alone rules out any signed change; a change right after a special one counts too, never a special change itself | 8.8 % (20.5 %) |
+| timer wraps at the top (unscored, below) | the raw value drops, the change matches its host gap within J, the gap at most half the span minus J, so the value can't have fallen by the drop | 1.6 % (21.2 %) |
 | position wraps | the wrap itself, each way | 0.2 % each |
 | position signed | a step of −1 | 25.0 % (new; grouped with the turn count) |
 
 `facts.json`'s notes give the counts. The special changes are read the way the reply's own
 `timer.change_is_signed.value` says (16383 if unsigned, −1 if signed), so a reply that flips its signedness without
 rewriting them loses both facts.
+
+**`timer-range` is reported but not scored** (`"scored": false` in `facts.json`, with its `unscoredReason`), so the
+total is 8. `TASK.md` asks for "the line of the first message after it passed", which read literally is line 4, the
+first raw drop, inside the burst; and the accepted wrap set is narrow: 241 lines, while about 1 600 more show a raw
+drop whose rise fits the host gap and whose fall misses it by more than J. The task text can't change while models
+run against it. The grader still grades the fact and prints its verdict with `scored: false`; `score` and `total`
+leave it out. To count it again once a round words the question so it can be scored, take it out of `UNSCORED` in
+`derive-facts.mjs` and rerun `--write`.
 
 ## The clock tolerance
 
@@ -75,8 +83,9 @@ or its stdout with `--output-format stream-json` (the last `result` event, or el
 with no separator). The answer is the last fenced block tagged `json`. A fence that starts mid-line after prose
 counts.
 
-stdout is one JSON line: `{ "parsed": bool, "facts": [{ "id", "ok", "got", "want" }], "score", "total",
-"guessBaseline" }`, where `guessBaseline` is the guess-only reply's score out of the same `total`. `got` and
+stdout is one JSON line: `{ "parsed": bool, "facts": [{ "id", "ok", "scored", "got", "want" }], "score", "total",
+"guessBaseline" }`, where `score` and `total` count only the facts with `scored: true` (every fact gets a verdict) and
+`guessBaseline` is the guess-only reply's score out of the same `total`. `got` and
 `want` are keyed by the answer path each check reads. Exit codes: 0 graded (even at score 0), 1 no `json` block
 that parses as an object (`parsed: false`, `facts: []`), 2 usage error or an unreadable file. No dependencies, no
 network, and no model call.

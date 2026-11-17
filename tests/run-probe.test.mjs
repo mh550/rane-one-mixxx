@@ -31,7 +31,7 @@ const REFERENCE = atRev("mapping/rane-one-platter.js") + "\nexport const createD
 const FLAGS = ["-p", "--mode", "ask", "--trust", "--sandbox", "enabled", "--output-format", "stream-json", "--stream-partial-output"];
 const R2_FIXTURE = join(ROOT, "probe/round2/fixture");
 const R2_TASK = readFileSync(join(R2_FIXTURE, "TASK.md"), "utf8");
-const R2_TOTAL = JSON.parse(readFileSync(join(ROOT, "probe/round2/facts.json"), "utf8")).facts.length;
+const R2_TOTAL = JSON.parse(readFileSync(join(ROOT, "probe/round2/facts.json"), "utf8")).facts.filter((f) => f.scored !== false).length;
 const R2_GRADER = join(ROOT, "probe/round2/grade.mjs");
 const ENV_ALLOWED = /^(PATH|LANG|LANGUAGE|LC_[A-Z_]+|TERM|TZ|HOME|TMPDIR|NO_OPEN_BROWSER)$/;
 
