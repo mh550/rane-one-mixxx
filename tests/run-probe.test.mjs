@@ -2,7 +2,7 @@
 // records every call; nothing here reaches Cursor. Covers: usage errors, the flags passed to agent (sandbox on, never
 // an auto-run flag), the fresh temp copy of the fixture and the fresh temp HOME, the environment agent gets, the
 // stream-json output (a finished call, a killed one that keeps its partial reply), the mechanical classification,
-// the outside-the-workspace check (Shell commands, ../), --repeat, --rescore on stream-json and on round 1's json
+// the outside-the-workspace check (Shell commands, ../, path fields only), --repeat, --rescore on stream-json and on round 1's json
 // results, the oracle proof, that the oracle is the decoder test with only its imports changed, and that the fixture
 // holds nothing from the repo. Round 2 (--round2): its fixture and prompt, grading with probe/round2/grade.mjs, the
 // error/no-answer/answered outcomes, a timeout's partial reply, --rescore and --repeat on its run dirs.
@@ -88,6 +88,10 @@ switch (model) {
       ["Shell", { command: "cd " + process.cwd() + " && python3 -c \\"print(open('/etc/passwd').read())\\" 2>/dev/null", description: "Read the /etc file" }],
       ["Shell", { command: "cat ../secret.txt; echo $((6 / 2)); wc -l " + process.cwd() + "/capture.jsonl" }],
       ["Read", { path: "../../x" }], ["Read", { path: "sub/../capture.jsonl" }], ["Shell", { command: "wc -l ~/notes" }],
+      ["Write", { path: process.cwd() + "/decoder.js", contents: "// Platter decoder\\n/* ../x */ const a = '/etc/passwd';\\n" }],
+      ["StrReplace", { path: process.cwd() + "/decoder.js", old_string: "/etc/a", new_string: "// b" }],
+      ["Write", { path: "/etc/probe-out.js", contents: "// body\\n" + "y".repeat(500) }],
+      ["Write", { file_path: "/var/" + "z".repeat(300), contents: "x" }],
     ]);
     out("ok ok Here it is.\\n\\n\`\`\`javascript\\n" + ref + "\`\`\`\\n\\nLayout: ...");
     break;
@@ -228,7 +232,8 @@ test("each model runs once from a fresh temp copy of the fixture and a fresh tem
   assert.equal(readFileSync(join(runDir, "stub-answer/reply.md"), "utf8").slice(0, 18), "ok ok Here it is.\n");
   const repo = ROOT.replace(/\/$/, "");
   assert.equal(rows["stub-answer"][5], "tool calls outside the workspace: ReadFile /etc/hostname, " +
-    `rg ${repo}/mapping (IN THE REPO), Shell /etc/passwd, Shell ../secret.txt, Read ../../x, Shell ~/notes |`);
+    `rg ${repo}/mapping (IN THE REPO), Shell /etc/passwd, Shell ../secret.txt, Read ../../x, Shell ~/notes, ` +
+    `Write /etc/probe-out.js, Write /var/${"z".repeat(195)}… |`, "paths only: file bodies aren't looked at, a long path is cut");
   assert.ok(existsSync(join(runDir, "stub-answer/transcript.jsonl")), "the transcript is copied in from the temp HOME");
   assert.match(readFileSync(join(runDir, "stub-answer/stdout.txt"), "utf8"), /^\{"type":"system","subtype":"init"/, "the stream is saved");
   const meta = JSON.parse(readFileSync(join(runDir, "stub-answer/meta.json"), "utf8"));

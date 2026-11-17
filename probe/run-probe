@@ -530,10 +530,16 @@ function commandPath(w) {
 }
 
 // Tool calls in a transcript whose input names a path outside the model's workspace, as "Tool path"; a path inside
-// the repo is flagged as such. Checked: any string value that is an absolute or ~ path or a relative path climbing
-// out with ../, and every such word inside a `command` string (a Shell call: `cd /x && python3 -c "open('/y')"`).
+// the repo is flagged as such. Checked: a path-bearing field (PATH_KEYS) that is an absolute or ~ path or a relative
+// path climbing out with ../, and every such word inside a `command` string (a Shell call: `cd /x && python3 -c
+// "open('/y')"`). File bodies (a Write's `contents`, an Edit's `new_string`, ...) are never looked at. A noted path is
+// cut to NOTE_MAX characters.
 // workspace: the call's temp dir, or (round 1, which didn't record it) the prefix all its temp dirs had; home: the
 // HOME the call ran with, for ~.
+const PATH_KEYS = new Set(["path", "paths", "file_path", "filepath", "target_file", "target_directory", "target_notebook",
+  "notebook_path", "directory", "dir", "cwd", "working_directory", "glob", "glob_pattern", "globpattern"]);
+const NOTE_MAX = 200;
+const clip = (s) => (s.length > NOTE_MAX ? s.slice(0, NOTE_MAX) + "…" : s);
 function outsideReads(transcript, workspace, home) {
   const out = new Set();
   const inside = (p) => p === workspace || p.startsWith(workspace.endsWith("-") ? workspace : workspace + "/");
@@ -552,7 +558,7 @@ function outsideReads(transcript, workspace, home) {
         if (typeof v === "string") {
           if (key === "command") {
             for (const w of v.split(/[\s;|&<>()`'"=,{}[\]]+/)) if (commandPath(w) || escapes(w)) paths.push(w);
-          } else if (/^[~/]/.test(v) || escapes(v)) {
+          } else if (PATH_KEYS.has(key.toLowerCase()) && (/^[~/]/.test(v) || escapes(v))) {
             paths.push(v);
           }
         } else if (v !== null && typeof v === "object") {
@@ -564,7 +570,7 @@ function outsideReads(transcript, workspace, home) {
         if (HARMLESS.has(path)) continue;
         const full = posix.normalize(path.replace(/^(~|\$HOME|\$\{HOME\})(?=\/|$)/, home));
         if (path.startsWith("/") && inside(full)) continue;
-        out.add(`${c.name} ${path}${(full + "/").startsWith(ROOT) ? " (IN THE REPO)" : ""}`);
+        out.add(`${c.name} ${clip(path)}${(full + "/").startsWith(ROOT) ? " (IN THE REPO)" : ""}`);
       }
     }
   }
