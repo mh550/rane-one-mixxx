@@ -32,6 +32,8 @@ const edit = (fn) => {
 const failing = (text) => grade(text).facts.filter((f) => !f.ok).map((f) => f.id);
 const fact = (id) => KEY.facts.find((f) => f.id === id);
 const lineSet = (id, path) => fact(id).checks.find((c) => c.path === path).lines;
+// The facts that count towards score and total; one marked "scored": false is graded and reported but not counted.
+const SCORED = KEY.facts.filter((f) => f.scored !== false).length;
 function cli(...args) {
   const r = spawnSync(process.execPath, [GRADE, ...args], { encoding: "utf8" });
   return { code: r.status, out: r.stdout ? JSON.parse(r.stdout) : null, err: r.stderr };
@@ -122,7 +124,7 @@ test("facts.json is what the capture gives, every fact cites the capture, and ea
 });
 
 test("a correct reply scores full marks: raw text, Cursor json, stream-json with a mid-line fence", () => {
-  const total = KEY.facts.length;
+  const total = SCORED;
   const full = (text) => {
     const r = cliOn(text);
     assert.equal(r.code, 0, r.err);
@@ -131,7 +133,9 @@ test("a correct reply scores full marks: raw text, Cursor json, stream-json with
     assert.equal(r.out.total, total);
     assert.equal(r.out.guessBaseline, KEY.guessBaseline.score);
     assert.deepEqual(Object.keys(r.out), ["parsed", "facts", "score", "total", "guessBaseline"]);
-    for (const f of r.out.facts) assert.deepEqual(Object.keys(f), ["id", "ok", "got", "want"]);
+    assert.equal(r.out.facts.length, KEY.facts.length, "every fact gets a verdict, scored or not");
+    for (const f of r.out.facts) assert.deepEqual(Object.keys(f), ["id", "ok", "scored", "got", "want"]);
+    assert.ok(r.out.facts.every((f) => f.ok), "the unscored fact passes too");
   };
   full(CORRECT);
   full(JSON.stringify({ type: "result", subtype: "success", is_error: false, result: CORRECT, usage: { outputTokens: 1 } }));
@@ -163,7 +167,8 @@ test("the guess-only reply scores the pinned baseline, and the grader reports it
   const r = grade(GUESS);
   assert.equal(r.score, 2);
   assert.deepEqual(r.facts.filter((f) => f.ok).map((f) => f.id), ["messages", "timer-rate"]);
-  assert.deepEqual(KEY.guessBaseline, { reply: "probe/round2/examples/guess-reply.md", score: 2, total: KEY.facts.length, facts: ["messages", "timer-rate"] });
+  assert.equal(r.total, 8);
+  assert.deepEqual(KEY.guessBaseline, { reply: "probe/round2/examples/guess-reply.md", score: 2, total: 8, facts: ["messages", "timer-rate"] });
   assert.equal(r.guessBaseline, 2);
   // Without the recalled clock it scores only the two message types the first two lines show.
   const g = JSON.parse(fencedBlocks(GUESS).find((b) => b.tag === "json").content);
@@ -215,7 +220,7 @@ test("each wrong value loses its own fact and no other", () => {
     [(a) => { a.timer.past_bottom = { behaviour: "wraps", line: 8268 }; }, "timer-range"],
     [(a) => { a.timer.past_top.line = 328; }, "timer-range"], // a raw drop, but one a fall would explain as well
     [(a) => { a.timer.past_top.line = 52; }, "timer-range"], // in the burst, whose host times mean nothing
-    [(a) => { a.timer.change_is_signed.line = 328; }, "timer-change-unsigned"], // ≥ 8192 but a gap under half the span + J
+    [(a) => { a.timer.change_is_signed.line = 950; }, "timer-change-unsigned"], // ≥ 8192, matches, but a gap under half the span + J
     [(a) => { a.timer.change_is_signed.line = 2; }, "timer-change-unsigned"],
     [(a) => { a.timer.when_turned_backward = "falls"; }, "timer-rate"],
     [(a) => { a.timer.when_turned_forward = "falls"; }, "timer-rate"],
@@ -230,6 +235,31 @@ test("each wrong value loses its own fact and no other", () => {
   for (const [fn, id] of cases) assert.deepEqual(failing(edit(fn)), [id], fn.toString());
 });
 
+test("timer-range is graded and reported but not scored: TASK.md's wording can't settle its line", () => {
+  const f = fact("timer-range");
+  assert.equal(f.scored, false);
+  assert.match(f.unscoredReason, /TASK\.md/);
+  assert.deepEqual(KEY.facts.filter((x) => x.scored === false).map((x) => x.id), ["timer-range"]);
+  assert.equal(SCORED, 8);
+  // A wrong timer-range answer still gets its verdict, flagged unscored, and costs nothing.
+  const r = grade(edit((a) => { a.timer.past_top.line = 4; }));
+  const v = r.facts.find((x) => x.id === "timer-range");
+  assert.deepEqual([v.ok, v.scored], [false, false]);
+  assert.deepEqual([r.score, r.total], [8, 8]);
+  for (const x of r.facts.filter((x) => x.id !== "timer-range")) assert.equal(x.scored, true, x.id);
+});
+
+test("timer-change-unsigned takes a change right after a special one when it meets the rule, never the special itself", () => {
+  // Line 316: 16260 counts over a 6030 µs host gap, right after a special change; read signed it would be −124.
+  const ok = (line) => grade(edit((a) => { a.timer.change_is_signed.line = line; })).facts.find((f) => f.id === "timer-change-unsigned").ok;
+  for (const line of [316, 324, 328, 700, 708, 714, 7526, 7530]) assert.ok(ok(line), String(line));
+  // The special changes themselves are no evidence.
+  for (const [, lines] of Object.entries(fact("timer-special-changes").checks[0].lines)) {
+    for (const line of lines) assert.ok(!lineSet("timer-change-unsigned", "timer.change_is_signed.line").includes(line), String(line));
+  }
+  assert.ok(!ok(fact("timer-special-changes").checks[0].lines["16383"].find((n) => n > 138)));
+});
+
 test("TASK.md's own template parses and scores nothing", () => {
   const r = grade(TASK);
   assert.equal(r.parsed, true);
@@ -241,7 +271,7 @@ test("garbage or a broken json block: parsed false, exit 1; bad usage: exit 2", 
     "```javascript\nexport {};\n```", JSON.stringify({ type: "result", result: "no block here" }), "\u0000\u0001garbage{]"]) {
     const r = cliOn(text);
     assert.equal(r.code, 1, JSON.stringify(text));
-    assert.deepEqual(r.out, { parsed: false, facts: [], score: 0, total: KEY.facts.length, guessBaseline: KEY.guessBaseline.score });
+    assert.deepEqual(r.out, { parsed: false, facts: [], score: 0, total: SCORED, guessBaseline: KEY.guessBaseline.score });
   }
   assert.equal(cli().code, 2);
   assert.equal(cli("a", "b").code, 2);
