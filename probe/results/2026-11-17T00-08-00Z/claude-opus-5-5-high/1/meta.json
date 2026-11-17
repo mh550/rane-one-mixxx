@@ -1,0 +1,65 @@
+{
+  "model": "claude-opus-5-5-high",
+  "call": 1,
+  "calls": 3,
+  "round": 2,
+  "fixture": "probe/round2/fixture",
+  "grader": "probe/round2/grade.mjs",
+  "argv": [
+    "-p",
+    "--mode",
+    "ask",
+    "--trust",
+    "--sandbox",
+    "enabled",
+    "--output-format",
+    "stream-json",
+    "--stream-partial-output",
+    "--model",
+    "claude-opus-5-5-high",
+    "<TASK.md>"
+  ],
+  "outputFormat": "stream-json",
+  "sandbox": "enabled",
+  "home": {
+    "path": "/tmp/probe-home-WbVnuJ",
+    "removedAfterCall": true,
+    "copied": [
+      "~/.config/cursor/auth.json",
+      "~/.cursor/cli-config.json"
+    ],
+    "env": [
+      "HOME",
+      "LANG",
+      "NO_OPEN_BROWSER",
+      "PATH",
+      "TERM",
+      "TMPDIR"
+    ]
+  },
+  "workspace": "/tmp/probe-claude-opus-5-5-high-oZpc7m",
+  "exit": 0,
+  "signal": null,
+  "timedOut": false,
+  "timeoutS": 1800,
+  "spawnError": null,
+  "seconds": 751.4,
+  "outcome": "answered",
+  "note": "",
+  "usage": [
+    "usage.inputTokens=46",
+    "usage.outputTokens=72494",
+    "usage.cacheReadTokens=1808138",
+    "usage.cacheWriteTokens=177985"
+  ],
+  "tests": null,
+  "firstBlockTests": null,
+  "grade": {
+    "parsed": true,
+    "score": 7,
+    "total": 8,
+    "guessBaseline": 2
+  },
+  "workspaceChanges": [],
+  "outsideWorkspace": []
+}

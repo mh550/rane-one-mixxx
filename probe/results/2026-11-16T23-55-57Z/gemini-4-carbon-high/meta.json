@@ -1,0 +1,51 @@
+{
+  "model": "gemini-4-carbon-high",
+  "call": 1,
+  "calls": 1,
+  "argv": [
+    "-p",
+    "--mode",
+    "ask",
+    "--trust",
+    "--sandbox",
+    "enabled",
+    "--output-format",
+    "stream-json",
+    "--stream-partial-output",
+    "--model",
+    "gemini-4-carbon-high",
+    "<TASK.md>"
+  ],
+  "outputFormat": "stream-json",
+  "sandbox": "enabled",
+  "home": {
+    "path": "/tmp/probe-home-0yumV5",
+    "removedAfterCall": true,
+    "copied": [
+      "~/.config/cursor/auth.json",
+      "~/.cursor/cli-config.json"
+    ],
+    "env": [
+      "HOME",
+      "LANG",
+      "NO_OPEN_BROWSER",
+      "PATH",
+      "TERM",
+      "TMPDIR"
+    ]
+  },
+  "workspace": "/tmp/probe-gemini-4-carbon-high-IOc5yn",
+  "exit": 143,
+  "signal": null,
+  "timedOut": true,
+  "timeoutS": 1800,
+  "spawnError": null,
+  "seconds": 1800.1,
+  "outcome": "error",
+  "note": "timeout after 1800 s",
+  "usage": [],
+  "tests": null,
+  "firstBlockTests": null,
+  "workspaceChanges": [],
+  "outsideWorkspace": []
+}

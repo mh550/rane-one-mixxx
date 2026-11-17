@@ -1,0 +1,165 @@
+{
+  "parsed": true,
+  "facts": [
+    {
+      "id": "messages",
+      "ok": true,
+      "scored": true,
+      "got": {
+        "position_message.status_byte": "0xB0",
+        "position_message.first_data_byte": 6,
+        "timer_message.status_byte": "0xE0",
+        "timer_message.first_data_byte": null
+      },
+      "want": {
+        "position_message.status_byte": "0xB0",
+        "position_message.first_data_byte": 6,
+        "timer_message.status_byte": "0xE0",
+        "timer_message.first_data_byte": null
+      }
+    },
+    {
+      "id": "position-range",
+      "ok": true,
+      "scored": true,
+      "got": {
+        "position.bits": 7,
+        "position.low_data_byte": null,
+        "position.past_top.behaviour": "wraps",
+        "position.past_top.line": 151,
+        "position.past_bottom.behaviour": "wraps",
+        "position.past_bottom.line": 7345
+      },
+      "want": {
+        "position.bits": 7,
+        "position.low_data_byte": null,
+        "position.past_top.behaviour": "wraps",
+        "position.past_top.line": "one of 30 lines (151, 407, 663, …)",
+        "position.past_bottom.behaviour": "wraps",
+        "position.past_bottom.line": "one of 30 lines (7345, 7437, 7693, …)"
+      }
+    },
+    {
+      "id": "position-motion",
+      "ok": true,
+      "scored": true,
+      "got": {
+        "position.change_is_signed.value": true,
+        "position.change_is_signed.line": 7425,
+        "position.when_turned_forward": "rises",
+        "position.when_turned_backward": "falls",
+        "position.counts_per_revolution": 3600
+      },
+      "want": {
+        "position.change_is_signed.value": true,
+        "position.change_is_signed.line": "one of 3719 lines (3, 5, 7, …)",
+        "position.when_turned_forward": "rises",
+        "position.when_turned_backward": "falls",
+        "position.counts_per_revolution": "3564 to 3636"
+      }
+    },
+    {
+      "id": "timer-range",
+      "ok": false,
+      "scored": false,
+      "got": {
+        "timer.bits": 14,
+        "timer.low_data_byte": "first",
+        "timer.past_top.behaviour": "wraps",
+        "timer.past_top.line": 2926,
+        "timer.past_bottom.behaviour": "never",
+        "timer.past_bottom.line": null
+      },
+      "want": {
+        "timer.bits": 14,
+        "timer.low_data_byte": "first",
+        "timer.past_top.behaviour": "wraps",
+        "timer.past_top.line": "one of 241 lines (3932, 8268, 8334, …)",
+        "timer.past_bottom.behaviour": "never",
+        "timer.past_bottom.line": null
+      }
+    },
+    {
+      "id": "timer-change-unsigned",
+      "ok": false,
+      "scored": true,
+      "got": {
+        "timer.change_is_signed.value": false,
+        "timer.change_is_signed.line": 2926
+      },
+      "want": {
+        "timer.change_is_signed.value": false,
+        "timer.change_is_signed.line": "one of 1309 lines (316, 324, 328, …)"
+      }
+    },
+    {
+      "id": "timer-rate",
+      "ok": true,
+      "scored": true,
+      "got": {
+        "timer.when_turned_forward": "rises",
+        "timer.when_turned_backward": "rises",
+        "timer.clock_hz": 2823000
+      },
+      "want": {
+        "timer.when_turned_forward": "rises",
+        "timer.when_turned_backward": "rises",
+        "timer.clock_hz": "2681161 to 2963388"
+      }
+    },
+    {
+      "id": "timer-special-changes",
+      "ok": true,
+      "scored": true,
+      "got": {
+        "timer.special_changes": [
+          {
+            "change": 16383,
+            "line": 142
+          },
+          {
+            "change": 16382,
+            "line": 178
+          }
+        ]
+      },
+      "want": {
+        "timer.special_changes": {
+          "16382": "one of 12 lines (100, 178, 270, …)",
+          "16383": "one of 554 lines (4, 6, 8, …)"
+        }
+      }
+    },
+    {
+      "id": "timer-special-meaning",
+      "ok": true,
+      "scored": true,
+      "got": {
+        "timer.special_meaning": "counter-saturated"
+      },
+      "want": {
+        "timer.special_meaning": "counter-saturated"
+      }
+    },
+    {
+      "id": "delivery",
+      "ok": true,
+      "scored": true,
+      "got": {
+        "position.largest_change_per_message": 1,
+        "unpaired_lines": [],
+        "host_time_unreliable.first_line": 1,
+        "host_time_unreliable.last_line": 138
+      },
+      "want": {
+        "position.largest_change_per_message": 1,
+        "unpaired_lines": [],
+        "host_time_unreliable.first_line": 1,
+        "host_time_unreliable.last_line": 138
+      }
+    }
+  ],
+  "score": 7,
+  "total": 8,
+  "guessBaseline": 2
+}

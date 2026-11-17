@@ -1,0 +1,1 @@
+I'll read the format notes and the capture, then work out what the platter messages mean from those lines alone.The file is long and starts as a burst of paired control-change and pitch-bend lines. I’ll separate those streams and see how each field moves.
