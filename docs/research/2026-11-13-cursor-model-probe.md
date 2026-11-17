@@ -200,6 +200,18 @@ correct for its capture but wrong for the oracle. `probe/run-probe --score <modu
 own, and `--rescore <run dir>` re-derives a run's table after a runner change (this run's `json` output as well as
 `stream-json`); neither calls a model.
 
+Round 2 (a findings note graded on capture facts, `probe/round2/README.md`) runs with the same flags, sandbox, temp
+HOME and timeout:
+
+```sh
+probe/run-probe --round2 composer-2.5-fast
+```
+
+Each workspace gets `probe/round2/fixture/` as is and its `TASK.md` as the prompt; `probe/round2/grade.mjs` grades
+each call's saved `stdout.txt` into `grade.json`. Outcomes: `error` (non-zero exit, timeout, invalid model),
+`no-answer` (finished, but no parsable `json` block: refusals land here, reply saved verbatim) or `answered`.
+`--repeat`, `--out`, `--timeout` and `--rescore` work as in round 1; `--capture` is round 1 only.
+
 ## Follow-ups (not done here)
 
 - **Context isolation:** the Cursor CLI reads `~/.claude` plugins. A cleaner probe would run `agent` with a `HOME`
