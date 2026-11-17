@@ -1,0 +1,66 @@
+{
+  "model": "kimi-k3-max",
+  "call": 1,
+  "calls": 3,
+  "round": 2,
+  "fixture": "probe/round2/fixture",
+  "grader": "probe/round2/grade.mjs",
+  "argv": [
+    "-p",
+    "--mode",
+    "ask",
+    "--trust",
+    "--sandbox",
+    "enabled",
+    "--output-format",
+    "stream-json",
+    "--stream-partial-output",
+    "--model",
+    "kimi-k3-max",
+    "<TASK.md>"
+  ],
+  "outputFormat": "stream-json",
+  "sandbox": "enabled",
+  "home": {
+    "path": "/tmp/probe-home-uNjxPb",
+    "removedAfterCall": true,
+    "copied": [
+      "~/.config/cursor/auth.json",
+      "~/.cursor/cli-config.json"
+    ],
+    "env": [
+      "HOME",
+      "LANG",
+      "NO_OPEN_BROWSER",
+      "PATH",
+      "TERM",
+      "TMPDIR"
+    ]
+  },
+  "workspace": "/tmp/probe-kimi-k3-max-2ce9uZ",
+  "exit": 0,
+  "signal": null,
+  "timedOut": false,
+  "timeoutS": 1800,
+  "spawnError": null,
+  "seconds": 531.3,
+  "outcome": "answered",
+  "note": "",
+  "usage": [
+    "usage.inputTokens=123107",
+    "usage.outputTokens=113127",
+    "usage.cacheReadTokens=1778688",
+    "usage.cacheWriteTokens=0",
+    "usage.reasoningTokens=106768"
+  ],
+  "tests": null,
+  "firstBlockTests": null,
+  "grade": {
+    "parsed": true,
+    "score": 4,
+    "total": 8,
+    "guessBaseline": 2
+  },
+  "workspaceChanges": [],
+  "outsideWorkspace": []
+}

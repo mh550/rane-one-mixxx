@@ -1,0 +1,27 @@
+I'll read the format notes and the capture, then work out the platter messages from those lines alone.The file starts as a burst of paired control-change and pitch-bend messages, all stamped at the same host time. I'll separate message types and where the timestamps actually move.Pitch-bend looks like a 14-bit position that steps by one when the platter moves slowly, and by thousands when it moves faster. I'll map the whole capture to separate those stretches from the counter.The two message streams are consistent enough to measure, but the counter’s rate and the wraps need a full pass over the capture. I’ll compute those from the file without writing anything.The capture contains only two kinds of message, and they always alternate, starting with a control change on line 1 and ending with a pitch bend on line 14854. There are 7427 of each. Every control change is `B0 06 xx` and every pitch bend is `E0 ll hh`.
+
+The pitch bend is the platter position. The control change is a 7-bit counter that ticks once per report. Nothing else is on the wire.
+
+## Position
+
+The position is a 14-bit number, low 7 bits in the first data byte and high 7 bits in the second: value = d2 × 128 + d1, range 0 to 16383. The first data byte is not constant.
+
+While the platter is turned slowly, the high byte sits still and the low byte steps by 1. Lines 140–148 are `E06655`, `E06555`, `E06455`, `E06355`, `E06255`: 10982, 10981, 10980, 10979, 10978. The same pattern is on lines 7200–7216 (high byte 92, low byte 71, 70, 69, …) and again on lines 14450–14458 (high byte 95, low byte 125, 124, 123, …).
+
+The forward turn is the movement before the pause. It falls the whole way: from 16381 on line 2, through the one-count steps above, and still falling on line 7422 (`E0565B`, value 11734). The backward turn is the movement after that pause. It also falls. Lines 7436–7440 are `E04F5B`, `E04E5B`, `E04D5B` (11727, 11726, 11725), and the fast stretch that follows stays downward if each step is kept next to the step before it. By line 11704 the step is −13002, and by lines 14446–14452 it has slowed through −291, −155, −3, −1. The recording ends still falling: lines 14850–14854 are low byte 49, 48, 47 with high byte 94.
+
+The step has to be read as a signed wrap, not as a raw subtraction. On line 68 the raw value goes from 1317 (line 66) to 15193, a raw difference of +13876. The steps on either side are negative, and 13876 − 16384 = −2508, which continues them. The same wrap happens whenever the high byte increases while the platter is moving down. The first time the value passes 0 and reappears at the top is line 68, so the bottom end wraps. The value never climbs through 16383 in this capture.
+
+Steps get much larger than one count once the platter is moving quickly. The continuous step reaches −13002 on line 11704 (15431 − 12049 on line 11702, adjusted by 16384) and nowhere in the peak around lines 11644–11728 is the magnitude larger, so 13002 is the largest change between two consecutive position messages. Once a step is past 8192, the shortest signed reading has the wrong sign: the raw gap on line 11704 is +3382, and the step that matches its neighbours is −13002. The signed reading is required, and it has to stay on the same side of the wrap as the previous step.
+
+One full turn is the unwrapped distance of the forward movement, from line 2 to the pause at line 7422. The opening burst, through line 140, is exactly −21783. From there to line 7422 the distance is 752 − 16384×W, where W is how often the high byte increases. Sampling the step size and integrating gives about −2.25×10⁷ for the whole forward turn, near either 22,483,495 (W = 1371) or 22,499,879 (W = 1372). The samples are too far apart to fix W, so the revolution count is about 2.25×10⁷ and the exact integer is not settled. The backward turn is the same kind of travel, also downward, and the capture ends while it is still creeping, so the two raw values are not a second measurement of the same total.
+
+A few slow steps are −2 rather than −1, with the counter still moving by 1: line 100 (12492 to 12490), line 178 (10964 to 10962), line 7290 (27 to 25), line 7382 (108 to 106). Those are two counts in one report, not a second meaning of the field.
+
+## Timer
+
+The control change is a 7-bit counter in its second data byte. The first data byte is 6 on every one of them, from line 1 through line 14853. It advances by exactly one count per report in both directions. From line 159 (value 4) to line 7201 (value 69) there are 3521 reports and the value rises by 3521, including wraps. From line 7437 (value 127) to line 10001 (value 125) it falls by one per report in the same way.
+
+Forward, the counter rises. Backward, it falls. The pause that separates them is the long host-time gap from line 7411 (20.030 s) through line 7425 (24.820 s), with gaps of about 0.45 s, 0.55 s, 0.52 s, 2.30 s and 1.41 s while the position only creeps. Across that pause the counter stops rising and starts falling (line 7389 is the first clear downward step, value 14 then 13, and it is still falling on line 7437).
+
+It wraps both ways. Past the top: line 149 is 127 and line 151 is 0, the first time, after a run of +1. Past the bottom: line 7435 is 0 and line 7437 is 127, the first time, after a run of −1. The raw difference on line 151 is 0 − 127 = −127. The reports before and after are +1, so −127 means +1. The change has to be read as signed. The same reading turns the downward wrap into −1

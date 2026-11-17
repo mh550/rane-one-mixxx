@@ -1,0 +1,30 @@
+TAP version 13
+# Subtest: platter-decoder.test.mjs
+not ok 1 - platter-decoder.test.mjs
+  ---
+  duration_ms: 0.655612
+  type: 'test'
+  location: '/tmp/probe-check-LX1prY/platter-decoder.test.mjs:1:1'
+  error: "Identifier 'stats' has already been declared"
+  name: 'SyntaxError'
+  stack: |-
+    compileSourceTextModule (node:internal/modules/esm/utils:319:16)
+    ModuleLoader.moduleStrategy (node:internal/modules/esm/translators:89:18)
+    #translate (node:internal/modules/esm/loader:438:20)
+    afterLoad (node:internal/modules/esm/loader:506:29)
+    ModuleLoader.loadAndTranslate (node:internal/modules/esm/loader:511:12)
+    #getOrCreateModuleJobAfterResolve (node:internal/modules/esm/loader:564:36)
+    afterResolve (node:internal/modules/esm/loader:611:52)
+    ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:617:12)
+    ModuleJob.syncLink (node:internal/modules/esm/module_job:276:33)
+    ModuleJob.link (node:internal/modules/esm/module_job:381:17)
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 22.360981

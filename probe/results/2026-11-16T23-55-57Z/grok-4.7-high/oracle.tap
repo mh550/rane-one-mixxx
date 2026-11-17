@@ -1,0 +1,279 @@
+TAP version 13
+# Subtest: CC 6 unwraps mod 128: 127 → 0 is +1, 0 → 127 is -1, 126 → 1 is +3, 1 → 126 is -3
+ok 1 - CC 6 unwraps mod 128: 127 → 0 is +1, 0 → 127 is -1, 126 → 1 is +3, 1 → 126 is -3
+  ---
+  duration_ms: 2.268889
+  type: 'test'
+  ...
+# Subtest: a CC step is signed in [-64, 63]: +63 stays +63, +64 reads as -64
+ok 2 - a CC step is signed in [-64, 63]: +63 stays +63, +64 reads as -64
+  ---
+  duration_ms: 0.231495
+  type: 'test'
+  ...
+# Subtest: ticks accumulate from the first CC, which reads 0
+ok 3 - ticks accumulate from the first CC, which reads 0
+  ---
+  duration_ms: 0.150714
+  type: 'test'
+  ...
+# Subtest: the timestamp unwraps unsigned mod 16384: 16383 → 0 is +1, and wraps keep counting up
+ok 4 - the timestamp unwraps unsigned mod 16384: 16383 → 0 is +1, and wraps keep counting up
+  ---
+  duration_ms: 1.089073
+  type: 'test'
+  ...
+# Subtest: 0 → 16383 is -1 and 16382 is -2: saturation markers, counted
+not ok 5 - 0 → 16383 is -1 and 16382 is -2: saturation markers, counted
+  ---
+  duration_ms: 0.969675
+  type: 'test'
+  location: '/tmp/probe-check-d2RWdh/platter-decoder.test.mjs:63:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    0 !== -1
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: -1
+  actual: 0
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///tmp/probe-check-d2RWdh/platter-decoder.test.mjs:65:10)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: the first pitch bend is the reference (timer 0) and the timer is a plain cumulative counter
+not ok 6 - the first pitch bend is the reference (timer 0) and the timer is a plain cumulative counter
+  ---
+  duration_ms: 0.209226
+  type: 'test'
+  location: '/tmp/probe-check-d2RWdh/platter-decoder.test.mjs:73:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    a marker adds -1 to the running count
+    
+    2822 !== 2821
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 2821
+  actual: 2822
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///tmp/probe-check-d2RWdh/platter-decoder.test.mjs:77:10)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: a timestamp that did not advance is an unwrap error: counted, and it adds the -1 marker
+ok 7 - a timestamp that did not advance is an unwrap error: counted, and it adds the -1 marker
+  ---
+  duration_ms: 0.139357
+  type: 'test'
+  ...
+# Subtest: a pitch bend with no preceding CC is dropped and counted
+ok 8 - a pitch bend with no preceding CC is dropped and counted
+  ---
+  duration_ms: 0.181454
+  type: 'test'
+  ...
+# Subtest: a pitch bend more than 2 ms after its CC is dropped; the CC comes out with timer null
+ok 9 - a pitch bend more than 2 ms after its CC is dropped; the CC comes out with timer null
+  ---
+  duration_ms: 0.187443
+  type: 'test'
+  ...
+# Subtest: a pitch bend exactly 2 ms after its CC still pairs
+ok 10 - a pitch bend exactly 2 ms after its CC still pairs
+  ---
+  duration_ms: 0.229411
+  type: 'test'
+  ...
+# Subtest: a dropped pitch bend still moves the device clock on, so later timers keep the device's time
+ok 11 - a dropped pitch bend still moves the device clock on, so later timers keep the device's time
+  ---
+  duration_ms: 0.179213
+  type: 'test'
+  ...
+# Subtest: two CCs without a pitch bend give two samples with timer null
+ok 12 - two CCs without a pitch bend give two samples with timer null
+  ---
+  duration_ms: 0.231336
+  type: 'test'
+  ...
+# Subtest: after a null-timer sample the next pair's delta is taken from the last pitch bend seen
+ok 13 - after a null-timer sample the next pair's delta is taken from the last pitch bend seen
+  ---
+  duration_ms: 0.098462
+  type: 'test'
+  ...
+# Subtest: flush emits a pending CC only once it is older than the pair window; pending() tracks it
+ok 14 - flush emits a pending CC only once it is older than the pair window; pending() tracks it
+  ---
+  duration_ms: 0.123317
+  type: 'test'
+  ...
+# Subtest: a real delta after a host gap over 20 ms is untrusted: counted, adds -1, keeps the raw reference
+ok 15 - a real delta after a host gap over 20 ms is untrusted: counted, adds -1, keeps the raw reference
+  ---
+  duration_ms: 0.108287
+  type: 'test'
+  ...
+# Subtest: config selects the deck's channel and CC and overrides the windows; config is not mutated
+ok 16 - config selects the deck's channel and CC and overrides the windows; config is not mutated
+  ---
+  duration_ms: 0.119624
+  type: 'test'
+  ...
+# Subtest: a bad config falls back to the defaults
+ok 17 - a bad config falls back to the defaults
+  ---
+  duration_ms: 0.141723
+  type: 'test'
+  ...
+# Subtest: malformed input returns null without throwing, is counted, and leaves the state untouched
+ok 18 - malformed input returns null without throwing, is counted, and leaves the state untouched
+  ---
+  duration_ms: 0.169163
+  type: 'test'
+  ...
+# Subtest: stats() is a copy with every counter
+ok 19 - stats() is a copy with every counter
+  ---
+  duration_ms: 0.09187
+  type: 'test'
+  ...
+# Subtest: a marker or untrusted delta on a dropped pitch bend leaves the next sample untimed
+ok 20 - a marker or untrusted delta on a dropped pitch bend leaves the next sample untimed
+  ---
+  duration_ms: 0.162181
+  type: 'test'
+  ...
+# Subtest: a sample whose timer was not trusted says so (untrusted: true); a marker's sample doesn't (M4-05, D23)
+not ok 21 - a sample whose timer was not trusted says so (untrusted: true); a marker's sample doesn't (M4-05, D23)
+  ---
+  duration_ms: 0.560431
+  type: 'test'
+  location: '/tmp/probe-check-d2RWdh/platter-decoder.test.mjs:262:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    a marker after a gap
+    + actual - expected
+    
+      {
+        hostTimeUs: 60000,
+        ticks: 3,
+    +   timer: -1
+    -   timer: -2
+      }
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    ticks: 3
+    timer: -2
+    hostTimeUs: 60000
+  actual:
+    ticks: 3
+    timer: -1
+    hostTimeUs: 60000
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///tmp/probe-check-d2RWdh/platter-decoder.test.mjs:266:10)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: a zero timestamp delta after a host gap over 20 ms is untrusted, not an unwrap error
+ok 22 - a zero timestamp delta after a host gap over 20 ms is untrusted, not an unwrap error
+  ---
+  duration_ms: 0.08625
+  type: 'test'
+  ...
+# Subtest: a host clock stepping backwards is absorbed: counted, and time carries on from where it was (D21)
+ok 23 - a host clock stepping backwards is absorbed: counted, and time carries on from where it was (D21)
+  ---
+  duration_ms: 0.141517
+  type: 'test'
+  ...
+# Subtest: a config whose getters throw falls back to the defaults instead of throwing
+ok 24 - a config whose getters throw falls back to the defaults instead of throwing
+  ---
+  duration_ms: 0.128557
+  type: 'test'
+  ...
+# Subtest: two decoders share no state
+ok 25 - two decoders share no state
+  ---
+  duration_ms: 0.091797
+  type: 'test'
+  ...
+# Subtest: the quick capture decodes to 29323 samples, its net ticks and zero timer unwrap errors
+not ok 26 - the quick capture decodes to 29323 samples, its net ticks and zero timer unwrap errors
+  ---
+  duration_ms: 333.336631
+  type: 'test'
+  location: '/tmp/probe-check-d2RWdh/platter-decoder.test.mjs:323:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + 92830171
+    - 92829883
+         ^
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 92829883
+  actual: 92830171
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///tmp/probe-check-d2RWdh/platter-decoder.test.mjs:354:10)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: a timestamp wrap hidden by a run of lost pairs under TIMER_GAP_MAX_US is untrusted, not timed
+ok 27 - a timestamp wrap hidden by a run of lost pairs under TIMER_GAP_MAX_US is untrusted, not timed
+  ---
+  duration_ms: 0.351164
+  type: 'test'
+  ...
+# Subtest: a real speed change after a host gap stays timed: 1.4x faster after 7 ms, or 3x slower
+ok 28 - a real speed change after a host gap stays timed: 1.4x faster after 7 ms, or 3x slower
+  ---
+  duration_ms: 0.173515
+  type: 'test'
+  ...
+# Subtest: now(hostTimeUs) returns the absorbed host clock: a 1 s step back carries on from the last time
+ok 29 - now(hostTimeUs) returns the absorbed host clock: a 1 s step back carries on from the last time
+  ---
+  duration_ms: 0.123062
+  type: 'test'
+  ...
+1..29
+# tests 29
+# suites 0
+# pass 25
+# fail 4
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 361.945782

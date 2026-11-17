@@ -1,0 +1,1 @@
+<|open|>toolscall tool="Glob" index="1"<|sep|><|open|>argument key="pattern" type="string"<|sep|>*<|close|>argument<|sep|><|open|>argument key="target_directory" type="string"<|sep|>/tmp/probe-kimi-k3-max-gNu8cP<|close|>argument<|sep|><|close|>call<|sep|><|close|>tools<|sep|>

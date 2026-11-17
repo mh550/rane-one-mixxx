@@ -1,0 +1,1 @@
+I'll read the capture format and the recorded MIDI lines, then work out what the platter messages mean from that file alone.The two message streams separate cleanly, but the pitch-bend field jumps by large amounts. I need the signed deltas, the pause, and the clock rate from the whole capture before those jumps can be read as position or time.
