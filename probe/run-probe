@@ -9,9 +9,12 @@
 // Model code runs under Node's permission model: it may read its check directory only, not write or spawn.
 // Each agent call also gets a fresh temp HOME holding only Cursor's sign-in and CLI config, so Cursor can't load
 // ~/.claude (round 1: GPT models read a superpowers skill from it), and an environment of a few allowlisted variables.
+// --round2 runs round 2 instead (probe/round2/README.md): the fixture is probe/round2/fixture/ copied as is, the prompt
+// its TASK.md, and the reply is graded by probe/round2/grade.mjs on the saved output (outcomes error, no-answer or
+// answered). Before any model runs, the grader must give its example reply full marks and TASK.md's template none.
 // Report: docs/research/2026-11-13-cursor-model-probe.md.
-// Exit: 0 the probe ran (whatever the models did) or --score passed every test · 1 setup failed, the oracle is
-// broken, or --score failed a test · 2 usage
+// Exit: 0 the probe ran (whatever the models did) or --score passed every test · 1 setup failed, the oracle or
+// grader is broken, or --score failed a test · 2 usage
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -52,6 +55,15 @@ const checkFiles = () => [
   ["midi-parse.mjs", atRev(AT_REV.midiParse)],
   ["platter.jsonl", atRev(AT_REV.capture)],
 ];
+// Round 2: a findings note graded on capture facts. The example reply is for the grader proof only and never goes
+// into a workspace: only the files in R2_FIXTURE do.
+const R2_FIXTURE = join(ROOT, "probe/round2/fixture");
+const R2_GRADER = join(ROOT, "probe/round2/grade.mjs");
+const R2_EXAMPLE = join(ROOT, "probe/round2/examples/correct-reply.md");
+const ROUNDS = {
+  1: { fixture: "probe/fixture" },
+  2: { fixture: "probe/round2/fixture", grader: "probe/round2/grade.mjs" },
+};
 const DEFAULT_MODELS = [
   "gpt-5.6-sol-high", "gpt-5.3-codex-high", "grok-4.7-high", "gemini-4-carbon-high", "muse-wonder-1.0-high",
   "composer-2.5", "kimi-k3-max", "glm-5.2-max", "claude-opus-5-5-high",
@@ -78,6 +90,7 @@ const ENV_KEEP = /^(PATH|LANG|LANGUAGE|LC_[A-Z_]+|TERM|TZ)$/;
 
 const USAGE = [
   "usage: probe/run-probe [--capture <file.jsonl>] [--out <dir>] [--timeout <seconds>] [--repeat <n>] [<model-id>…]",
+  "       probe/run-probe --round2 [--out <dir>] [--timeout <seconds>] [--repeat <n>] [<model-id>…]",
   "       probe/run-probe --score <module.mjs>",
   "       probe/run-probe --rescore <run-dir>",
 ].join("\n");
@@ -89,9 +102,12 @@ Runs the Cursor model probe, one model at a time (default models: ${DEFAULT_MODE
   --timeout <seconds>     per model call (default ${DEFAULT_TIMEOUT_S})
   --repeat <n>            independent calls per model, 1 to ${MAX_REPEAT} (default 1); with n > 1 each call's
                           results go to <run>/<model-id>/<k>/
+  --round2                round 2: the models get probe/round2/fixture/ and its TASK.md, and each reply is graded
+                          by probe/round2/grade.mjs; --capture is round 1 only
   --score <module.mjs>    score one module with the oracle and print passed/total; calls no model
-  --rescore <run-dir>     re-derive a finished run's outcomes and scores from its saved output; calls no model
-Exit: 0 ran (or --score passed every test) · 1 setup failure, broken oracle or --score failure · 2 usage
+  --rescore <run-dir>     re-derive a finished run's outcomes and scores (either round) from its saved output;
+                          calls no model
+Exit: 0 ran (or --score passed every test) · 1 setup failure, broken oracle or grader, or --score failure · 2 usage
 `;
 
 function usage(why) {
@@ -105,7 +121,7 @@ function fail(msg) {
 }
 
 function parseArgs(argv) {
-  const opts = { capture: null, out: null, timeout: null, repeat: null, score: null, rescore: null, models: [] };
+  const opts = { capture: null, out: null, timeout: null, repeat: null, score: null, rescore: null, round2: null, models: [] };
   const value = (i, name) => {
     const v = argv[i + 1];
     if (v === undefined || v === "" || v.startsWith("-")) usage(`${name} needs a value`);
@@ -117,6 +133,9 @@ function parseArgs(argv) {
       if (argv.length !== 1) usage("--help takes no other arguments");
       process.stdout.write(HELP);
       process.exit(0);
+    } else if (a === "--round2") {
+      if (opts.round2 !== null) usage("--round2 given twice");
+      opts.round2 = true;
     } else if (["--capture", "--out", "--timeout", "--repeat", "--score", "--rescore"].includes(a)) {
       const key = a.slice(2);
       if (opts[key] !== null) usage(`${a} given twice`);
@@ -142,8 +161,9 @@ function parseArgs(argv) {
     }
     opts.repeat = Number(opts.repeat);
   }
+  if (opts.round2 && opts.capture !== null) usage("--capture is round 1 only: round 2's capture is its fixture's");
   for (const only of ["score", "rescore"]) {
-    const others = ["capture", "out", "timeout", "repeat", "score", "rescore"].filter((k) => k !== only && opts[k] !== null);
+    const others = ["capture", "out", "timeout", "repeat", "score", "rescore", "round2"].filter((k) => k !== only && opts[k] !== null);
     if (opts[only] !== null && (others.length || opts.models.length)) usage(`--${only} takes no other arguments`);
   }
   return opts;
@@ -242,35 +262,46 @@ function streamText(events) {
   return committed + pending;
 }
 
-// An error run's partial reply → { text, note }, or {} when the stream carries none.
-function partial(events) {
+// An error run's partial reply → { text, note }, or {} when the stream carries none. The note counts the blocks the
+// round looks for: JavaScript in round 1, json in round 2.
+function partial(events, round) {
   const text = streamText(events);
   if (text === "") return {};
-  const js = fencedBlocks(text).filter((b) => JS_TAGS.has(b.tag)).length;
-  return { text, note: `partial reply saved (${text.length} chars, ${js} JavaScript block(s))` };
+  const [kind, tags] = round === 2 ? ["json", new Set(["json"])] : ["JavaScript", JS_TAGS];
+  const n = fencedBlocks(text).filter((b) => tags.has(b.tag)).length;
+  return { text, note: `partial reply saved (${text.length} chars, ${n} ${kind} block(s))` };
 }
 
-// Mechanical classification of one agent run → { outcome, note, code?, usage, text? }. An error run keeps the
-// text it streamed before it ended (reply.md); it is never scored.
-function classify(run) {
-  if (run.spawnError) return { outcome: "error", note: `could not run agent: ${run.spawnError}`, usage: [] };
+// The checks both rounds make on one agent run → { error } (an error outcome: a spawn failure, timeout, non-zero
+// exit or invalid model, or a call that exited 0 without a usable result) or { result, usage, differs }. An error run
+// keeps the text it streamed before it ended (reply.md); it is never scored or graded.
+function finished(run) {
+  if (run.spawnError) return { error: { outcome: "error", note: `could not run agent: ${run.spawnError}`, usage: [] } };
   const { events, result } = parseOutput(run.stdout);
   const error = (note, usage = []) => {
-    const p = partial(events);
-    return { outcome: "error", note: [note, p.note].filter(Boolean).join("; "), usage, text: p.text };
+    const p = partial(events, run.round ?? 1);
+    return { error: { outcome: "error", note: [note, p.note].filter(Boolean).join("; "), usage, text: p.text } };
   };
   if (run.timedOut) return error(`timeout after ${run.timeoutS} s`);
   if (run.exit !== 0) return error(run.exit === null ? `killed by ${run.signal}` : `exit ${run.exit}`);
-  if (events.length === 0) return { outcome: "error", note: "exit 0 but stdout is not a JSON object", usage: [] };
+  if (events.length === 0) return { error: { outcome: "error", note: "exit 0 but stdout is not a JSON object", usage: [] } };
   if (result === null) return error("exit 0 but the stream has no result event");
   const usage = usageFields(result);
   if (result.is_error === true) return error(`exit 0 but is_error (${result.subtype ?? "no subtype"})`, usage);
   if (typeof result.result !== "string") return error("exit 0 but the JSON has no result text", usage);
+  // A check on streamText, which error runs rely on.
+  const differs = events.length > 1 && streamText(events) !== result.result ? "the streamed text differs from the result text" : "";
+  return { result, usage, differs };
+}
+
+// Round 1's mechanical classification of one agent run → { outcome, note, code?, first?, usage, text? }.
+function classify(run) {
+  const f = finished(run);
+  if (f.error) return f.error;
+  const { result, usage, differs } = f;
   const blocks = fencedBlocks(result.result);
   const js = blocks.filter((b) => JS_TAGS.has(b.tag));
   const others = blocks.length - js.length;
-  // A check on streamText, which error runs rely on.
-  const differs = events.length > 1 && streamText(events) !== result.result ? "the streamed text differs from the result text" : "";
   if (js.length === 0) {
     const note = [others ? `${others} code block(s), none tagged JavaScript` : "", differs].filter(Boolean).join("; ");
     return { outcome: "no-code", note, usage, text: result.result };
@@ -283,6 +314,40 @@ function classify(run) {
   // one it ends on. With several, the first is scored too, for the note only.
   const first = js.length > 1 ? js[0].content : null;
   return { outcome: "answered", note: notes.join("; "), code: js.at(-1).content, first, usage, text: result.result };
+}
+
+// Runs the round-2 grader on a file (a reply, or a call's saved stdout.txt, whose stream-json it reads itself)
+// → { exit, out: its JSON or null, stderr, timedOut }.
+function runGrader(file) {
+  const r = spawnSync(process.execPath, [R2_GRADER, file], {
+    encoding: "utf8", env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, timeout: CHECK_TIMEOUT_S * 1000,
+    killSignal: "SIGKILL", maxBuffer: 64 * 1024 * 1024,
+  });
+  let out = null;
+  try {
+    const v = JSON.parse(r.stdout ?? "");
+    if (v !== null && typeof v === "object" && !Array.isArray(v)) out = v;
+  } catch {
+    // not JSON: a grader failure
+  }
+  return { exit: r.status, out, stderr: (r.stderr ?? "").trim(), timedOut: r.error?.code === "ETIMEDOUT" };
+}
+
+// Round 2's mechanical classification → { outcome, note, usage, text?, grade? }: error as in round 1 (finished),
+// no-answer when the call finished but the grader finds no parsable json block (exit 1; a refusal lands here), else
+// answered with the grader's output. A grader that fails (any other exit, or output that isn't JSON) makes the call
+// an error, never a score.
+function classify2(run, stdoutFile) {
+  const f = finished(run);
+  if (f.error) return f.error;
+  const { result, usage, differs } = f;
+  const g = runGrader(stdoutFile);
+  const text = result.result;
+  if (g.out === null || (g.exit !== 0 && g.exit !== 1)) {
+    const why = g.timedOut ? `killed after ${CHECK_TIMEOUT_S} s` : `exit ${g.exit}${g.stderr ? `: ${g.stderr}` : ""}`;
+    return { outcome: "error", note: [`the grader failed (${why})`, differs].filter(Boolean).join("; "), usage, text };
+  }
+  return { outcome: g.exit === 1 ? "no-answer" : "answered", note: differs, usage, text, grade: g.out };
 }
 
 // The oracle's test count, from its source: one top-level test() per test.
@@ -506,16 +571,29 @@ function outsideReads(transcript, workspace, home) {
   return [...out];
 }
 
-const OUTPUTS = ["decoder.mjs", "oracle.tap", "decoder-first-block.mjs", "oracle-first-block.tap", "reply.md", "meta.json"];
+const OUTPUTS = ["decoder.mjs", "oracle.tap", "decoder-first-block.mjs", "oracle-first-block.tap", "reply.md", "meta.json",
+  "grade.json"];
+// The guess baseline, if the grader reports one (an optional field it may add), as a cell.
+const baselineCell = (grade) => {
+  const b = grade?.guessBaseline;
+  if (b === undefined || b === null) return "";
+  if (typeof b === "number" && Number.isFinite(grade.total)) return `${b}/${grade.total}`;
+  return typeof b === "object" ? JSON.stringify(b) : String(b);
+};
 
-// Classifies one call, scores an answer, writes the call's files and meta.json, and appends its summary row
-// (labelled by the call's results dir under the run: <model-id>, or <model-id>/<k> with --repeat).
+// Classifies one call, scores or grades an answer, writes the call's files and meta.json, and appends its summary
+// row. Round 1's row is labelled by the call's results dir under the run (<model-id>, or <model-id>/<k> with
+// --repeat); round 2's has the model id and the call number in their own columns.
 function record(dir, label, run, summary) {
   for (const f of OUTPUTS) rmSync(join(dir, f), { force: true });
-  const c = classify(run);
+  const round = run.round ?? 1;
+  const c = round === 2 ? classify2(run, join(dir, "stdout.txt")) : classify(run);
   let tests = "";
   let scored = null;
-  if (c.outcome === "answered") {
+  if (c.grade) writeFileSync(join(dir, "grade.json"), JSON.stringify(c.grade, null, 2) + "\n");
+  if (c.outcome === "answered" && round === 2) {
+    tests = `${c.grade.score}/${c.grade.total}`;
+  } else if (c.outcome === "answered") {
     writeFileSync(join(dir, "decoder.mjs"), c.code);
     scored = score(c.code);
     writeFileSync(join(dir, "oracle.tap"), scored.tap);
@@ -550,17 +628,22 @@ function record(dir, label, run, summary) {
   if (outside === null && sessionId !== undefined) notes.push("no transcript found");
   else if (outside?.length) notes.push(`tool calls outside the workspace: ${outside.join(", ")}`);
   const note = notes.filter(Boolean).join("; ");
+  // The grader's output without its per-fact list (that is grade.json), extra fields passed through.
+  const grade = c.grade ? Object.fromEntries(Object.entries(c.grade).filter(([k]) => k !== "facts")) : null;
   writeFileSync(join(dir, "meta.json"), JSON.stringify({
-    model: run.model, call: run.call ?? 1, calls: run.calls ?? 1, argv: run.argv,
+    model: run.model, call: run.call ?? 1, calls: run.calls ?? 1, round, ...ROUNDS[round], argv: run.argv,
     outputFormat: flagValue(run.argv, "--output-format"), sandbox: flagValue(run.argv, "--sandbox") ?? "not passed",
     home: run.home ?? "the real HOME (round-1 runner)", workspace: run.workspace ?? null,
     exit: run.exit, signal: run.signal, timedOut: run.timedOut, timeoutS: run.timeoutS,
     spawnError: run.spawnError, seconds: Number(run.seconds.toFixed(1)), outcome: c.outcome, note, usage: c.usage,
     tests: scored && { passed: scored.passed, total: scored.total },
-    firstBlockTests: firstScored && { passed: firstScored.passed, total: firstScored.total },
+    firstBlockTests: firstScored && { passed: firstScored.passed, total: firstScored.total }, grade,
     workspaceChanges: run.workspaceChanges, outsideWorkspace: outside,
   }, null, 2) + "\n");
-  appendFileSync(summary, `| ${cell(label)} | ${c.outcome} | ${tests} | ${run.seconds.toFixed(1)} | ${cell(c.usage.join(", "))} | ${cell(note)} |\n`);
+  const cells = round === 2
+    ? [run.model, run.call ?? 1, c.outcome, tests, baselineCell(c.grade), run.seconds.toFixed(1), c.usage.join(", "), note]
+    : [label, c.outcome, tests, run.seconds.toFixed(1), c.usage.join(", "), note];
+  appendFileSync(summary, `| ${cells.map(cell).join(" | ")} |\n`);
   process.stdout.write(`run-probe: ${label}: ${c.outcome}${tests ? ` ${tests}` : ""} (${run.seconds.toFixed(1)} s)${note ? `: ${note}` : ""}\n`);
 }
 
@@ -574,36 +657,61 @@ function proveOracle() {
   return `reference decoder ${ref.passed}/${ref.total}, empty module ${empty.passed}/${empty.total}`;
 }
 
+// A broken grader makes every round-2 result meaningless: it must give its example reply full marks and TASK.md's
+// own template (placeholders only) none.
+function proveGrader() {
+  const ex = runGrader(R2_EXAMPLE);
+  const tmpl = runGrader(join(R2_FIXTURE, "TASK.md"));
+  const s = (g) => (g.out ? `${g.out.score}/${g.out.total}` : `exit ${g.exit}`);
+  if (ex.exit !== 0 || tmpl.exit !== 0 || !(ex.out?.total > 0) || ex.out.score !== ex.out.total || tmpl.out?.score !== 0) {
+    fail(`grader broken: example reply ${s(ex)}, TASK.md's template ${s(tmpl)}; no model called`);
+  }
+  return `example reply ${s(ex)}, TASK.md's template ${s(tmpl)}`;
+}
+
 const SUMMARY_TABLE = ["| model | outcome | tests passed | seconds | tokens and cost | note |", "|---|---|---|---|---|---|"];
+const SUMMARY_TABLE2 = ["| model | call | outcome | score | guess baseline | seconds | tokens and cost | note |",
+  "|---|---|---|---|---|---|---|---|"];
+const tableOf = (round) => (round === 2 ? SUMMARY_TABLE2 : SUMMARY_TABLE);
 
 // Re-derives every call's outcome and score in a finished run from its saved stdout.txt and meta.json, with this
-// version of the classifier and oracle. Calls no model. The previous summary.md is kept as summary-<n>.md. Reads
-// both round 1's `json` output and `stream-json`.
+// version of the classifier and oracle or grader. Calls no model. The previous summary.md is kept as
+// summary-<n>.md. Reads both round 1's `json` output and `stream-json`; the round is the summary table's.
 function rescore(runDir) {
   const summary = join(runDir, "summary.md");
   if (!existsSync(summary)) fail(`no summary.md in ${runDir}`);
-  const proof = proveOracle();
   const old = readFileSync(summary, "utf8");
-  const labels = old.split("\n").filter((l) => /^\| [^-|]/.test(l) && !l.startsWith("| model |")).map((l) => l.split(" | ")[0].slice(2));
+  const round = old.includes(SUMMARY_TABLE2[0]) ? 2 : 1;
+  if (!old.includes(tableOf(round)[0])) fail(`${summary} has no results table`);
+  const proof = round === 2 ? proveGrader() : proveOracle();
+  const rows = old.split("\n").filter((l) => /^\| [^-|]/.test(l) && !l.startsWith("| model |")).map((l) => l.split(" | "));
+  // Round 2's rows name the model and call; the call's dir is <model-id>/<k> if the run made several, else <model-id>.
+  const labels = rows.map((c) => {
+    const model = c[0].slice(2);
+    if (round === 1) return model;
+    const k = `${model}/${c[1]}`;
+    return existsSync(join(runDir, k, "meta.json")) ? k : model;
+  });
   // The configured timeout, from the header ("…, 900 s timeout, …"): round-1 runs that finished have none in meta.json.
   const headerTimeout = Number(/, (\d+) s timeout,/.exec(old)?.[1] ?? NaN);
   let n = 1;
   while (existsSync(join(runDir, `summary-${n}.md`))) n++;
   writeFileSync(join(runDir, `summary-${n}.md`), old);
-  const header = old.slice(0, old.indexOf(SUMMARY_TABLE[0])).trimEnd().split("\n")
+  const header = old.slice(0, old.indexOf(tableOf(round)[0])).trimEnd().split("\n")
     .filter((l) => !l.startsWith("- Rescored "));
   writeFileSync(summary, [
     ...header,
-    `- Rescored ${new Date().toISOString().replace(/\.\d+Z$/, "Z")} by \`probe/run-probe --rescore\` from each call's saved stdout.txt, calling no model (previous summary: summary-${n}.md); oracle proof: ${proof}`,
-    "", ...SUMMARY_TABLE, "",
+    `- Rescored ${new Date().toISOString().replace(/\.\d+Z$/, "Z")} by \`probe/run-probe --rescore\` from each call's saved stdout.txt, calling no model (previous summary: summary-${n}.md); ${round === 2 ? "grader" : "oracle"} proof: ${proof}`,
+    "", ...tableOf(round), "",
   ].join("\n"));
   for (const label of labels) {
     const dir = join(runDir, label);
     const meta = JSON.parse(readFileSync(join(dir, "meta.json"), "utf8"));
+    if ((meta.round ?? 1) !== round) fail(`${dir}/meta.json is round ${meta.round ?? 1} in a round-${round} summary`);
     const fromNote = Number(/timeout after (\d+) s/.exec(meta.note)?.[1] ?? NaN);
     const timeoutS = [meta.timeoutS, headerTimeout, fromNote].find((t) => Number.isFinite(t)) ?? null;
     record(dir, label, {
-      ...meta, model: meta.model ?? label, timeoutS, stdout: readFileSync(join(dir, "stdout.txt"), "utf8"),
+      ...meta, round, model: meta.model ?? label, timeoutS, stdout: readFileSync(join(dir, "stdout.txt"), "utf8"),
       stderr: readFileSync(join(dir, "stderr.txt"), "utf8"),
     }, summary);
   }
@@ -611,9 +719,21 @@ function rescore(runDir) {
 }
 
 async function probe(opts) {
-  const capture = resolve(opts.capture ?? FIXTURE_CAPTURE);
-  if (!existsSync(capture) || !statSync(capture).isFile()) fail(`no capture at ${capture}`);
-  for (const f of ["TASK.md", "FORMAT.md"]) if (!existsSync(join(FIXTURE, f))) fail(`fixture has no ${f}`);
+  const round = opts.round2 ? 2 : 1;
+  const fixture = round === 2 ? R2_FIXTURE : FIXTURE;
+  // What each workspace gets, as [name, source]: round 1 the task, format note and the capture (--capture's or the
+  // fixture's); round 2 every file in its fixture, as is.
+  let capture = null, files;
+  if (round === 2) {
+    if (!existsSync(fixture)) fail(`no fixture at ${fixture}`);
+    files = readdirSync(fixture).sort().filter((f) => statSync(join(fixture, f)).isFile()).map((f) => [f, join(fixture, f)]);
+  } else {
+    capture = resolve(opts.capture ?? FIXTURE_CAPTURE);
+    if (!existsSync(capture) || !statSync(capture).isFile()) fail(`no capture at ${capture}`);
+    files = [["TASK.md", join(FIXTURE, "TASK.md")], ["FORMAT.md", join(FIXTURE, "FORMAT.md")], ["capture.jsonl", capture]];
+  }
+  for (const f of ["TASK.md", "FORMAT.md"]) if (!existsSync(join(fixture, f))) fail(`fixture has no ${f}`);
+  const task = readFileSync(join(fixture, "TASK.md"), "utf8");
   // No fallback to the real HOME: without the sign-in file the probe doesn't run.
   if (!existsSync(cursorAuth())) {
     fail(`no Cursor sign-in at ${cursorAuth()} (run \`agent login\`): each call runs with a temp HOME holding a copy of it`);
@@ -630,7 +750,7 @@ async function probe(opts) {
     });
   }
 
-  const proof = proveOracle();
+  const proof = round === 2 ? proveGrader() : proveOracle();
   const outRoot = resolve(opts.out ?? join(ROOT, "probe/results"));
   mkdirSync(outRoot, { recursive: true });
   const stamp = new Date().toISOString().replace(/\.\d+Z$/, "Z").replace(/:/g, "-");
@@ -648,14 +768,23 @@ async function probe(opts) {
   const shown = (p) => (p.startsWith(ROOT) ? relative(ROOT, p) : p);
   const summary = join(runDir, "summary.md");
   const envKeys = Object.keys(agentEnv("")).sort();
-  writeFileSync(summary, [
+  const header = round === 2 ? [
+    `# Cursor model probe, round 2 ${stamp}`,
+    "",
+    `- Round 2: \`${ROUNDS[2].fixture}/\` given to the models as is (${files.map(([f, p]) => `${f} sha256 ${sha256(readFileSync(p))}`).join(", ")})`,
+  ] : [
     `# Cursor model probe ${stamp}`,
     "",
     `- Capture given to the models: \`${shown(capture)}\` (sha256 ${sha256(readFileSync(capture))})`,
+  ];
+  writeFileSync(summary, [
+    ...header,
     `- agent ${agentVersion}: \`agent ${AGENT_FLAGS.join(" ")} --model <id> "$(cat TASK.md)"\`, run from a fresh temp copy of the fixture, ${timeoutS} s timeout, ${calls} call(s) per model, no retries`,
     `- Each call: a fresh temp HOME holding only ${vHome.copied.map((f) => `\`${f}\``).join(" and ")} (removed after the call), environment ${envKeys.join(", ")}`,
-    `- Oracle: \`probe/oracle/platter-decoder.test.mjs\` (${oracleTotal()} tests) on \`captures/2026-10-19-quick/platter.jsonl\`, pinned at ${ORACLE_REV.slice(0, 7)}; proof before any model ran: ${proof}`,
-    "", ...SUMMARY_TABLE, "",
+    round === 2
+      ? `- Grader: \`${ROUNDS[2].grader}\` on each call's stdout.txt (probe/round2/facts.json sha256 ${sha256(readFileSync(join(ROOT, "probe/round2/facts.json")))}); proof before any model ran: ${proof}`
+      : `- Oracle: \`probe/oracle/platter-decoder.test.mjs\` (${oracleTotal()} tests) on \`captures/2026-10-19-quick/platter.jsonl\`, pinned at ${ORACLE_REV.slice(0, 7)}; proof before any model ran: ${proof}`,
+    "", ...tableOf(round), "",
   ].join("\n"));
   process.stdout.write(`run-probe: ${runDir}\n`);
 
@@ -669,11 +798,9 @@ async function probe(opts) {
       const { home, copied } = isolatedHome();
       let run;
       try {
-        copyFileSync(join(FIXTURE, "TASK.md"), join(work, "TASK.md"));
-        copyFileSync(join(FIXTURE, "FORMAT.md"), join(work, "FORMAT.md"));
-        copyFileSync(capture, join(work, "capture.jsonl"));
+        for (const [name, src] of files) copyFileSync(src, join(work, name));
         const before = snapshot(work);
-        const argv = [...AGENT_FLAGS, "--model", id, readFileSync(join(FIXTURE, "TASK.md"), "utf8")];
+        const argv = [...AGENT_FLAGS, "--model", id, task];
         if (argv.some((a) => FORBIDDEN_FLAGS.includes(a))) fail("refusing to pass an auto-run flag to agent");
         const env = agentEnv(home);
         run = await runAgent(argv, work, timeoutS, env, join(dir, "stdout.txt"), join(dir, "stderr.txt"));
@@ -682,7 +809,7 @@ async function probe(opts) {
         const found = findTranscript(parseOutput(run.stdout).sessionId, home, true);
         if (found !== null) copyFileSync(found, join(dir, "transcript.jsonl"));
         Object.assign(run, {
-          model: id, call: k, calls, argv: [...argv.slice(0, -1), "<TASK.md>"], workspace: work,
+          round, model: id, call: k, calls, argv: [...argv.slice(0, -1), "<TASK.md>"], workspace: work,
           home: { path: home, removedAfterCall: true, copied, env: Object.keys(env).sort() },
         });
       } finally {

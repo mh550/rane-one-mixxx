@@ -4,7 +4,8 @@
 // stream-json output (a finished call, a killed one that keeps its partial reply), the mechanical classification,
 // the outside-the-workspace check (Shell commands, ../), --repeat, --rescore on stream-json and on round 1's json
 // results, the oracle proof, that the oracle is the decoder test with only its imports changed, and that the fixture
-// holds nothing from the repo.
+// holds nothing from the repo. Round 2 (--round2): its fixture and prompt, grading with probe/round2/grade.mjs, the
+// error/no-answer/answered outcomes, a timeout's partial reply, --rescore and --repeat on its run dirs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -28,6 +29,10 @@ const atRev = (path) => spawnSync("git", ["-C", ROOT, "show", `${ORACLE_REV}:${p
 const TOTAL = (readFileSync(ORACLE, "utf8").match(/^test\(/gm) ?? []).length;
 const REFERENCE = atRev("mapping/rane-one-platter.js") + "\nexport const createDecoder = RaneOnePlatter.createDecoder;\n";
 const FLAGS = ["-p", "--mode", "ask", "--trust", "--sandbox", "enabled", "--output-format", "stream-json", "--stream-partial-output"];
+const R2_FIXTURE = join(ROOT, "probe/round2/fixture");
+const R2_TASK = readFileSync(join(R2_FIXTURE, "TASK.md"), "utf8");
+const R2_TOTAL = JSON.parse(readFileSync(join(ROOT, "probe/round2/facts.json"), "utf8")).facts.length;
+const R2_GRADER = join(ROOT, "probe/round2/grade.mjs");
 const ENV_ALLOWED = /^(PATH|LANG|LANGUAGE|LC_[A-Z_]+|TERM|TZ|HOME|TMPDIR|NO_OPEN_BROWSER)$/;
 
 // The stub agent: its behaviour is picked by --model. Its settings are in ../stub.json (agent gets no variables of
@@ -99,6 +104,11 @@ switch (model) {
     init(); segment("Got it."); toolCall(); segment("Here:\\n\\n\`\`\`javascript\\nexport function createDecoder(", false);
     setTimeout(() => {}, 60000); break;
   case "stub-sleep": setTimeout(() => {}, 60000); break;
+  case "stub-r2-answer": out("Reading the capture.", fs.readFileSync(cfg.r2reply, "utf8")); break;
+  case "stub-r2-wrong": out("Notes.\\n\\n\`\`\`json\\n{}\\n\`\`\`\\n"); break;
+  case "stub-r2-partial":
+    init(); segment("Notes so far.\\n\\n\`\`\`json\\n{ \\"position_message\\": ", false);
+    setTimeout(() => {}, 60000); break;
   default: process.stderr.write("unknown stub model\\n"); process.exit(3);
 }
 `;
@@ -115,7 +125,8 @@ function setup({ auth = true } = {}) {
   writeFileSync(join(bin, "agent"), STUB, { mode: 0o755 });
   writeFileSync(join(dir, "ref.mjs"), REFERENCE);
   const calls = join(dir, "calls.jsonl");
-  writeFileSync(join(dir, "stub.json"), JSON.stringify({ calls, ref: join(dir, "ref.mjs"), root: ROOT.replace(/\/$/, ""), realHome: home }));
+  writeFileSync(join(dir, "stub.json"), JSON.stringify({ calls, ref: join(dir, "ref.mjs"), root: ROOT.replace(/\/$/, ""), realHome: home,
+    r2reply: join(ROOT, "probe/round2/examples/correct-reply.md") }));
   const env = Object.fromEntries(Object.entries(process.env)
     .filter(([k]) => !/^(MIXXX_DEV_|NULL_SINK_|NODE_TEST_CONTEXT$|XDG_CONFIG_HOME$|CURSOR_)/.test(k)));
   Object.assign(env, {
@@ -138,7 +149,9 @@ const BAD_ARGS = [["--bogus"], ["-x"], ["-"], ["--capture"], ["--capture", "--ou
   ["--repeat", "21"], ["--repeat", "-1"], ["--repeat", "1", "--repeat", "2"], ["--score"], ["--score", "a.mjs", "m1"],
   ["--score", "a.mjs", "--timeout", "5"], ["--score", "a.mjs", "--repeat", "2"], ["--score", "a.mjs", "--score", "b.mjs"],
   ["--rescore"], ["--rescore", "d", "m1"], ["--rescore", "d", "--score", "a.mjs"], ["--rescore", "d", "--out", "o"],
-  ["--rescore", "d", "--repeat", "2"], ["bad/id"], ["../x"], ["m1", "m1"], ["--help", "m1"], ["m1", "--help"]];
+  ["--rescore", "d", "--repeat", "2"], ["--round2", "--capture", "a.jsonl"], ["--capture", "a.jsonl", "--round2"],
+  ["--round2", "--capture", "a.jsonl", "m1"], ["--round2", "--round2"], ["--round2=1"], ["--score", "a.mjs", "--round2"],
+  ["--rescore", "d", "--round2"], ["--round2", "--rescore", "d"], ["--round2", "--timeout", "0"], ["bad/id"], ["../x"], ["m1", "m1"], ["--help", "m1"], ["m1", "--help"]];
 
 for (const args of BAD_ARGS) {
   test(`run-probe ${JSON.stringify(args)} prints usage and exits 2, calling no agent`, () => {
@@ -157,6 +170,7 @@ test("run-probe --help prints the usage on stdout and exits 0", () => {
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /^usage: probe\/run-probe /);
   assert.match(r.stdout, /--repeat <n>/);
+  assert.match(r.stdout, /--round2 /);
 });
 
 test("without a Cursor sign-in to copy, the probe stops before any call and never falls back to the real HOME", () => {
@@ -369,4 +383,139 @@ test("the fixture holds only the capture, its format note and TASK.md, and names
       assert.ok(!text.includes(name), `${f} names ${name}`);
     }
   }
+});
+
+// Round 2 rows: [model, call, outcome, score, guess baseline, seconds, tokens and cost, note].
+const r2Rows = (text) => rowsOf(text).map((l) => l.split(" | "));
+const graderOn = (file) => spawnSync(process.execPath, [R2_GRADER, file], { encoding: "utf8" });
+
+test("--round2: each model gets a fresh copy of probe/round2/fixture/ and its TASK.md, and its reply is graded", () => {
+  const t = setup();
+  const models = ["stub-r2-answer", "stub-r2-wrong", "stub-prose", "stub-fail", "stub-noresult"];
+  const r = t.run(["--round2", "--out", t.out, ...models]);
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  const calls = t.readCalls();
+  assert.deepEqual(calls.map(modelOf), models);
+  for (const c of calls) {
+    assert.deepEqual(c.argv, [...FLAGS, "--model", modelOf(c), R2_TASK], "round 1's flags, round 2's prompt");
+    for (const flag of ["-f", "--force", "--yolo", "--auto-review", "--approve-mcps"]) assert.ok(!c.argv.includes(flag));
+    assert.ok(c.cwd.startsWith(t.tmp + "/"));
+    assert.deepEqual(c.files, readdirSync(R2_FIXTURE).sort(), "the fixture's files and nothing else (no examples/)");
+    assert.equal(c.capture, sha(readFileSync(join(R2_FIXTURE, "capture.jsonl"))));
+    assert.ok(c.home.startsWith(t.tmp + "/probe-home-"));
+    assert.equal(c.claude, false);
+    assert.equal(c.authCopied, true);
+    assert.deepEqual(c.envKeys.filter((k) => !ENV_ALLOWED.test(k)), []);
+    assert.deepEqual(c.leaks, []);
+  }
+  assert.equal(new Set(calls.map((c) => c.cwd)).size, models.length);
+  assert.deepEqual(readdirSync(t.tmp), []);
+
+  const runDir = onlyRun(t);
+  const summary = readFileSync(join(runDir, "summary.md"), "utf8");
+  assert.match(summary, /^# Cursor model probe, round 2 /);
+  assert.match(summary, /`probe\/round2\/fixture\/` given to the models as is/);
+  assert.match(summary, new RegExp(`proof before any model ran: example reply ${R2_TOTAL}/${R2_TOTAL}, TASK\\.md's template 0/${R2_TOTAL}`));
+  assert.match(summary, /--sandbox enabled --output-format stream-json --stream-partial-output --model <id>/);
+  assert.match(summary, /900 s timeout, 1 call\(s\) per model/);
+  assert.match(summary, /^\| model \| call \| outcome \| score \| guess baseline \| seconds \| tokens and cost \| note \|$/m);
+  const rows = Object.fromEntries(r2Rows(summary).map((c) => [c[0].slice(2), c]));
+  assert.deepEqual(Object.keys(rows), models);
+
+  const answer = rows["stub-r2-answer"];
+  assert.deepEqual(answer.slice(1, 4), ["1", "answered", `${R2_TOTAL}/${R2_TOTAL}`]);
+  const grade = JSON.parse(readFileSync(join(runDir, "stub-r2-answer/grade.json"), "utf8"));
+  assert.deepEqual(grade, JSON.parse(graderOn(join(runDir, "stub-r2-answer/stdout.txt")).stdout), "the grader's own output, on stdout.txt");
+  assert.equal(grade.score, R2_TOTAL);
+  // The guess baseline and the counts are the grader's, never the runner's.
+  assert.equal(typeof grade.guessBaseline, "number");
+  assert.equal(answer[4], `${grade.guessBaseline}/${grade.total}`);
+  assert.match(answer[5], /^\d+\.\d$/);
+  assert.equal(answer[6], "usage.inputTokens=11, usage.outputTokens=22");
+  const meta = JSON.parse(readFileSync(join(runDir, "stub-r2-answer/meta.json"), "utf8"));
+  assert.equal(meta.round, 2);
+  assert.equal(meta.fixture, "probe/round2/fixture");
+  assert.equal(meta.grader, "probe/round2/grade.mjs");
+  assert.deepEqual(meta.argv, [...FLAGS, "--model", "stub-r2-answer", "<TASK.md>"]);
+  assert.equal(meta.outcome, "answered");
+  assert.deepEqual([meta.grade.parsed, meta.grade.score, meta.grade.total], [true, R2_TOTAL, R2_TOTAL]);
+  assert.equal(meta.grade.guessBaseline, grade.guessBaseline, "the grader's extra fields pass through");
+  assert.equal(meta.grade.facts, undefined, "the per-fact list is in grade.json");
+  assert.equal(meta.tests, null);
+  assert.equal(existsSync(join(runDir, "stub-r2-answer/decoder.mjs")), false, "no round-1 scoring");
+  assert.ok(readFileSync(join(runDir, "stub-r2-answer/reply.md"), "utf8").startsWith("Reading the capture.Hand-written"));
+
+  assert.deepEqual(rows["stub-r2-wrong"].slice(1, 4), ["1", "answered", `0/${R2_TOTAL}`], "a parsable block is answered, even at 0");
+  assert.equal(rows["stub-prose"][2], "no-answer");
+  assert.equal(rows["stub-prose"][3], "");
+  assert.equal(readFileSync(join(runDir, "stub-prose/reply.md"), "utf8"), "I can't help with that.", "a refusal, verbatim");
+  assert.equal(JSON.parse(readFileSync(join(runDir, "stub-prose/grade.json"), "utf8")).parsed, false);
+  assert.equal(rows["stub-fail"][2], "error");
+  assert.match(rows["stub-fail"][7], /^exit 1/);
+  assert.equal(existsSync(join(runDir, "stub-fail/grade.json")), false, "an error is never graded");
+  assert.equal(rows["stub-noresult"][2], "error");
+  assert.match(rows["stub-noresult"][7], /no result event; partial reply saved \(18 chars, 0 json block\(s\)\)/);
+  assert.equal(existsSync(join(runDir, "stub-noresult/grade.json")), false);
+
+  // --rescore re-grades from the saved stream, keeps the old summary and calls no model.
+  const re = t.run(["--rescore", runDir]);
+  assert.equal(re.status, 0, re.stderr);
+  assert.equal(t.readCalls().length, models.length);
+  assert.equal(readFileSync(join(runDir, "summary-1.md"), "utf8"), summary);
+  const after = readFileSync(join(runDir, "summary.md"), "utf8");
+  assert.deepEqual(r2Rows(after), r2Rows(summary));
+  assert.match(after, /^- Rescored .* \(previous summary: summary-1\.md\); grader proof: example reply/m);
+  assert.match(after, /^# Cursor model probe, round 2 /);
+  assert.deepEqual(JSON.parse(readFileSync(join(runDir, "stub-r2-answer/grade.json"), "utf8")), grade);
+  assert.equal(JSON.parse(readFileSync(join(runDir, "stub-r2-answer/meta.json"), "utf8")).round, 2);
+  assert.deepEqual(readdirSync(t.tmp), []);
+});
+
+test("--round2: a call killed at --timeout is an error that keeps its partial reply and is not graded", () => {
+  const t = setup();
+  const r = t.run(["--round2", "--out", t.out, "--timeout", "1", "stub-r2-partial"]);
+  assert.equal(r.status, 0, r.stderr);
+  const text = "Notes so far.\n\n```json\n{ \"position_message\": ";
+  assert.match(r.stdout, new RegExp(`stub-r2-partial: error \\([\\d.]+ s\\): timeout after 1 s; partial reply saved \\(${text.length} chars, 1 json block\\(s\\)\\)`));
+  const runDir = onlyRun(t);
+  assert.equal(readFileSync(join(runDir, "stub-r2-partial/reply.md"), "utf8"), text);
+  assert.equal(existsSync(join(runDir, "stub-r2-partial/grade.json")), false);
+  const meta = JSON.parse(readFileSync(join(runDir, "stub-r2-partial/meta.json"), "utf8"));
+  assert.deepEqual([meta.round, meta.timedOut, meta.timeoutS, meta.outcome, meta.grade], [2, true, 1, "error", null]);
+  const [row] = r2Rows(readFileSync(join(runDir, "summary.md"), "utf8"));
+  assert.deepEqual(row.slice(0, 4), ["| stub-r2-partial", "1", "error", ""]);
+  // Rescoring keeps it an error, with the timeout from meta.json.
+  const re = t.run(["--rescore", runDir]);
+  assert.equal(re.status, 0, re.stderr);
+  const [again] = r2Rows(readFileSync(join(runDir, "summary.md"), "utf8"));
+  assert.deepEqual(again, row);
+  assert.deepEqual(readdirSync(t.tmp), []);
+});
+
+test("--round2 --repeat: one row per call with its call number, and --rescore finds each call's dir", () => {
+  const t = setup();
+  const r = t.run(["--round2", "--out", t.out, "--repeat", "2", "stub-r2-wrong", "stub-prose"]);
+  assert.equal(r.status, 0, r.stderr);
+  const runDir = onlyRun(t);
+  const summary = readFileSync(join(runDir, "summary.md"), "utf8");
+  const rows = r2Rows(summary).map((c) => c.slice(0, 3));
+  assert.deepEqual(rows, [["| stub-r2-wrong", "1", "answered"], ["| stub-r2-wrong", "2", "answered"],
+    ["| stub-prose", "1", "no-answer"], ["| stub-prose", "2", "no-answer"]]);
+  for (const k of [1, 2]) {
+    const meta = JSON.parse(readFileSync(join(runDir, `stub-r2-wrong/${k}/meta.json`), "utf8"));
+    assert.deepEqual([meta.round, meta.call, meta.calls], [2, k, 2]);
+    assert.ok(existsSync(join(runDir, `stub-r2-wrong/${k}/grade.json`)));
+  }
+  const re = t.run(["--rescore", runDir]);
+  assert.equal(re.status, 0, re.stderr);
+  assert.deepEqual(r2Rows(readFileSync(join(runDir, "summary.md"), "utf8")), r2Rows(summary));
+  assert.equal(t.readCalls().length, 4);
+});
+
+test("round 1 records its round and fixture in meta.json", () => {
+  const t = setup();
+  const r = t.run(["--out", t.out, "stub-prose"]);
+  assert.equal(r.status, 0, r.stderr);
+  const meta = JSON.parse(readFileSync(join(onlyRun(t), "stub-prose/meta.json"), "utf8"));
+  assert.deepEqual([meta.round, meta.fixture, meta.grader, meta.grade], [1, "probe/fixture", undefined, null]);
 });
