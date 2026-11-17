@@ -33,7 +33,10 @@ live DJ use on Mixxx 2.5.6 (Flatpak), and written to upstream standards so it ca
 - If a step needs hands on the hardware, don't guess: write the procedure into `HARDWARE-TESTS.md` and ask for
   it as a question in your progress entry.
 - Out of scope until Michael says otherwise: Mixxx C++ changes, building motor/LED/display output into the
-  mapping, `rea`, Serato reverse engineering. Sending test messages to learn how the One responds is in scope (D13).
+  mapping, `rea` and any static analysis of Serato's binaries. Sending test messages to learn how the One responds
+  is in scope (D13). **The Serato protocol study is in scope by observation only (D36):** USB captures of Serato
+  driving the One. Only protocol facts enter the repo, never Serato code or binaries; no DRM or licence
+  circumvention; USB facts cite a `.pcapng` take the way MIDI facts cite a capture.
 
 ## Code rules
 - Mixxx side: `mapping/Rane-One.midi.xml` + plain-script JS files loaded by Mixxx's QJSEngine (no `import`, no

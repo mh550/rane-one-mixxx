@@ -332,8 +332,9 @@ rule that holds now, with one "(Updated in place <date>: …)" line naming what 
   `RPM_45` stays in DEFAULTS, UNVERIFIED and unused; expected speeds use `RPM_33`. Whether the host can command
   the motor at all stays UNVERIFIED. Finding out needs Serato's traffic (the D8 phase) or a probe, and D13's rules
   forbid probing with SysEx or anything firmware-shaped; nothing is sent. To undo: schedule the D8 Serato USB
-  capture and, if it shows a documented-shape motor command, a decision to send it. Michael: is 33⅓ only fine, or
-  do you want the Serato capture phase scheduled? (2026-10-24)
+  capture and, if it shows a documented-shape motor command, a decision to send it. The Serato capture phase is
+  scheduled (D36); 33⅓ only holds until its takes report. (2026-10-24)
+  (Updated in place 2026-11-17: Michael answered the scheduling question with D36.)
 - **D27 *default* · Mixxx's rate range is set to ±50 % (`rateRange` 0.5) on both decks, and M7 derives
   `expectedRatio` from the raw pitch fader through `RaneOnePlatter.motorRatioFromFader`, read `FADER_LAG_MS` (35 ms)
   late, not from `rate_ratio`.** The MK1's motor follows its own fader at 1 ± 0.5× (0 = 0.5×, 8192 = 1×, 16383 = 1.5×)
@@ -494,3 +495,17 @@ rule that holds now, with one "(Updated in place <date>: …)" line naming what 
   drop the `volume` line in `RaneOne.setStart`. Michael: OK that a fader left up is silent until you nudge it? Round 2: does anything
   make the One report its positions (a replug, Shift)? (2026-10-26)
   (Updated in place 2026-10-26: M6-09 review M1, a playing deck is no longer muted by a re-init.)
+- **D36 · The Serato platter protocol study (D8's first phase) is in scope, by observation only (Michael,
+  2026-11-17).** Phase 0 records the USB traffic between Serato DJ Pro and the One on Michael's Windows laptop
+  (Wireshark + USBPcap), in labelled takes that each change one thing (`captures/2026-11-17-serato-usb/README.md`),
+  and analyses them on Linux. It is meant to settle spec A2 (can the host command the motor?) and D26's 45 rpm
+  question. Rules: only protocol facts enter the repo: the takes, their README and `docs/research/` notes. Never
+  Serato code, binaries, installers or decompiled output. No DRM, licence-check or anti-tamper circumvention: a
+  licence or unlock exchange seen in a take is noted as such and not studied. D6 extends to USB: every USB fact
+  cites a `.pcapng` take, otherwise it is UNVERIFIED. Takes enter the repo without their isochronous (audio)
+  packets; the raw files stay on the laptop with their SHA-256 in the README. Nothing learned here is sent to the
+  One without a decision of its own. D13 still governs sending, and a non-MIDI command (a USB control transfer)
+  has no sanctioned path at all. `rea` and static analysis of Serato's binaries stay out of scope: if the takes
+  leave a gap (a command whose fields they can't explain), the gap is written up citing the take, and a new
+  decision opens D8's static step for that gap alone. Motor/LED/display output in the mapping stays out of v1 (D4).
+  To undo: Michael's call; restore the scope line in `CLAUDE.md`. (2026-11-17)
