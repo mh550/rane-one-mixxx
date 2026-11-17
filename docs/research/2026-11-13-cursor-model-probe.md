@@ -1,3 +1,5 @@
+**Newer:** round 2 and a re-run of this round's three timeouts are in `2026-11-17-cursor-model-probe-round2.md`.
+
 # Cursor model probe: which models will decode the One's platter messages from a capture (2026-11-13)
 
 - **Question:** which models available through the Cursor CLI (`agent`) accept a capture-based protocol-decoding task
